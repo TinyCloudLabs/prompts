@@ -96,15 +96,27 @@ const opensWithBanner = (text, path, browserFetch) => text.slice(frontMatter(tex
 // `html` adds a rendered page and a Markdown alternate, both from the same text.
 // `browserFetch` gives hosted chat clients a raw-page link instead of a curl command.
 // `unlisted`: served at its URL, but left out of llms.txt, llms-full.txt, sitemap.xml and the index page, and disallowed in robots.txt.
+const QUICKSTART_CLIENTS = new Map([
+  ["claude-code", "claude-code"],
+  ["codex", "codex"],
+  ["opencode", "opencode"],
+  ["gemini-cli", "codex"],
+  ["grok-bot", "codex"],
+  ["cli", "codex"],
+]);
+const INSTALLER_CLIENTS = new Set(["claude-code", "codex", "opencode"]);
 const PAGES = [
   { url: "onboarding", src: "setup/onboarding.md", html: true, redirectFrom: ["owner", "owner.md", "setup/owner.md"] },
   { url: "setup", src: "setup/README.md" },
   { url: "agent", src: "setup/agent.md" },
   { url: "apps", src: "setup/tc-apps.md" },
   { url: "connect", src: "setup/connect.md", html: true },
-  ...["chatgpt", "claude", "cursor", "gemini", "grok", "muse", "perplexity", "openclaw", "hermes", "cli"].map((client) => ({
+  ...["chatgpt", "claude", "cursor", "gemini", "grok", "muse", "perplexity", "openclaw", "hermes"].map((client) => ({
     url: `connect/${client}`, src: `setup/connect/${client}.md`, html: true,
     browserFetch: ["chatgpt", "claude", "gemini", "grok", "muse", "perplexity"].includes(client),
+  })),
+  ...[...QUICKSTART_CLIENTS].map(([client, tcClient]) => ({
+    url: `connect/${client}`, src: `setup/connect/${client}.md`, html: true, tcClient,
   })),
   { url: "chat", src: "apps/tinychat/setup.md" },
   { url: "feed", src: "skills/tinycloud-feed/creating-a-post.md" },
@@ -112,7 +124,7 @@ const PAGES = [
   { url: "share", src: "setup/share.md" },
   { url: "secrets", src: "setup/secrets.md" },
   { url: "courier", src: "setup/courier.md" },
-  { url: "cli", src: "setup/tinycloud.md" },
+  { url: "cli", src: "setup/tinycloud.md", bannerPath: "cli.md" },
   { url: "openkey", src: "setup/openkey.md" },
 ];
 
@@ -172,6 +184,18 @@ const SKILLS = [
     checkCli: true,
     changes: {
       "SKILL.md": [
+        [
+          "Use the installed `@tinycloud/cli` executable, `tinycloud`. Install the pinned version from https://agents.tinycloud.xyz/onboarding if it is not available on PATH. Do not invoke the older `tc` name, which clashes with `/usr/sbin/tc` (iproute2 traffic control) on many Linux hosts.",
+          "Use the selected absolute `@tinycloud/cli` executable. For setup, follow https://agents.tinycloud.xyz/connect/cli.md. After setup, resolve it with `node \"$HOME/.local/share/tinycloud/install-cli.mjs\" --resolve`; use that returned path rather than deciding from `PATH` absence. Do not invoke the older `tc` name, which clashes with `/usr/sbin/tc` (iproute2 traffic control) on many Linux hosts.",
+        ],
+        [
+          "```bash\ntinycloud --version\n```",
+          "```bash\nTC=$(node \"$HOME/.local/share/tinycloud/install-cli.mjs\" --resolve) || exit 1\n\"$TC\" --version\n```",
+        ],
+        [
+          /^To set up a new owner \(no profile,[^\n]*$/m,
+          "To set up a new owner (no profile, or no TinyCloud account yet), follow the named client page under https://agents.tinycloud.xyz/connect.md, or its unknown-CLI fallback at https://agents.tinycloud.xyz/connect/cli.md. The quickstart runs the selected absolute executable as `onboard --timeout 1s`; the two OpenKey approvals each last 30 days. The CLI's stderr `Next:` line is the authority. On exit 8 with `pending.approvalUrl`, send that complete link once, stop, and wait. When the owner next writes, rerun the identical command; it resumes the same request. Do not extend the timeout or print a competing wrapper instruction. On exit 0, reuse the profile for the owner's task.",
+        ],
         [
           /^Need more than onboarding grants\? Ask once[^\n]*$/m,
           "Need more than onboarding grants? Keep the selected owner, profile and host. Ask once with `tinycloud auth request --cap SPEC --grant --no-popup --expiry 30d`. This command has no `--timeout` or pending-link result and blocks until the approval is resolved; run it in a persistent shell session that streams stderr and stays alive while you reply. Send the complete short URL on its own line as soon as it appears, then wait for the owner and read the final output. If your shell tool cannot keep this process alive while you reply, stop and ask for a supported flow; do not use a one-shot call or rerun blindly after interruption. See [AUTH.md](AUTH.md).",
@@ -315,10 +339,10 @@ const SKILLS = [
 const ABILITIES = [
   {
     title: "Set up TinyCloud",
-    url: "onboarding",
-    fetch: "onboarding.md",
-    text: "Your agent sets you up so it can act for you in your own TinyCloud: you sign in (or create an account) with OpenKey and approve what it may do.",
-    task: "Set me up with TinyCloud.",
+    url: "connect",
+    fetch: "connect.md",
+    text: "Your agent opens the page for its client, then sets you up through the TinyCloud CLI or hosted MCP with OpenKey.",
+    task: "Set up TinyCloud.",
   },
   {
     title: "Personal records",
@@ -550,8 +574,18 @@ for (const s of skills) if (!s.tarball) for (const f of s.files) route.set(`${s.
 
 // A guide as published: standard blocks expand, relative links become absolute public URLs,
 // {{CLI_VERSION}} becomes install-cli.mjs's pin, and on a preview every production URL points at the preview.
-function render(src) {
-  return expandStd(readFileSync(join(ROOT, src), "utf8"), src)
+function render(page) {
+  const { src, tcClient } = page;
+  let text = expandStd(readFileSync(join(ROOT, src), "utf8"), src);
+  const token = "{{TC_CLIENT}}";
+  if (tcClient) {
+    if (!INSTALLER_CLIENTS.has(tcClient)) throw new Error(`${src}: unsupported TC_CLIENT ${tcClient}`);
+    if (!text.includes(token)) throw new Error(`${src}: tcClient requires {{TC_CLIENT}} from std:cli-quickstart`);
+    text = text.replaceAll(token, tcClient);
+  } else if (text.includes(token)) {
+    throw new Error(`${src}: {{TC_CLIENT}} requires a validated tcClient page`);
+  }
+  return text
     .replace(/\]\((?!https?:|mailto:|#)([^)\s#]+)(#[^)\s]*)?\)/g, (_, target, hash = "") => {
       const to = route.get(posix.normalize(posix.join(posix.dirname(src), target)));
       if (!to) throw new Error(`${src}: links to ${target}, which is not published`);
@@ -577,7 +611,7 @@ write("agent-env.mjs", readFileSync(join(ROOT, "scripts/agent-env.mjs")));
 write("install-cli.mjs", readFileSync(join(ROOT, "scripts/install-cli.mjs")));
 
 const pages = PAGES.map((p) => {
-  const text = render(p.src);
+  const text = render(p);
   write(p.html ? `${p.url}.md` : p.url, text);
   return { ...p, text, ...describe(text, p.url) };
 });
@@ -591,7 +625,7 @@ for (const s of skills) {
   write(`skills/${s.short}.md`, s.text);
 }
 const unbannered = [
-  ...pages.map((p) => [p.html ? `${p.url}.md` : p.url, p.text, p.browserFetch]),
+  ...pages.map((p) => [p.bannerPath || (p.html ? `${p.url}.md` : p.url), p.text, p.browserFetch]),
   ...skills.flatMap((s) => [
     [`skills/${s.short}.md`, s.text],
     [`skills/${s.short}.md`, s.files.find((f) => f.path === "SKILL.md").body.toString("utf8")],
@@ -792,11 +826,11 @@ const listedPages = indexed.filter((p) => p.url !== "setup");
 const llms = [
   "# TinyCloud agent abilities",
   "",
-  "> Setup guides for any AI agent, backed by the owner's own TinyCloud space: the TinyCloud CLI when the agent can install and run it, otherwise the hosted MCP. Fetch the guide for the task and follow it in the same conversation. /onboarding and /connect serve HTML by default and Markdown when explicitly requested; other guides are plain Markdown.",
+  "> Setup guides for any AI agent, backed by the owner's own TinyCloud space: the TinyCloud CLI when the agent can install and run it, otherwise the hosted MCP. Fetch the `.md` page for the task and follow it in the same conversation.",
   "",
-  `Start at ${url("onboarding")} to set up TinyCloud for the owner; it then sends you to the guide for the owner's goal. Agents that can install and run the TinyCloud CLI use it (Node.js 20 or later and npm); agents that support remote MCP connect through ${url("connect")}. ${url("setup")} lists every ability, what it does, and what the owner approves.`,
+  `Start at ${url("connect")} to choose the page for the current client. That page sets up TinyCloud, then the agent continues the owner's goal. ${url("setup")} lists every ability, what it does, and what the owner approves.`,
   "",
-  "Read every guide raw: if you can run a shell, fetch it with `curl -fsSL -H 'Accept: text/markdown' <its URL>` and copy its shell blocks from that output. A web-fetch tool that summarizes pages drops or rewrites the blocks, and they only work exactly as written.",
+  "Read every guide raw from its explicit `.md` URL with `curl -fsSL URL`; do not add an `Accept` header or fetch the extensionless browser page. A summarizing fetch drops or rewrites shell blocks.",
   "",
   "Send the owner every link exactly as the CLI printed it, copied from the output: never retype, shorten or rebuild it.",
   "",
@@ -807,8 +841,8 @@ const llms = [
   "## Guides",
   "",
   `- [${page("setup").title}](${url("setup")}): ${page("setup").desc}`,
-  // /onboarding is where setup starts, so its guide entry carries the set-up example too.
-  ...listedPages.map((p) => `- [${p.title}](${url(p.url)}): ${p.desc}${p.url === "onboarding" ? ` Example prompt: "${abilityPrompt(ABILITIES.find((a) => a.url === "onboarding"))}"` : ""}`),
+  // /connect is the setup router, so its guide entry carries the set-up example too.
+  ...listedPages.map((p) => `- [${p.title}](${url(p.url)}): ${p.desc}${p.url === "connect" ? ` Example prompt: "${abilityPrompt(ABILITIES.find((a) => a.url === "connect"))}"` : ""}`),
   "",
   "## Skills",
   "",

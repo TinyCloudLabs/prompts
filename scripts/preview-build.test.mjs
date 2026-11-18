@@ -94,9 +94,9 @@ test("a production build serves the repository's skills byte for byte, pointing 
 test("the served /cli keeps its POSIX blocks fenced and syntactically valid", (t) => {
   const sites = [production, preview].map((site) => {
     const blocks = marked.lexer(readFileSync(join(site, "cli"), "utf8")).filter((token) => token.type === "code");
-    assert.equal(blocks.length, 13, `${site}/cli code blocks`);
+    assert.equal(blocks.length, 3, `${site}/cli code blocks`);
     const posix = blocks.filter((token) => token.lang === "sh");
-    assert.equal(posix.length, 5, `${site}/cli POSIX blocks`);
+    assert.equal(posix.length, 2, `${site}/cli POSIX blocks`);
     return { site, posix };
   });
 
@@ -122,7 +122,10 @@ test("every served Markdown guide and every skill, opens with the read-raw line 
   for (const [site, base] of [[production, SITE], [preview, PREVIEW]]) {
     const guides = readdirSync(site, { withFileTypes: true }).filter((e) => e.isFile() && /^[a-z]+(\.md)?$/.test(e.name)).map((e) => e.name).sort();
     assert.deepEqual(guides, GUIDES.sort(), site);
-    for (const guide of GUIDES) assert.ok(readFileSync(join(site, guide), "utf8").startsWith(rawLine(`${base}/${guide}`)), `${base}/${guide}`);
+    for (const guide of GUIDES) {
+      const path = guide === "cli" ? "cli.md" : guide;
+      assert.ok(readFileSync(join(site, guide), "utf8").startsWith(rawLine(`${base}/${path}`)), `${base}/${path}`);
+    }
     const { skills } = JSON.parse(readFileSync(join(site, "skills/index.json"), "utf8"));
     assert.deepEqual(skills.map((s) => s.short).sort(), ["apps", "chat", "cli", "courier", "feed", "mcp", "publish", "secrets"]);
     for (const { short } of skills) {
@@ -144,22 +147,21 @@ test("the owner-facing HTML pages leave the read-raw line out", () => {
 });
 
 
-// The set-up example is /onboarding's own prompt, word for word: the front page's first card, llms.txt's
-// first ability and its /onboarding guide entry.
-const SET_UP = (base) => `Fetch ${base}/onboarding.md with curl and follow it, including running its installer. Set me up with TinyCloud.`;
-test("the front page and llms.txt open with a set-up example, /onboarding's own prompt", () => {
-  assert.equal(SET_UP(SITE), "Fetch https://agents.tinycloud.xyz/onboarding.md with curl and follow it, including running its installer. Set me up with TinyCloud.");
+// The set-up example is /connect's own router prompt, word for word.
+const SET_UP = (base) => `Fetch ${base}/connect.md with curl and follow it, including running its installer. Set up TinyCloud.`;
+test("the front page and llms.txt open with /connect's set-up example", () => {
+  assert.equal(SET_UP(SITE), "Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it, including running its installer. Set up TinyCloud.");
   for (const [site, base] of [[production, SITE], [preview, PREVIEW]]) {
     const prompt = SET_UP(base);
-    assert.ok(readFileSync(join(site, "onboarding.md"), "utf8").includes(`\n> ${prompt}\n`), `${base}/onboarding.md`);
+    assert.ok(readFileSync(join(site, "connect.md"), "utf8").includes(`\n> ${prompt}\n`), `${base}/connect.md`);
     const index = readFileSync(join(site, "index.html"), "utf8");
     const card = index.split('<ul class="abilities">\n')[1].split("</li>")[0];
-    assert.match(card, /<h3><a href="\/onboarding">Set up TinyCloud<\/a><\/h3>/, base);
+    assert.match(card, /<h3><a href="\/connect">Set up TinyCloud<\/a><\/h3>/, base);
     assert.ok(card.includes(`<p>Try: <code>${prompt}</code></p>`), `${base}/index.html: ${card}`);
     const llms = readFileSync(join(site, "llms.txt"), "utf8").split("\n");
     const firstAbility = llms[llms.indexOf("## Abilities") + 2];
-    assert.ok(firstAbility.startsWith(`- [Set up TinyCloud](${base}/onboarding): `) && firstAbility.endsWith(` Example prompt: "${prompt}"`), `${base}/llms.txt: ${firstAbility}`);
-    const guide = llms.find((line) => line.startsWith("- [") && line.includes(`](${base}/onboarding): `) && llms.indexOf(line) > llms.indexOf("## Guides"));
+    assert.ok(firstAbility.startsWith(`- [Set up TinyCloud](${base}/connect): `) && firstAbility.endsWith(` Example prompt: "${prompt}"`), `${base}/llms.txt: ${firstAbility}`);
+    const guide = llms.find((line) => line.startsWith("- [") && line.includes(`](${base}/connect): `) && llms.indexOf(line) > llms.indexOf("## Guides"));
     assert.ok(guide?.endsWith(` Example prompt: "${prompt}"`), `${base}/llms.txt: ${guide}`);
   }
 });

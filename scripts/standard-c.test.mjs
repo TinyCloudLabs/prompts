@@ -13,7 +13,7 @@ import { marked } from "marked";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => readFileSync(join(root, path), "utf8");
 const standard = read("standard/blocks.md");
-const errors = standard.split(/^<!-- std:errors -->\n/m)[1].trim();
+const errors = standard.split(/^<!-- std:errors -->\n/m)[1].split(/^<!-- std:/m)[0].trim();
 const work = mkdtempSync(join(realpathSync(tmpdir()), "tc-standard-c-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 let site;
@@ -91,17 +91,15 @@ test("the CLI 1.6.3 table matches the approval exits, including one-line error r
   assert.match(network[2], /For a resumed approval, the saved request is kept/);
   assert.ok(network[2].includes("If the retry also exits 6, tell the owner exactly “I can't set up TinyCloud right now. Please ask me again later.”, then put the stderr error code on its own line and stop."));
   assert.match(network[2], /CLI stderr has no `Next:` line/);
-  assert.match(network[2], /guide block may print its own `NEXT:` line/);
+  assert.match(network[2], /rather than printing a competing wrapper instruction/);
   assert.doesNotMatch(network[2], /--timeout/);
   const onboarding = read("setup/onboarding.md");
   const onboardingExit6 = onboarding.split("\n").find((line) => line.startsWith("- **Exit 6:**"));
   assert.ok(onboardingExit6?.includes("I can't set up TinyCloud right now. Please ask me again later."));
   assert.ok(onboardingExit6?.includes("stderr error code on its own line and stop."));
-  assert.match(onboardingExit6, /run the same command again once/);
+  assert.match(onboardingExit6, /rerun the identical command once/);
   assert.doesNotMatch(onboardingExit6, /OpenKey only|OpenKey did not answer/);
-  const onboardingRunExit6 = onboarding.split("\n").find((line) => line.includes("elif [ \"$RC\" = 6 ]"));
-  assert.match(onboardingRunExit6, /run this same block again once/);
-  assert.match(onboardingRunExit6, /If an approval request was saved, it resumes; do not create a new link/);
+  assert.doesNotMatch(onboarding, /\bNEXT:/);
   assert.match(waiting[1], /^Still waiting only when stdout contains a non-empty `pending\.approvalUrl` link\./);
   assert.match(waiting[1], /Exit 8 without it is not pending/);
   assert.match(waiting[2], /send it once and wait for the owner/);
@@ -156,10 +154,10 @@ test("tc-apps catalog keeps request artifacts separate from the blocking app gra
   assert.match(catalog, /Do not close stdin, hide stderr, or run it as a non-interactive one-shot shell call/);
 });
 
-test("onboarding describes the status lines emitted for exit 3", () => {
+test("onboarding identifies numeric wrapper status without duplicating CLI instructions", () => {
   const text = read("setup/onboarding.md");
-  assert.match(text, /then the block prints its final status lines/);
-  assert.doesNotMatch(text, /then the block prints one last line/);
+  assert.match(text, /prints only `ONBOARD_EXIT <code>` after the CLI/);
+  assert.doesNotMatch(text, /\bNEXT:/);
 });
 
 test("the announcement tells the owner what to do when an app link has no code", () => {
@@ -188,41 +186,13 @@ test("the three owner lines and declined line are exact and have no pasted copy"
   const forbidden = new RegExp(["nothing", "to tell", "your agent"].join("\\s+") + "|" + ["carries", "on", "as soon as", "you", "approve"].join("\\s+") + "|" + ["as soon", "as", "you", "do"].join("\\s+") + "|" + ["don't ask", "the owner", "to tell you", "when they're done"].join("\\s+"), "i");
   for (const [path, text] of texts) assert.doesNotMatch(text, forbidden, path);
 });
-test("the real built onboarding block sends exit 3 through the agent-side expiry rule", () => {
+test("built onboarding delegates exit handling to the CLI and shared table without wrapper NEXT lines", () => {
   const onboarding = served("onboarding.md");
-  const run = onboarding.split("**2. Run onboarding.**")[1]?.split("\n## MCP\n")[0];
-  const command = [...run.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((match) => match[1])[0];
-  assert.ok(command, "built /onboarding step 2 must contain its real shell block");
-  assert.match(onboarding, /NEXT: Before doing anything else, compare now with pending\.expiresAt from the earlier exit-8 JSON/);
+  assert.doesNotMatch(onboarding, /\bNEXT:/);
+  assert.match(onboarding, /stderr `Next:` line is the authority/);
+  assert.match(onboarding, /Exit 6:[\s\S]*rerun the identical command once/);
   assert.ok(onboarding.includes(DECLINED));
-
-  const home = join(work, "fake-cli-home");
-  mkdirSync(join(home, ".agents/skills/tinycloud-cli"), { recursive: true });
-  writeFileSync(join(home, ".agents/skills/tinycloud-cli/SKILL.md"), "installed");
-  const cli = join(work, "fake-tinycloud");
-  writeFileSync(cli, `#!/bin/sh
-if [ "$*" = "--version" ]; then echo 1.6.6; exit 0; fi
-if [ "$*" = "onboard --timeout 1s" ]; then
-  printf '%s\\n' "$PENDING_JSON"
-  exit 3
-fi
-exit 90
-`, { mode: 0o700 });
-  const script = command.replaceAll("'<TC_BIN>'", JSON.stringify(cli));
-  for (const expiresAt of ["2099-01-01T00:00:00.000Z", "2000-01-01T00:00:00.000Z"]) {
-    const result = spawnSync("sh", ["-c", script], {
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        HOME: home,
-        PENDING_JSON: JSON.stringify({ pending: { step: 1, of: 2, approvalUrl: "https://openkey.example/link", expiresAt } }),
-      },
-    });
-    assert.equal(result.status, 3, expiresAt);
-    assert.match(result.stdout, /NEXT: Before doing anything else, compare now with pending\.expiresAt from the earlier exit-8 JSON/);
-    assert.match(result.stdout, /If more than 2 minutes remain, do not run a command or create a link/);
-    assert.match(result.stdout, /If 2 minutes or less remain, it's a real expiry/);
-  }
+  assert.ok(onboarding.includes(errors));
 });
 
 

@@ -36,7 +36,6 @@ const blocks = [
   { name: "tc-publish SKILL.md §1", file: "skills/tc-publish/SKILL.md", heading: "## 1. Check the CLI", stops: false, probes: "onboard --help\nauth login --help\n", ok: "CLI_OK" },
   { name: "tinycloud-feed SKILL.md §1", file: "skills/tinycloud-feed/SKILL.md", heading: "## 1. Check the CLI", stops: true },
   { name: "/feed §1", file: "skills/tinycloud-feed/creating-a-post.md", heading: "## 1. Check the CLI", stops: true },
-  { name: "/onboarding step 2", file: "setup/onboarding.md", heading: "**2. Run onboarding.**", stops: true, onboarding: true },
 ];
 
 // A home with a stand-in CLI that records each call. `where`:
@@ -218,7 +217,6 @@ const surfaces = [
   { files: ["skills/tc-publish/SKILL.md", "_site/skills/publish/SKILL.md", "_site/skills/publish.md"], blk: "§1", stops: false },
   { files: ["skills/tinycloud-feed/SKILL.md", "_site/skills/feed/SKILL.md", "_site/skills/feed.md"], blk: "the check", stops: true },
   { files: ["skills/tinycloud-feed/creating-a-post.md", "_site/skills/feed/creating-a-post.md", "_site/feed"], blk: "the check", stops: true },
-  { files: ["setup/onboarding.md", "_site/onboarding.md"], blk: "step 2", stops: true },
 ];
 const RULE = `**CLI rule (stable \`${CLI_VERSION}\`): `;
 test("every CLI rule says to run the block first, that only TC_OLDER means operator-selected, that upgrading needs no asking, and never to run `tinycloud upgrade`", () => {
@@ -239,22 +237,17 @@ test("every CLI rule says to run the block first, that only TC_OLDER means opera
   }
 });
 
-// A fetch summary turned "No global installation, second beta CLI, …" into "don't
-// install a second CLI", and the agent didn't upgrade. /onboarding keeps that
-// sentence so its owner-facing HTML stays byte-identical; its step 2 stops on CLI_OLDER itself.
+// Every remaining CLI rule forbids a global, sudo or piped install.
 const NO_GLOBAL = "Don't install the CLI globally, with `sudo`, or by piping a download into a shell; /cli installs and upgrades the agent's own copy.";
 const OLD_NO_GLOBAL = "second beta CLI";
-test("every CLI rule but /onboarding's forbids a global, sudo or piped install, not a second CLI, as written and as served", () => {
+test("every CLI rule forbids a global, sudo or piped install, not a second CLI", () => {
   for (const { files } of surfaces) {
     for (const file of files) {
       const [rule] = readFileSync(join(root, file), "utf8").split("\n").filter((line) => line.startsWith(RULE));
-      const onboarding = file.endsWith("onboarding.md");
-      assert.equal(rule.includes(`${NO_GLOBAL}**`), !onboarding, file);
-      assert.equal(rule.includes(OLD_NO_GLOBAL), onboarding, file);
+      assert.ok(rule.includes(`${NO_GLOBAL}**`), file);
+      assert.doesNotMatch(rule, new RegExp(OLD_NO_GLOBAL), file);
     }
   }
-  const keep = ["setup/onboarding.md", "_site/onboarding.md", "_site/llms-full.txt"];
-  assert.deepEqual(served().filter((file) => readFileSync(join(root, file), "utf8").includes(OLD_NO_GLOBAL)).sort(), keep.sort());
 });
 
 test("/cli and every CLI_OLDER note say upgrading needs no asking and never `tinycloud upgrade`, as written and as served", () => {

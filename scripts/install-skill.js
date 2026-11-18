@@ -2,14 +2,15 @@
 // Every file is checked against its sha256 in /skills/index.json before anything
 // is written, then the skill folder is replaced as a whole.
 //
-//   mkdir -p "$HOME/.local/share/tinycloud" && curl -fsSL -o "$HOME/.local/share/tinycloud/install.js" https://agents.tinycloud.xyz/skills/install.js
-//   node "$HOME/.local/share/tinycloud/install.js" <skill> --agent <claude-code|codex|opencode>
+//   node "$HOME/.local/share/tinycloud/install.js" <skill> --agent <claude-code|codex|opencode> [--check]
 //
 // <skill> is a short name from /skills/index.json (apps, secrets, publish, cli,
 // courier, chat, mcp) or the skill's own name (tc-apps, …). Claude Code skills go
 // into ${CLAUDE_CONFIG_DIR:-~/.claude}/skills, Codex and OpenCode skills into
-// ~/.agents/skills. Prints "SKILL_INSTALLED <name> <version> <folder>" on success
-// and "SKILL_INSTALL_FAILED <reason>" (exit 1) otherwise.
+// ~/.agents/skills. Normal mode prints "SKILL_INSTALLED <name> <version> <folder>".
+// --check reads the index and local folder without changing or downloading skill
+// files, and prints "SKILL_CHECK <match|missing|differs> <name> <version> <folder>".
+// Failures print "SKILL_INSTALL_FAILED" or "SKILL_CHECK_FAILED" and exit 1.
 // The site build serves this file as /skills/install.js with SITE set to the
 // site it is served from, so a Pages preview installs the preview's skills.
 "use strict";
@@ -54,6 +55,48 @@ function checkPath(base, path) {
     path.split("/").some((part) => part === "" || part === "." || part === "..") ||
     !resolve(base, path).startsWith(base + sep);
   if (unsafe) throw new Error(`unsafe file path "${path}"`);
+}
+
+// Exact regular files and their hashes match the manifest; symlinks, special
+// files, empty directories and any extra path make the folder differ.
+function installedState(dest, skill) {
+  let root;
+  try {
+    root = lstatSync(dest);
+  } catch (error) {
+    if (error.code === "ENOENT") return "missing";
+    throw error;
+  }
+  if (!root.isDirectory() || root.isSymbolicLink()) return "differs";
+  const expectedFiles = new Map(skill.files.map((file) => [file.path, file.sha256]));
+  const expectedDirs = new Set();
+  for (const path of expectedFiles.keys()) {
+    const parts = path.split("/");
+    for (let i = 1; i < parts.length; i++) expectedDirs.add(parts.slice(0, i).join("/"));
+  }
+  const foundFiles = new Set();
+  const foundDirs = new Set();
+  let differs = false;
+  const visit = (dir, prefix = "") => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const path = join(dir, entry.name);
+      if (entry.isSymbolicLink()) differs = true;
+      else if (entry.isDirectory()) {
+        foundDirs.add(relative);
+        visit(path, relative);
+      } else if (entry.isFile()) {
+        foundFiles.add(relative);
+        const expected = expectedFiles.get(relative);
+        if (!expected || createHash("sha256").update(readFileSync(path)).digest("hex") !== expected) differs = true;
+      } else differs = true;
+    }
+  };
+  visit(dest);
+  if (foundFiles.size !== expectedFiles.size || foundDirs.size !== expectedDirs.size) differs = true;
+  for (const path of expectedFiles.keys()) if (!foundFiles.has(path)) differs = true;
+  for (const path of expectedDirs) if (!foundDirs.has(path)) differs = true;
+  return differs ? "differs" : "match";
 }
 
 const age = (path) => {
@@ -123,8 +166,9 @@ async function lock(path, skill) {
 
 async function main() {
   const [want, flag, agent, ...extra] = process.argv.slice(2);
-  if (!want || flag !== "--agent" || !Object.hasOwn(ROOTS, agent) || extra.length) {
-    throw new Error("usage: node install.js <skill> --agent claude-code|codex|opencode");
+  const checking = extra.length === 1 && extra[0] === "--check";
+  if (!want || flag !== "--agent" || !Object.hasOwn(ROOTS, agent) || (extra.length && !checking)) {
+    throw new Error("usage: node install.js <skill> --agent claude-code|codex|opencode [--check]");
   }
   const { skills } = await (await get("/skills/index.json")).json();
   const skill = skills.find((s) => s.short === want || s.name === want);
@@ -137,9 +181,13 @@ async function main() {
   const backup = join(root, `.${skill.name}.previous-${TAG}`);
   const lockDir = join(root, `.${skill.name}.lock`);
 
+  for (const file of skill.files) checkPath(stage, file.path);
+  if (checking) {
+    console.log(`SKILL_CHECK ${installedState(dest, skill)} ${skill.name} ${skill.version} ${dest}`);
+    return;
+  }
   const files = [];
   for (const file of skill.files) {
-    checkPath(stage, file.path);
     const body = Buffer.from(await (await get(file.url)).arrayBuffer());
     const sha256 = createHash("sha256").update(body).digest("hex");
     if (sha256 !== file.sha256) throw new Error(`${SITE}${file.url}: sha256 ${sha256}, index.json says ${file.sha256}`);
@@ -188,6 +236,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(`SKILL_INSTALL_FAILED ${error.message}`);
+  console.error(`${process.argv.includes("--check") ? "SKILL_CHECK_FAILED" : "SKILL_INSTALL_FAILED"} ${error.message}`);
   process.exitCode = 1;
 });

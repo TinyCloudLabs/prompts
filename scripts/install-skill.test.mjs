@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -42,14 +42,15 @@ const file = (path, body, url = `/skills/demo/${path}`) => ({ path, url, sha256:
 const TWO_FILES = [{ name: "demo", files: [file("SKILL.md", "new"), file("refs/a.md", "a")] }, { "/skills/demo/SKILL.md": "new", "/skills/demo/refs/a.md": "a" }];
 
 // Runs the installer for the Codex folder; `preload` is a CommonJS file loaded first.
-function install(preload) {
-  const args = [...(preload ? ["--require", preload] : []), installer, "demo", "--agent", "codex"];
+function install(preload, options = []) {
+  const args = [...(preload ? ["--require", preload] : []), installer, "demo", "--agent", "codex", ...options];
   return new Promise((done) =>
     execFile(process.execPath, args, { env: { HOME: home, PATH: process.env.PATH } }, (error, stdout, stderr) =>
       done({ code: error ? error.code : 0, stdout, stderr }),
     ),
   );
 }
+const check = () => install(undefined, ["--check"]);
 // The installed demo skill holds exactly the new files.
 function assertNewInstall() {
   assert.equal(readFileSync(join(skills, "demo", "SKILL.md"), "utf8"), "new");
@@ -75,6 +76,62 @@ beforeEach(() => {
   rmSync(home, { recursive: true, force: true });
   mkdirSync(join(skills, "demo"), { recursive: true });
   writeFileSync(join(skills, "demo", "SKILL.md"), "old");
+});
+
+test("--check reports an exact manifest match without changing the folder", async () => {
+  serve(...TWO_FILES);
+  writeFileSync(join(skills, "demo", "SKILL.md"), "new");
+  mkdirSync(join(skills, "demo", "refs"));
+  writeFileSync(join(skills, "demo", "refs", "a.md"), "a");
+  const before = readFileSync(join(skills, "demo", "SKILL.md"));
+  const run = await check();
+  assert.equal(run.code, 0, run.stderr);
+  assert.match(run.stdout, /^SKILL_CHECK match demo 1\.0\.0 /);
+  assert.deepEqual(readFileSync(join(skills, "demo", "SKILL.md")), before);
+  assertNewInstall();
+});
+
+test("--check reports a missing folder without creating it", async () => {
+  serve(...TWO_FILES);
+  rmSync(join(skills, "demo"), { recursive: true });
+  const run = await check();
+  assert.equal(run.code, 0, run.stderr);
+  assert.match(run.stdout, /^SKILL_CHECK missing demo 1\.0\.0 /);
+  assert.equal(existsSync(join(skills, "demo")), false);
+});
+
+test("--check reports changed or missing files as differs without replacing them", async () => {
+  serve(...TWO_FILES);
+  const run = await check();
+  assert.equal(run.code, 0, run.stderr);
+  assert.match(run.stdout, /^SKILL_CHECK differs demo 1\.0\.0 /);
+  assert.equal(readFileSync(join(skills, "demo", "SKILL.md"), "utf8"), "old");
+  assert.deepEqual(readdirSync(join(skills, "demo")), ["SKILL.md"]);
+});
+
+test("--check treats an extra file as differs and leaves it in place", async () => {
+  serve(...TWO_FILES);
+  writeFileSync(join(skills, "demo", "SKILL.md"), "new");
+  mkdirSync(join(skills, "demo", "refs"));
+  writeFileSync(join(skills, "demo", "refs", "a.md"), "a");
+  writeFileSync(join(skills, "demo", "extra"), "keep");
+  const run = await check();
+  assert.equal(run.code, 0, run.stderr);
+  assert.match(run.stdout, /^SKILL_CHECK differs demo 1\.0\.0 /);
+  assert.equal(readFileSync(join(skills, "demo", "extra"), "utf8"), "keep");
+});
+
+test("--check treats a symlinked manifest file as differs and does not follow it", async () => {
+  serve({ name: "demo", files: [file("SKILL.md", "new")] }, { "/skills/demo/SKILL.md": "new" });
+  const target = join(work, "outside-skill");
+  writeFileSync(target, "new");
+  rmSync(join(skills, "demo", "SKILL.md"));
+  symlinkSync(target, join(skills, "demo", "SKILL.md"));
+  const run = await check();
+  assert.equal(run.code, 0, run.stderr);
+  assert.match(run.stdout, /^SKILL_CHECK differs demo 1\.0\.0 /);
+  assert.equal(lstatSync(join(skills, "demo", "SKILL.md")).isSymbolicLink(), true);
+  assert.equal(readFileSync(target, "utf8"), "new");
 });
 
 test("installs and replaces the skill folder", async () => {

@@ -1,6 +1,6 @@
-// Courier's CLI check requires its skill; onboarding can run without tinycloud-cli.
+// Courier's CLI check requires its skill; TinyCloud onboarding can run without
+// the optional tinycloud-cli skill, as covered by the canonical quickstart tests.
 // A required-skill guard stops before any CLI call when that skill is not installed.
-// install.js defines the supported client folders.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,7 +14,6 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const work = mkdtempSync(join(realpathSync(tmpdir()), "tc-required-skills-"));
 const sh = (text, heading) => text.split(heading)[1]?.match(/```sh\n([\s\S]*?)\n```/)?.[1];
-const onboardingGuide = readFileSync(join(root, "setup/onboarding.md"), "utf8");
 const courierGuide = readFileSync(join(root, "setup/courier.md"), "utf8");
 const source = readFileSync(join(root, "scripts/install-skill.js"), "utf8");
 // Every client install.js installs for, read from its ROOTS table.
@@ -60,13 +59,6 @@ esac
 }
 const callsOf = (run) => (existsSync(run.calls) ? readFileSync(run.calls, "utf8") : "");
 
-const onboardingBlock = sh(onboardingGuide, "**2. Run onboarding.**");
-const runOnboarding = (run, env) => exec("sh", ["-c", onboardingBlock.replaceAll("<TC_BIN>", run.tc)], { cwd: run.cwd, env });
-const onboardingRan = (run, result) => {
-  assert.equal(callsOf(run), "--version\nonboard --timeout 1s\n");
-  assert.equal(result.stdout, '{"onboarded": true}\nNEXT: onboarding is done; continue with the owner\'s goal.\n');
-  assert.equal(result.stderr, "");
-};
 const guarded = {
   courier: {
     skill: "courier",
@@ -101,12 +93,6 @@ after(() => {
   rmSync(work, { recursive: true, force: true });
 });
 
-test("/onboarding runs with the selected CLI when the optional core skill is absent", async () => {
-  const run = fresh();
-  const result = await runOnboarding(run, envFor(run));
-  assert.equal(result.code, 0, result.stderr);
-  onboardingRan(run, result);
-});
 
 for (const [page, guard] of Object.entries(guarded)) {
   test(`/${page}'s guarded block stops with SKILL_MISSING ${guard.skill} and calls no CLI when the skill is not installed`, async () => {

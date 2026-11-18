@@ -1,10 +1,10 @@
 <!-- std:read-raw -->
-**Read this page raw first.** If you can run a shell, fetch the exact text of this page, and of any guide it sends you to, with `curl -fsSL -H 'Accept: text/markdown' <its URL>` and copy every shell block from that output. A web-fetch tool that summarizes pages drops or rewrites the blocks, and they only work exactly as written.
+**Read this page raw first.** If you can run a shell, fetch each guide from the explicit `.md` URL it gives with `curl -fsSL URL`; do not add an `Accept` header or fetch the extensionless browser page. A web-fetch tool that summarizes pages drops or rewrites shell blocks, and they only work exactly as written.
 
 **Send links exactly as printed.** Send the owner every link exactly as the CLI printed it, copied from the output: never retype, shorten or rebuild it.
 
 <!-- std:relay -->
-> **Agents: send each link, then stop and wait for the owner.** After any command prints an OpenKey approval link, write that complete link in your reply to the owner, using this guide's line for it, then stop and wait for the owner. When the owner next writes to you, run the next command the guide gives (for a pending approval, the same command again: it picks up their approval). Don't rely on the owner seeing command output. If you already wrote that exact link in an earlier reply, don't write it again. An invitation link is different: send it, then serve the invitation as the guide's serve step says. For an approval command (`onboard`, `auth login`, `auth grant`, `courier init`): if the command's stderr has `Next:` lines, do every one in order, exactly as written. Run the command the `Next:` line names, using your selected `"$TC"` in place of `tinycloud`. Exit 6 prints no `Next:` line: it is a network error, so run the same command again once, with no new link and no failure report to the owner (the request is saved, and the rerun shows the same link). If it exits 6 again, tell the owner "I can't set up TinyCloud right now. Please ask me again later.", then the error code from stderr on its own line, and stop. For invitations, follow the invitation steps below, not the `Next:` lines.
+> **Agents: send each link, then stop and wait for the owner.** After an approval command prints an OpenKey link, write that complete link in your reply with this guide's owner line, then end your turn. Do not rely on the owner seeing command output. When the owner next writes, rerun the identical bounded command; it resumes the request. Never resend a link already written in this conversation. For `onboard`, `auth login`, `auth grant` and `courier init`, the CLI's stderr `Next:` lines are the authority: follow each in order and do not add a competing wrapper instruction.
 <!-- std:errors -->
 **Exit codes and owner lines.** This table applies to the CLI approval commands `onboard`, `auth grant`, `auth login` without `--paste`, and `auth request --grant`. Codes named by a guide itself, such as `SPACE_SETUP_PENDING`, follow that guide. Commands under **Exceptions** have their own codes.
 
@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 0 | Done. | Send the done line, then carry on. |
 | 3 | `APPROVAL_REQUEST_EXPIRED`: “This approval request expired before it was approved. Start a new request.” | Before doing anything else, use `pending.expiresAt` from the earlier exit-8 JSON and compare it with now. If more than 2 minutes remain before `expiresAt`, do not run a command or create a link; ask exactly “Did you decline that request? If not, I'll send you a fresh link.” and wait. Create a new request only when 2 minutes or less remain before `expiresAt` (real expiry), or after the owner says they did not decline or wants a new link. If you don't have the earlier exit-8 JSON, ask the decline question and wait. Never read `approval-pending.json`; it contains private keys. |
-| 6 | `NETWORK_ERROR`: the network did not answer (for example, an OpenKey status check or a node fetch). | Run the same command again once; make no new link. For a resumed approval, the saved request is kept. If the retry also exits 6, tell the owner exactly “I can't set up TinyCloud right now. Please ask me again later.”, then put the stderr error code on its own line and stop. The CLI stderr has no `Next:` line on exit 6; a guide block may print its own `NEXT:` line. |
+| 6 | `NETWORK_ERROR`: the network did not answer (for example, an OpenKey status check or a node fetch). | Run the same command again once; make no new link. For a resumed approval, the saved request is kept. If the retry also exits 6, tell the owner exactly “I can't set up TinyCloud right now. Please ask me again later.”, then put the stderr error code on its own line and stop. The CLI stderr has no `Next:` line on exit 6; use this table rather than printing a competing wrapper instruction. |
 | 8 | Still waiting only when stdout contains a non-empty `pending.approvalUrl` link. Exit 8 without it is not pending. | With a link, send it once and wait for the owner; if you already sent this exact link, don't send it again. Follow the shared relay block's `Next:` lines rule. Without a link (OpenKey is down or did not return a pending object), wait a minute and run it at most 3 times in a row; then send the “can't” failed line and stop. This is a bounded retry, never pending. |
 | 5 | The owner declined, approved less than you asked for, or approved with another account. | Stop and send the “couldn't” failed line, then the error code on its own line. Ask again only if the owner wants to. The 1.6.3 CLI may also print refused-delegation cleanup details; follow the command-specific guide and never send a CID. |
 | Anything else | An error; stderr has `{"error":{"code":…}}`. | Any code not mapped above is an error: stop and send the “couldn't” failed line, then the code on its own line. Do not treat it as pending or retry. |
@@ -93,6 +93,87 @@ node "$HOME/.local/share/tinycloud/install.js" apps --agent codex
 Use `claude-code` for Claude Code, `opencode` for OpenCode and `codex` for other runtimes. The latter installs into `~/.agents/skills`; use the runtime-specific discovery instructions on this page. Read the installed `SKILL.md` and its task-relevant references before acting. Do not install every skill or switch to local stdio MCP merely to complete CLI onboarding.
 
 The hosted server at `https://mcp.tinycloud.xyz/mcp` is a separate remote OAuth surface. Unlike the CLI route, it has **no publishing, sharing or meeting tools yet**. A locally installed stdio MCP process is not that hosted connection; neither a vendor directory listing nor a prompt link establishes either one.
+
+<!-- std:cli-quickstart -->
+## Run the quickstart
+
+Keep the owner's request. Run the block for this operating system exactly as written. Its `TC_CLIENT` literal is validated by the site build. The installer resolves the selected absolute executable before running its one version check. It installs a missing core skill, reuses a match and preserves a differing folder.
+
+**macOS, Linux or another POSIX shell:**
+
+```sh
+set -u
+TC_CLIENT={{TC_CLIENT}}
+TC_ACTION=${TC_ACTION-}
+TC_DIR="$HOME/.local/share/tinycloud"
+mkdir -p "$TC_DIR" || exit 1
+curl -fsSL https://agents.tinycloud.xyz/install-cli.mjs -o "$TC_DIR/install-cli.mjs" || exit 1
+curl -fsSL https://agents.tinycloud.xyz/skills/install.js -o "$TC_DIR/install.js" || exit 1
+node "$TC_DIR/install-cli.mjs" || exit 1
+TC=$(node "$TC_DIR/install-cli.mjs" --resolve) || exit 1
+V=$("$TC" --version) || exit 1
+printf 'TC_VERSION %s %s\n' "$V" "$TC"
+if printf '%s\n' "$V" | awk -F. -v p=1.6.6 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
+  echo "TC_OLDER $V $TC is older than the required 1.6.6; keeping this operator-selected CLI" >&2
+  exit 1
+fi
+if CHECK=$(node "$TC_DIR/install.js" cli --agent "$TC_CLIENT" --check); then
+  printf '%s\n' "$CHECK"
+  case "$CHECK" in
+    "SKILL_CHECK missing "*) if node "$TC_DIR/install.js" cli --agent "$TC_CLIENT"; then echo "TC_SKILL_STATUS installed"; else echo "TC_SKILL_STATUS unavailable"; fi ;;
+    "SKILL_CHECK match "*) echo "TC_SKILL_STATUS reused" ;;
+    *) echo "TC_SKILL_STATUS differs" ;;
+  esac
+else
+  echo "TC_SKILL_STATUS unavailable"
+fi
+if [ -n "$TC_ACTION" ]; then node "$TC_DIR/install.js" "$TC_ACTION" --agent "$TC_CLIENT" || exit 1; fi
+"$TC" onboard --timeout 1s
+RC=$?
+if [ "$RC" -eq 0 ]; then "$TC" space list || exit 1; fi
+echo "ONBOARD_EXIT $RC"
+exit "$RC"
+```
+
+**Windows PowerShell:**
+
+```powershell
+$TC_CLIENT = "{{TC_CLIENT}}"
+$TC_ACTION = $env:TC_ACTION
+$TC_DIR = Join-Path $env:USERPROFILE ".local\share\tinycloud"
+New-Item -ItemType Directory -Force $TC_DIR | Out-Null
+Invoke-WebRequest https://agents.tinycloud.xyz/install-cli.mjs -OutFile (Join-Path $TC_DIR "install-cli.mjs") -ErrorAction Stop
+Invoke-WebRequest https://agents.tinycloud.xyz/skills/install.js -OutFile (Join-Path $TC_DIR "install.cjs") -ErrorAction Stop
+node (Join-Path $TC_DIR "install-cli.mjs")
+if ($LASTEXITCODE -ne 0) { throw "TinyCloud installation failed." }
+$TC = (node (Join-Path $TC_DIR "install-cli.mjs") --resolve)
+if ($LASTEXITCODE -ne 0) { throw "TinyCloud selection failed." }
+$V = (& $TC --version)
+if ($LASTEXITCODE -ne 0) { throw "TinyCloud version check failed." }
+Write-Output "TC_VERSION $V $TC"
+$Numeric = [System.Version]::Parse($V.Split("-", 2)[0])
+$Required = [System.Version]::Parse("1.6.6")
+if ($Numeric -lt $Required -or ($Numeric -eq $Required -and $V.Contains("-"))) { throw "TC_OLDER $V $TC is older than the required 1.6.6; keeping this operator-selected CLI" }
+$CHECK = (node (Join-Path $TC_DIR "install.cjs") cli --agent $TC_CLIENT --check)
+if ($LASTEXITCODE -eq 0) {
+  Write-Output $CHECK
+  if ($CHECK -match "^SKILL_CHECK missing ") { node (Join-Path $TC_DIR "install.cjs") cli --agent $TC_CLIENT; if ($LASTEXITCODE -eq 0) { Write-Output "TC_SKILL_STATUS installed" } else { Write-Output "TC_SKILL_STATUS unavailable" } }
+  elseif ($CHECK -match "^SKILL_CHECK match ") { Write-Output "TC_SKILL_STATUS reused" }
+  else { Write-Output "TC_SKILL_STATUS differs" }
+} else { Write-Output "TC_SKILL_STATUS unavailable" }
+if ($TC_ACTION) { node (Join-Path $TC_DIR "install.cjs") $TC_ACTION --agent $TC_CLIENT; if ($LASTEXITCODE -ne 0) { throw "Action skill installation failed." } }
+& $TC onboard --timeout 1s
+$RC = $LASTEXITCODE
+if ($RC -eq 0) { & $TC space list; if ($LASTEXITCODE -ne 0) { throw "TinyCloud test read failed." } }
+Write-Output "ONBOARD_EXIT $RC"
+exit $RC
+```
+
+On exit 8, send the complete link from the CLI's stderr on its own line with: "Open this link and approve, then tell me." Then stop. When the owner next writes, run the same block again. Follow each stderr `Next:` line; `ONBOARD_EXIT` is only the numeric status. Before the first link, say:
+
+> I'll set up TinyCloud so I can act for you. OpenKey (openkey.so) is TinyCloud's sign-in service, where you approve my access. Your apps, like a todo list or meal log, keep their data in TinyCloud spaces you control. You'll approve two OpenKey screens: first, sign in (or create your account) and let me read, change and delete your apps' data for 30 days; then let me see which spaces and apps you have, read-only, for 30 days. Each approval names what it covers, and you can end it any time at account.tinycloud.xyz/delegations.
+
+On exit 0 after the test read, say "TinyCloud is set up." Continue the original request. For setup only, say the owner can ask about records, sharing, stored API keys or meetings; create no records. Other statuses use the [shared exit table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines). A blocked installer uses the [CLI reference's single retry](https://agents.tinycloud.xyz/cli#if-the-client-blocks-the-installer).
 
 <!-- std:connect-feedback -->
 ## If something went wrong

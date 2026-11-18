@@ -76,6 +76,7 @@ test("published helper install refuses a linked directory or installed helper", 
   const dir = home();
   const target = join(dir, "other");
   mkdirSync(target, { mode: 0o755 });
+  chmodSync(target, 0o755);
   const config = join(dir, ".config");
   mkdirSync(config, { mode: 0o700 });
   symlinkSync(target, join(config, "tinycloud"));
@@ -237,24 +238,83 @@ test("feed skill is listed and its published relative reference resolves", () =>
   ));
 });
 
-test("/connect sends an agent that can run the CLI to /onboarding and gives each MCP app its own steps", () => {
-  const site = join(root, "_site");
-  const markdown = readFileSync(join(site, "connect.md"), "utf8");
-  const html = readFileSync(join(site, "connect.html"), "utf8");
-  const coding = markdown.split("\n## Agents that can run the CLI (preferred)\n")[1].split("\n## ChatGPT\n")[0];
-  assert.ok(coding.includes("Any agent that can install and run the TinyCloud CLI"));
-  for (const guide of ["onboarding", "apps", "secrets", "publish", "chat", "courier", "setup"]) {
-    assert.ok(coding.includes(`](https://agents.tinycloud.xyz/${guide})`), `Markdown routes to /${guide}`);
-    assert.ok(html.includes(`href="https://agents.tinycloud.xyz/${guide}"`), `HTML routes to /${guide}`);
+const quickClients = new Map([
+  ["claude-code", "claude-code"],
+  ["codex", "codex"],
+  ["opencode", "opencode"],
+  ["gemini-cli", "codex"],
+  ["grok-bot", "codex"],
+  ["cli", "codex"],
+]);
+const existingClients = ["chatgpt", "claude", "cursor", "gemini", "grok", "muse", "perplexity", "openclaw", "hermes"];
+const quickPage = (client) => readFileSync(join(root, "_site/connect", `${client}.md`), "utf8");
+const firstShellBlock = (text) => text.match(/```sh\n([\s\S]*?)\n```/)?.[0];
+
+test("/connect is a short router to every named client page", () => {
+  const router = readFileSync(join(root, "_site/connect.md"), "utf8");
+  assert.ok(Buffer.byteLength(router) <= 4_500, `${Buffer.byteLength(router)} bytes`);
+  for (const client of [...quickClients.keys()].filter((name) => name !== "cli").concat(existingClients)) {
+    assert.ok(router.includes(`https://agents.tinycloud.xyz/connect/${client}.md`), client);
   }
-  for (const [app, id] of [["Grok", "grok"], ["Grok Bot", "grok-bot"], ["Perplexity", "perplexity"], ["Gemini", "gemini"], ["Meta Muse", "meta-muse"]]) {
-    const section = markdown.split(`\n## ${app}\n`)[1]?.split("\n## ")[0];
-    assert.ok(section, `${app} section`);
-    assert.match(section, /`https:\/\/mcp\.tinycloud\.xyz\/mcp`/);
-    assert.match(section, /OAuth/);
-    assert.match(section, /\(#approve-access-and-continue\)/);
-    assert.match(html, new RegExp(`<h2 id="${id}">`));
+  assert.ok(router.includes("https://agents.tinycloud.xyz/connect/cli.md"));
+  assert.doesNotMatch(router, /https:\/\/agents\.tinycloud\.xyz\/onboarding(?:\.md)?/);
+});
+
+test("each new CLI page expands the same executable quickstart with a validated client literal", () => {
+  let canonical;
+  for (const [route, client] of quickClients) {
+    const source = readFileSync(join(root, "setup/connect", `${route}.md`), "utf8");
+    assert.ok(source.includes("{{std:cli-quickstart}}"), route);
+    const built = quickPage(route);
+    assert.ok(Buffer.byteLength(built) <= 6_000, `${route}: ${Buffer.byteLength(built)} bytes`);
+    assert.equal(built.match(/^TC_CLIENT=(claude-code|codex|opencode)$/gm)?.at(0), `TC_CLIENT=${client}`, route);
+    assert.doesNotMatch(built, /{{|<TC_BIN>|--agent CLIENT\b|install\.js ACTION\b/, route);
+    const executable = firstShellBlock(built);
+    assert.ok(executable, `${route}: first shell block`);
+    const normalized = executable.replace(`TC_CLIENT=${client}`, "TC_CLIENT=<validated>");
+    canonical ??= normalized;
+    assert.equal(normalized, canonical, route);
   }
+});
+
+test("the canonical quickstart follows the six CLI setup rules", () => {
+  const quickstart = firstShellBlock(quickPage("codex"));
+  assert.equal(quickstart.match(/"\$TC" --version/g)?.length, 1);
+  assert.equal(quickstart.match(/"\$TC" onboard --timeout 1s/g)?.length, 1);
+  assert.doesNotMatch(quickstart, /(^|[;&|]\s*)tinycloud --version\b|\bNEXT:/m);
+  assert.match(quickstart, /install-cli\.mjs" --resolve/);
+  assert.match(quickstart, /install\.js" cli --agent "\$TC_CLIENT" --check/);
+  for (const route of quickClients.keys()) {
+    const built = quickPage(route);
+    assert.doesNotMatch(built, /Accept: text\/markdown/);
+    assert.match(built, /curl -fsSL https:\/\/agents\.tinycloud\.xyz\/connect\/[a-z-]+\.md/);
+    assert.match(built, /stderr `Next:`/);
+    assert.match(built, /owner next writes[\s\S]*run the same block again/i);
+  }
+});
+
+test("hosted split pages route their CLI names to the new entry pages", () => {
+  for (const [hosted, cli] of new Map([["claude", "claude-code"], ["gemini", "gemini-cli"], ["grok", "grok-bot"]])) {
+    const text = readFileSync(join(root, "_site/connect", `${hosted}.md`), "utf8");
+    assert.ok(text.includes(`https://agents.tinycloud.xyz/connect/${cli}.md`), hosted);
+  }
+});
+
+test("shared references and the built CLI skill agree with the six rules", () => {
+  const onboarding = readFileSync(join(root, "_site/onboarding.md"), "utf8");
+  const cli = readFileSync(join(root, "_site/cli"), "utf8");
+  const blocks = readFileSync(join(root, "standard/blocks.md"), "utf8");
+  const skill = readFileSync(join(root, "_site/skills/cli/SKILL.md"), "utf8");
+  for (const [name, text] of Object.entries({ onboarding, cli, blocks })) {
+    assert.doesNotMatch(text, /Accept: text\/markdown|\bNEXT:/, name);
+  }
+  assert.doesNotMatch(onboarding, /Fetch https:\/\/agents\.tinycloud\.xyz\/onboarding\.md with curl and follow it, including running its installer/);
+  assert.match(onboarding, /https:\/\/agents\.tinycloud\.xyz\/connect\/cli\.md/);
+  assert.match(cli, /https:\/\/agents\.tinycloud\.xyz\/connect\/cli\.md/);
+  assert.doesNotMatch(skill, /not available on `PATH`|--timeout 60s|Keep the command running/);
+  assert.match(skill, /install-cli\.mjs" --resolve/);
+  assert.match(skill, /onboard --timeout 1s/);
+  assert.match(skill, /stderr `Next:`/);
 });
 
 test("tc-apps onboards generic apps first and keeps Health Log on its dedicated profile", () => {
@@ -282,44 +342,21 @@ test("tc-apps onboards generic apps first and keeps Health Log on its dedicated 
   assert.match(recipeOnboarding, /Never use this check or its profile for Health Log/);
 });
 
-test("onboarding keeps optional-skill continuation guidance", () => {
-  const onboarding = readFileSync(join(root, "setup/onboarding.md"), "utf8");
-  assert.match(onboarding, /If it reports `TC_SKILL_STATUS unavailable`, continue onboarding with the selected CLI/);
-});
-
-test("the POSIX installer note renders as prose after its command block", () => {
-  const rendered = marked.parse(readFileSync(join(root, "_site", "cli"), "utf8"));
-  const note = rendered.match(/<p>This POSIX entry point[\s\S]*?<\/p>/)?.[0];
-  assert.ok(note, "the explanatory note must not remain inside the installer code block");
-});
-
-test("a failed optional core-skill install is reported without blocking CLI onboarding", () => {
-  const dir = home();
-  const bin = join(dir, "bin");
-  mkdirSync(bin);
-  const cli = join(dir, ".local/share/tinycloud/cli/node_modules/.bin/tinycloud");
-  mkdirSync(dirname(cli), { recursive: true });
-  executable(cli, 'case "$*" in "--version") echo 1.6.6 ;; "onboard --help") echo help ;; esac');
-  const installer = join(dir, ".local/share/tinycloud/install.js");
-  mkdirSync(dirname(installer), { recursive: true });
-  writeFileSync(installer, "process.exit(23);\n");
-  const guide = readFileSync(join(root, "setup/tinycloud.md"), "utf8");
-  const result = shell(`${block(guide, "### Optional standalone install")}\n"$TC_BIN" onboard --help >/dev/null && echo ONBOARD_READY`, {
-    HOME: dir, CLIENT: "codex", TC_BIN: cli, PATH: `${bin}:${process.env.PATH}`,
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /TC_SKILL_STATUS unavailable/);
-  assert.match(result.stdout, /ONBOARD_READY/);
+test("the CLI reference documents optional core-skill continuation without a second runnable installer", () => {
+  const cli = readFileSync(join(root, "setup/tinycloud.md"), "utf8");
+  assert.match(cli, /`SKILL_CHECK missing`:[\s\S]*`SKILL_CHECK differs`:/);
+  assert.match(cli, /`TC_SKILL_STATUS unavailable` or `differs` does not block the CLI/);
+  assert.doesNotMatch(cli, /--agent CLIENT\b|install\.js ACTION\b/);
 });
 
 test("a full storage sends the owner to the storage page from /connect, tc-apps and tc-publish", () => {
   const site = join(root, "_site");
   const storage = "https://account.tinycloud.xyz/storage";
   const lines = (file) => readFileSync(join(site, file), "utf8").split("\n");
-  const approve = readFileSync(join(site, "connect.md"), "utf8").split("\n## Approve access and continue\n")[1].split("\n### ")[0];
+  const approve = readFileSync(join(site, "connect/chatgpt.md"), "utf8");
   const errors = (file) => lines(file).slice(lines(file).indexOf("## 8. Errors"));
   for (const [file, rows] of [
-    ["connect.md", approve.split("\n")],
+    ["connect/chatgpt.md", approve.split("\n")],
     ["skills/apps/SKILL.md", errors("skills/apps/SKILL.md")],
     ["skills/apps/LEGACY.md", errors("skills/apps/LEGACY.md")],
     ["skills/publish/SKILL.md", lines("skills/publish/SKILL.md")],
@@ -327,7 +364,7 @@ test("a full storage sends the owner to the storage page from /connect, tc-apps 
     const row = rows.filter((line) => line.includes("`STORAGE_QUOTA_EXCEEDED`") && line.includes("`STORAGE_LIMIT_REACHED`"));
     assert.equal(row.length, 1, file);
     assert.ok(row[0].includes(storage), file);
-    assert.match(row[0], /[Dd]on't retry|Do not retry/, file);
+    assert.match(row[0], /don't retry|do not retry/i, file);
   }
   const guides = readdirSync(site, { recursive: true }).filter((file) => /^(connect\.md|skills\/(apps|publish|secrets|feed)\/.*\.md)$/.test(file));
   assert.ok(guides.includes("skills/apps/QUICKSTART.md") && guides.includes("skills/publish/SKILL.md"));
@@ -844,10 +881,3 @@ test("Courier skill instructions retain the production invitation viewer origin"
   }
 });
 
-test("/connect's coding route sends context requests to /apps", () => {
-  const markdown = readFileSync(join(root, "_site", "connect.md"), "utf8");
-  const coding = markdown.split("\n## Agents that can run the CLI (preferred)\n")[1].split("\n## ChatGPT\n")[0];
-  const context = coding.split("\n").filter((line) => line.startsWith("**Context:**"));
-  assert.equal(context.length, 1);
-  assert.ok(context[0].includes("](https://agents.tinycloud.xyz/apps)"), context[0]);
-});

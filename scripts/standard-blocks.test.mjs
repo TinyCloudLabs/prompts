@@ -50,7 +50,7 @@ const GUIDES = ["agent", "courier", "onboarding.md", "publish", "secrets", "apps
 
 test("every guide that names a block serves its text once, and no marker survives, on production and on a preview", () => {
   for (const site of [production, preview]) {
-    for (const guide of [...GUIDES, "share"]) assert.equal(readFileSync(join(site, guide), "utf8").split(readRaw).length, 2, `${guide}: the read-raw block, once`);
+    for (const guide of GUIDES) assert.equal(readFileSync(join(site, guide), "utf8").split(readRaw).length, 2, `${guide}: the read-raw block, once`);
     for (const file of served(site)) assert.ok(!readFileSync(join(site, file)).includes("{{std:"), `${file}: a marker survived`);
   }
 });

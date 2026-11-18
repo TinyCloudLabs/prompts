@@ -68,22 +68,6 @@ esac
 }
 const run = (script, { bin, cwd, env }) => spawnSync("sh", ["-c", script.replaceAll("<TC_BIN>", bin)], { cwd, env, encoding: "utf8" });
 
-test("/onboarding step 2 (built): older than the pin prints CLI_OLDER and stops; the pin and newer run onboard", () => {
-  const script = gate("onboarding.md", "**2. Run onboarding.**");
-  for (const [version, older] of Object.entries(VERSIONS)) {
-    const c = setup(version, "private");
-    const result = run(script, c);
-    if (older) {
-      assert.notEqual(result.status, 0, version);
-      assert.equal(c.ran(), "--version\n", version);
-      assert.match(result.stderr, new RegExp(`^CLI_OLDER ${version.replaceAll(".", "\\.")} \\S+: run the CLI setup`), version);
-    } else {
-      assert.equal(result.status, 0, `${version}: ${result.stderr}`);
-      assert.equal(c.ran(), "--version\nonboard --timeout 1s\n", version);
-      assert.doesNotMatch(result.stderr, /CLI_OLDER|TC_OLDER/, version);
-    }
-  }
-});
 
 test("tc-apps skill §1 (built): older than the pin prints CLI_OLDER and stops; the pin and newer pass", () => {
   const script = gate("skills/apps/SKILL.md", "## 1. Read the paths and the time");
