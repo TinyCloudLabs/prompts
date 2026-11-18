@@ -148,9 +148,9 @@ test("the owner-facing HTML pages leave the read-raw line out", () => {
 
 
 // The set-up example is /connect's own router prompt, word for word.
-const SET_UP = (base) => `Fetch ${base}/connect.md with curl and follow it, including running its installer. Set up TinyCloud.`;
+const SET_UP = (base) => `Fetch ${base}/connect.md with curl and follow it, including running its installer. Set me up with TinyCloud.`;
 test("the front page and llms.txt open with /connect's set-up example", () => {
-  assert.equal(SET_UP(SITE), "Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it, including running its installer. Set up TinyCloud.");
+  assert.equal(SET_UP(SITE), "Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it, including running its installer. Set me up with TinyCloud.");
   for (const [site, base] of [[production, SITE], [preview, PREVIEW]]) {
     const prompt = SET_UP(base);
     assert.ok(readFileSync(join(site, "connect.md"), "utf8").includes(`\n> ${prompt}\n`), `${base}/connect.md`);

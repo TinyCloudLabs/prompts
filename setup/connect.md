@@ -6,7 +6,7 @@ Keep your personal records, such as weight, workouts, goals and todos, in your o
 
 **Paste this into your app or agent:**
 
-> Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it, including running its installer. Set up TinyCloud.
+> Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it, including running its installer. Set me up with TinyCloud.
 
 ## Coding agents and bots with a persistent terminal
 

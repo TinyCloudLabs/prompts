@@ -342,7 +342,7 @@ const ABILITIES = [
     url: "connect",
     fetch: "connect.md",
     text: "Your agent opens the page for its client, then sets you up through the TinyCloud CLI or hosted MCP with OpenKey.",
-    task: "Set up TinyCloud.",
+    task: "Set me up with TinyCloud.",
   },
   {
     title: "Personal records",
