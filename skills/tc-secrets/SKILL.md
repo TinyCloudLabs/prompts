@@ -300,7 +300,7 @@ rm -f "$STATE/context.err"
 - decrypt on the owner's default encryption network;
 - the permission check (`tinycloud.capabilities/read`) that OpenKey requires.
 
-The CLI binds the request to this profile's key and node. §3c's `--expiry 30d` is the most the request asks for, not a promise of 30 days. The session lasts for the time the owner approves: **one hour by default for this sign-in**. Secret reads stop when that session ends.
+The CLI binds the request to this profile's key and node. §3c's `--expiry 30d` is the most the request asks for, not a promise of 30 days. The session lasts **one hour by default for this sign-in**. Secret reads stop when that session ends.
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
@@ -580,8 +580,8 @@ Send **one** message. Fill in the placeholders, and keep only the paragraphs tha
 >
 > *(add link)* Add the missing ones here: <add link>. You enter each value on that page; names that are already in your vault show "Already in your vault". Never send a value to me.
 >
-> *(approval link)* To let me read them, open <approval link> and sign in with the account that owns those secrets. It lets the `<profile>` profile on this machine read only those named secrets for the time shown on the approval screen. The session lasts one hour by default for this sign-in. It also lets that profile decrypt with your default TinyCloud encryption network, which is how those secrets are opened. That decrypt permission isn't limited to these names, but this profile can only fetch the secrets named here. OpenKey also shows a required "Check your TinyCloud permissions" item. Leave every item ticked and approve; tell me when you're done. There's no code to send back.
+> *(approval link)* To let me read them, open <approval link> and sign in with the account that owns those secrets. It lets the `<profile>` profile on this machine read only those named secrets for the time shown on the approval screen, one hour by default. It also lets that profile decrypt with your default TinyCloud encryption network, which is how those secrets are opened. That decrypt permission isn't limited to these names, but this profile can only fetch the secrets named here. OpenKey also shows a required "Check your TinyCloud permissions" item. Leave every item ticked and approve; tell me when you're done. There's no code to send back.
 >
-> *(long-running service)* This service needs your approval again to read secrets after each window. I'll check the end time and ask you to approve again; secret reads stop until you do.
+> *(long-running service)* This service needs your approval each time its access ends before it can keep reading secrets. I'll check when access ends and send you a new link. Secret reads stop until you approve.
 >
 > Only you can add or approve this. Only do it if you asked me for this just now.
