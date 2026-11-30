@@ -2,7 +2,7 @@
 
 Background and walkthrough for the `tc-secrets` skill. The runnable blocks live in `SKILL.md`; run them from there, in order, one block per tool call.
 
-Works in Codex, Claude Code, OpenCode, or OMP. Requires Node **20 or later** and `@tinycloud/cli` `1.8.0`; https://agents.tinycloud.xyz/connect sets it up for the current client. An older CLI the operator selected is kept, and the skill's feature checks decide: a CLI without `secrets request` and `secrets wait` is `STALE`.
+Works in Codex, Claude Code, OpenCode, or OMP. Requires Node **20 or later** and `@tinycloud/cli` `1.8.0`; https://agents.tinycloud.xyz/connect sets it up for the current client. An older CLI the operator selected is kept, and the skill's feature checks decide: a CLI without `secrets request`, `secrets wait`, `secrets migrate` (per-secret keys) or `auth login --no-renew` is `STALE`.
 
 ## 0. Operator setup (once, not run by the agent)
 
@@ -32,8 +32,8 @@ The owner keeps the secrets in Secret Manager (secrets.tinycloud.xyz). The agent
    - The agent only asks to **add** missing secrets. It never asks to replace one; a key that exists but fails is reported with the Secret Manager link.
 3. **Consent** (§3), in four steps:
    1. Create the key-only profile if it's missing.
-   2. **Build and check the request.** Write a manifest naming exactly the listed secrets, then read it back. It must ask for exactly `kv/get` on each named secret in the owner's `secrets` space, decrypt on the owner's default network, and the capability read. The CLI's approval link is sealed, so the request is checked here, before the CLI runs.
-   3. **Start the sign-in in the background.** The block starts `auth login --method openkey --manifest … --owner … --expiry 30d --no-popup` detached (a subshell that ignores hangup), with stdin from `/dev/null` and its output, PID and exit status in files in the state directory, and returns at once with `LOGIN_STARTED`, so it never holds a tool call open. The CLI prints `Approve this request in OpenKey (open the complete link):` and, on the next line, `https://openkey.so/a/…`, then keeps running until the owner approves; it binds the request to this profile's key and node.
+   2. **Build and check the request.** Write a manifest naming exactly the listed secrets, then read it back. It must ask for exactly `kv/get` on each named secret in the owner's `secrets` space, decrypt with each named secret's own key (`urn:tinycloud:encryption:<owner>:default/secrets/<name in lower case>`), and the capability read. The CLI's approval link is sealed, so the request is checked here, before the CLI runs.
+   3. **Start the sign-in in the background.** The block starts `auth login --method openkey --manifest … --owner … --expiry 1h --no-renew --no-popup` detached (a subshell that ignores hangup), with stdin from `/dev/null` and its output, PID and exit status in files in the state directory, and returns at once with `LOGIN_STARTED`, so it never holds a tool call open. Secret access lasts 1 hour by default; the agent asks for longer, at most 7 days, only when the task needs it and says why in the approval message. The CLI prints `Approve this request in OpenKey (open the complete link):` and, on the next line, `https://openkey.so/a/…`, then keeps running until the owner approves; it binds the request to this profile's key and node.
    4. **Read the sign-in.** A quick block reads those files. It treats the sign-in as running only while the recorded PID is still the `auth login` command (`ps -p <pid> -o args=`). It accepts the link only as a complete line of its own, exactly as printed, and only if it starts with `https://openkey.so/a/<id>#`; then the agent sends the approval message. After the owner approves, the same block reads the result from the CLI's JSON: `SIGNED_IN`, or `LOGIN_FAILED <code>` (for an expired link: the shared decline question, then start the sign-in again and send only the new link). If the sign-in stopped (a restart), starting it again resumes the same link.
 
    The owner never sends anything back: the CLI collects the approval from OpenKey itself.
@@ -55,7 +55,7 @@ At the `openkey.so/a/…` link, the owner signs in with their passkey and picks 
 - the expiry;
 - each capability: "Read secret values" and "Decrypt protected data" (both marked Sensitive), plus the required "Check your TinyCloud permissions".
 
-Reads are limited to the named secrets. The decrypt permission covers the owner's default encryption network, which is not limited to those names. So the approval message says so: the profile can only fetch the named secrets, but it could decrypt anything encrypted to that network that it gets from elsewhere.
+Reads are limited to the named secrets, and so is decryption: each secret has its own key, and the profile may decrypt only with the keys of the secrets named here. The sign-in ends at its expiry and never renews on its own (`--no-renew`); the owner approves again.
 
 After **Approve**, OpenKey keeps the signed approval, encrypted for the CLI, for 10 minutes. The sign-in the agent left running collects it within seconds and accepts it only if it names this machine's profile key. There's nothing to send back to the agent.
 

@@ -36,10 +36,11 @@ case "$*" in
   "courier --help") printf '%s\\n' '  start ' '  invite --session ' '  invite serve ' '  join ' ;;
   "onboard --timeout 1s") echo '{"onboarded":true}' ;;
   "onboard --help") exit 0 ;;
-  "auth login --help") echo '--owner --expiry' ;;
+  "auth login --help") echo '--owner --expiry --no-renew' ;;
   "secrets get --help") echo '--raw' ;;
   "secrets wait --help") echo '--timeout' ;;
   "secrets request --help") echo '--requester' ;;
+  "secrets migrate --help") echo '--dry-run' ;;
 esac
 `, { mode: 0o700 });
   const env = { HOME: home, PATH: "/usr/bin:/bin" };

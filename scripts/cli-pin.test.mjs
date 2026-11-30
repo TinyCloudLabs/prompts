@@ -32,7 +32,7 @@ const tcOlder = (bin) => `TC_OLDER ${OLDER} ${bin} is older than the pinned ${CL
 // `stops`: an operator's older TC_BIN also stops the block (owner notice); otherwise the block continues to its feature probes.
 const blocks = [
   { name: "tc-apps SKILL.md §1", file: "skills/tc-apps/SKILL.md", heading: "## 1. Read the paths and the time", stops: true },
-  { name: "tc-secrets SKILL.md §1", file: "skills/tc-secrets/SKILL.md", heading: "## 1. Check the CLI", stops: false, probes: "secrets get --help\nauth login --help\nsecrets wait --help\nsecrets request --help\n", ok: "CLI_OK" },
+  { name: "tc-secrets SKILL.md §1", file: "skills/tc-secrets/SKILL.md", heading: "## 1. Check the CLI", stops: false, probes: "secrets get --help\nauth login --help\nsecrets wait --help\nsecrets request --help\nsecrets migrate --help\n", ok: "CLI_OK" },
   { name: "tc-publish SKILL.md §1", file: "skills/tc-publish/SKILL.md", heading: "## 1. Check the CLI", stops: false, probes: "onboard --help\nauth login --help\n", ok: "CLI_OK" },
   { name: "tinycloud-feed SKILL.md §1", file: "skills/tinycloud-feed/SKILL.md", heading: "## 1. Check the CLI", stops: true },
   { name: "/feed §1", file: "skills/tinycloud-feed/creating-a-post.md", heading: "## 1. Check the CLI", stops: true },
@@ -57,9 +57,10 @@ echo "$*" >> ${JSON.stringify(calls)}
 case "$*" in
   --version) ${failVersion ? "exit 1" : `echo ${version}`} ;;
   "secrets get --help") echo '  --raw' ;;
-  "auth login --help") echo '  --owner --expiry' ;;
+  "auth login --help") echo '  --owner --expiry --no-renew' ;;
   "secrets wait --help") echo '  --timeout' ;;
   "secrets request --help") echo '  --requester' ;;
+  "secrets migrate --help") echo '  --dry-run' ;;
   "enable share --help") echo '  --replace-session' ;;
   onboard) echo '{"onboarded": true}' ;;
 esac

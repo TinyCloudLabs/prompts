@@ -2,7 +2,7 @@
 name: tc-secrets
 description: Read API keys and other secrets the owner keeps in TinyCloud Secrets, without exposing their values, and ask the owner to add a missing one. Use when a task needs a credential (for example ELEVENLABS_API_KEY) that the owner stores in TinyCloud, or when the owner asks you to use TinyCloud Secrets instead of env files.
 metadata:
-  version: "0.5.23"
+  version: "0.6.0"
 ---
 
 > **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/skills/secrets.md` and follow that text. Summaries drop the shell blocks you must run.
@@ -90,9 +90,10 @@ if [ -n "$TC_BIN" ] && [ -x "$TC_BIN" ]; then
   fi
 fi
 if [ -x "$TC_BIN" ] && "$TC_BIN" secrets get --help 2>/dev/null | grep -q -- '--raw' \
-   && "$TC_BIN" auth login --help 2>/dev/null | grep -q -- '--owner' \
+   && "$TC_BIN" auth login --help 2>/dev/null | awk '/--owner/{o=1}/--no-renew/{n=1}END{exit !(o&&n)}' \
    && "$TC_BIN" secrets wait --help 2>/dev/null | grep -q -- '--timeout' \
-   && "$TC_BIN" secrets request --help 2>/dev/null | grep -q -- '--requester'; then echo CLI_OK
+   && "$TC_BIN" secrets request --help 2>/dev/null | grep -q -- '--requester' \
+   && "$TC_BIN" secrets migrate --help 2>/dev/null | grep -q -- '--dry-run'; then echo CLI_OK
 else echo STALE; fi   # old CLIs answer `secrets wait --help` with the general `secrets` help, so check the options
 [ -z "$TC_VERSION" ] || printf '%s\n' "$TC_VERSION"
 printf '%s\n' "${TC_OWNER_DID:-unset}" | grep -qE '^did:pkh:eip155:[0-9]+:0x[0-9a-fA-F]{40}$' && echo OWNER_OK || echo OWNER_UNSET
@@ -297,10 +298,12 @@ rm -f "$STATE/context.err"
 
 **3b. Build the request and check it before anyone signs.** OpenKey's phone-code (device) sign-in can't grant secrets, so this uses an OpenKey approval link. The CLI makes that link from a manifest file, and the link's contents are sealed: you can't read the request back out of it. So this block writes `$STATE/manifest.json`, reads it back, and accepts it only if it asks for exactly:
 - read (`tinycloud.kv/get`) on `vault/secrets/<NAME>` in the owner's `secrets` space, for each name;
-- decrypt on the owner's default encryption network;
+- decrypt (`tinycloud.encryption/decrypt`) with that secret's own key, `urn:tinycloud:encryption:<owner>:default/secrets/<name in lower case>`, for each name, and nothing broader;
 - the permission check (`tinycloud.capabilities/read`) that OpenKey requires.
 
-The CLI binds the request to this profile's key and node, and §3c asks for at most 30 days.
+Each secret saved on its own key can be read with just that key, so the profile can decrypt only the secrets named here. A secret still in the older format (the owner has not run `secrets migrate` on it) has no key of its own: the profile's session cannot read it, and §5 `SECRET_LEGACY_ENVELOPE` says what to do. A name longer than 64 characters has no key of its own and can't be requested, and the name `SCOPED` is reserved. The CLI binds the request to this profile's key and node. On the `api-keys` profile the new access replaces the old (§3c), so list every name the task still needs, including names the profile can read now.
+
+Secret access lasts `EXPIRY`, `1h` by default, and never renews. Set a longer `EXPIRY` (in `h` or `d`, at most `7d`) only when the task needs the secrets for longer than an hour, and then say why in the owner message. The block refuses anything over 7 days and saves the checked length in `$STATE/expiry` for §3c.
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
@@ -313,16 +316,20 @@ fi
 STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 NAMES='<SECRET_NAME …>'
+EXPIRY='1h'
 
-rm -f "$STATE/manifest.json"
-python3 - "$STATE/manifest.json" "$TC_OWNER_DID" $NAMES <<'PY'
+rm -f "$STATE/manifest.json" "$STATE/expiry"
+python3 - "$STATE/manifest.json" "$TC_OWNER_DID" "$EXPIRY" $NAMES <<'PY'
 import json, os, re, sys
-out, owner, names = sys.argv[1], sys.argv[2], sys.argv[3:]
+out, owner, expiry, names = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 if not re.fullmatch(r"did:pkh:eip155:\d+:0x[0-9a-fA-F]{40}", owner): sys.exit(print("BAD_INPUT TC_OWNER_DID is not a did:pkh"))
-if not 1 <= len(names) <= 10 or len(set(names)) != len(names) or not all(re.fullmatch(r"[A-Z][A-Z0-9_]*", n) for n in names):
-    sys.exit(print("BAD_INPUT give 1 to 10 distinct UPPER_SNAKE secret names"))
+x = re.fullmatch(r"([1-9][0-9]{0,2})([hd])", expiry)
+if not x or int(x[1]) * (24 if x[2] == "d" else 1) > 168: sys.exit(print("BAD_INPUT EXPIRY is 1h by default and at most 7d"))
+if not 1 <= len(names) <= 10 or len(set(names)) != len(names) or not all(re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", n) and n != "SCOPED" for n in names):
+    sys.exit(print("BAD_INPUT give 1 to 10 distinct UPPER_SNAKE secret names of at most 64 characters; SCOPED is reserved"))
+key = lambda n: f"urn:tinycloud:encryption:{owner}:default/secrets/{n.lower()}"
 perms = [{"service": "tinycloud.kv", "path": f"vault/secrets/{n}", "actions": ["get"], "skipPrefix": True} for n in names]
-perms.append({"service": "tinycloud.encryption", "path": f"urn:tinycloud:encryption:{owner}:default", "actions": ["decrypt"], "skipPrefix": True})
+perms += [{"service": "tinycloud.encryption", "path": key(n), "actions": ["decrypt"], "skipPrefix": True} for n in names]
 perms.append({"service": "tinycloud.capabilities", "path": "", "actions": ["read"], "skipPrefix": True})
 json.dump({"manifest_version": 1, "app_id": "xyz.tinycloud.agent-secrets", "name": "Agent secret reads",
            "space": "secrets", "permissions": perms}, open(out, "w"))
@@ -335,22 +342,26 @@ if set(m) != {"manifest_version", "app_id", "name", "space", "permissions"} or m
    or m["app_id"] != "xyz.tinycloud.agent-secrets" or m["space"] != "secrets" or not isinstance(m["permissions"], list):
     fail("not a secrets read request")
 want = {("tinycloud.kv", f"vault/secrets/{n}", ("get",)) for n in names}
-want |= {("tinycloud.encryption", f"urn:tinycloud:encryption:{owner}:default", ("decrypt",)), ("tinycloud.capabilities", "", ("read",))}
+want |= {("tinycloud.encryption", key(n), ("decrypt",)) for n in names}
+want |= {("tinycloud.capabilities", "", ("read",))}
 got = []
 for e in m["permissions"]:
     if not isinstance(e, dict) or set(e) != {"service", "path", "actions", "skipPrefix"} or e["skipPrefix"] is not True \
        or not isinstance(e["actions"], list): fail("unexpected entry fields")
     got.append((e["service"], e["path"], tuple(e["actions"])))
 if len(got) != len(set(got)) or set(got) != want: fail("requested permissions differ from the named secrets")
+with open(os.path.join(os.path.dirname(out), "expiry"), "w") as f: f.write(expiry)
 print("REQUEST_OK", *names)
 PY
 ```
 
 - `REQUEST_OK <names>` → §3c.
-- `BAD_INPUT <why>` → fix `TC_OWNER_DID` or the secret names and run this block again.
+- `BAD_INPUT <why>` → fix `TC_OWNER_DID`, the secret names or `EXPIRY` and run this block again.
 - `REQUEST_MISMATCH <why>` → don't start the sign-in. Report what the check said.
 
-**3c. Start the sign-in.** The sign-in keeps running until the owner approves, which takes longer than a tool call may run. So this block starts it detached, in the background (in its own session when `setsid` exists), with stdin closed and its output in files in `$STATE` that §3d reads, and returns with `LOGIN_STARTED` as soon as the detached `sh` has recorded its PID in `login.pid` (a moment). That `sh` also writes the CLI's exit status to `login.rc`, so both survive the end of the tool call. Run it as its own tool call, exactly as written. Never add `sleep`, `wait` or a read of the files to it. The CLI prints the approval link, then collects the approval from OpenKey by itself as soon as the owner approves. There is no code.
+**3c. Start the sign-in.** The sign-in keeps running until the owner approves, which takes longer than a tool call may run. So this block starts it detached, in the background (in its own session when `setsid` exists), with stdin closed and its output in files in `$STATE` that §3d reads, and returns with `LOGIN_STARTED` as soon as the detached `sh` has recorded its PID in `login.pid` (a moment). That `sh` also writes the CLI's exit status to `login.rc`, so both survive the end of the tool call. Run it as its own tool call, exactly as written. Never add `sleep`, `wait` or a read of the files to it. The CLI prints the approval link, then collects the approval from OpenKey by itself as soon as the owner approves. There is no code. `--no-renew` is required: access to secrets never renews on its own, so it ends at its expiry and the owner approves again (§6).
+
+On the skill's own `api-keys` profile, the block adds `--replace-session`: each approval replaces that profile's earlier secret access. Without it, the CLI refuses with `SESSION_IN_USE` any request shorter or narrower than access the profile still holds, such as a 30-day session from an earlier version of this skill. Nothing is replaced until the owner approves. After that the profile can read only the names in this request, so §3b's `NAMES` lists every name the task still needs. A profile chosen with `TC_SECRETS_PROFILE` may hold other access, so it never gets `--replace-session`.
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
@@ -363,17 +374,19 @@ fi
 STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 
+EXPIRY=$(cat "$STATE/expiry" 2>/dev/null)
 P=$(cat "$STATE/login.pid" 2>/dev/null)
 if [ -n "$P" ] && [ ! -s "$STATE/login.rc" ] && ps -p "$P" -o args= 2>/dev/null | grep -F -- 'auth login' | grep -qF -- "--manifest $STATE/manifest.json"; then echo "LOGIN_ALREADY_RUNNING — run §3d"
-elif [ ! -s "$STATE/manifest.json" ]; then echo "NO_MANIFEST — run §3b first"
+elif [ ! -s "$STATE/manifest.json" ] || ! printf '%s\n' "$EXPIRY" | grep -qxE '([1-9]|[1-9][0-9]|1[0-5][0-9]|16[0-8])h|[1-7]d'; then echo "NO_MANIFEST — run §3b first"
 else
+  R=; [ "$PROFILE" = api-keys ] && R=--replace-session   # the skill's own profile: this approval replaces its earlier access
   : > "$STATE/login.out"; : > "$STATE/login.err"; : > "$STATE/login.rc"
   : > "$STATE/login.pid"
   S=; command -v setsid > /dev/null 2>&1 && S=setsid
   ( trap '' HUP
     exec $S sh -c 'echo $$ > "$0.pid"; trap "kill \$c" TERM; env -u TC_PRIVATE_KEY "$@" < /dev/null > "$0.out" 2> "$0.err" & c=$!; wait $c; echo $? > "$0.rc"' \
       "$STATE/login" "$TC_BIN" --profile "$PROFILE" auth login --method openkey --manifest "$STATE/manifest.json" \
-      --owner "$TC_OWNER_DID" --expiry 30d --no-popup
+      --owner "$TC_OWNER_DID" --expiry "$EXPIRY" --no-renew --no-popup $R
   ) < /dev/null > /dev/null 2>&1 &
   i=0; while [ ! -s "$STATE/login.pid" ] && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done   # the detached sh has started in its own session once it has recorded its PID
   echo LOGIN_STARTED
@@ -382,7 +395,7 @@ fi
 
 - `LOGIN_STARTED` → run §3d a few seconds later.
 - `LOGIN_ALREADY_RUNNING` → a sign-in from an earlier start is still running; it changes nothing. Run §3d.
-- `NO_MANIFEST` → run §3b first.
+- `NO_MANIFEST` → run §3b first (it also checks and saves `EXPIRY`).
 
 **3d. Read the sign-in.** A quick foreground block. Run it a few seconds after §3c starts, until it prints `APPROVAL_READY`, and again when the owner says they're done. It counts the sign-in as running only while the process in `login.pid` is still the `auth login` command. The CLI prints `Approve this request in OpenKey (open the complete link):` and then the link on the next line, alone. The block accepts a link only as a complete line of its own, exactly as printed, and only if it starts with `https://openkey.so/a/<request id>#`.
 
@@ -439,9 +452,9 @@ PY
 - `APPROVAL_READY new` → put the link from one read of `$STATE/approve.url` into the §2c message.
 - `APPROVAL_READY same` → the sign-in is still waiting on the link you already sent. Don't send it again. If the owner said they're done, run this block again in a few seconds: OpenKey hands the approval over within seconds. If it still says this a minute later, ask the owner whether they approved.
 - `SIGNED_IN … declined []` → continue with §2c (run §2).
-- `SIGNED_IN` with a non-empty `declined` → something wasn't granted. Tell the owner which names stay unreadable and why:
+- `SIGNED_IN` with a non-empty `declined` → something wasn't granted. A name stays unreadable when its read or its decrypt entry was declined. Tell the owner which names stay unreadable and why:
   - an item they unticked;
-  - or, if the declined entry is the decrypt permission and everything was ticked, an OpenKey deployment too old to grant agent decryption.
+  - or, if a declined entry is a secret's decrypt permission and everything was ticked, an OpenKey deployment too old to grant per-secret decryption.
 - `LOGIN_STOPPED` → the sign-in stopped without a result (a restart, or its process was ended). First run §2: if every name is `READY`, the sign-in had already completed; go on. Otherwise run §3c again. It resumes the same link, so §3d then prints `APPROVAL_READY same`: don't send it again. The same goes for `LOGIN_FAILED exit-143`, a sign-in that was ended. If §3d prints `LOGIN_STOPPED` (or `exit-143`) twice in a row, stop: tell the operator this shell can't keep a background process running.
 - `LOGIN_FAILED APPROVAL_REQUEST_EXPIRED` → the link expired before it was approved (the CLI's own message). Use the shared exit-3 rule below: this flow has no earlier exit-8 JSON, so ask the decline question and wait. When the owner says they didn't decline or wants a new link, run §3c again, then this block, and send only the new link: "Open this link and approve; tell me when you're done."
 - `LOGIN_FAILED APPROVAL_RESULT_EXPIRED` → the owner approved, but the sign-in wasn't running to collect it within 10 minutes. Run §3c again, then this block, and send only the new link: "Open this link and approve; tell me when you're done."
@@ -544,7 +557,8 @@ Branch on `code`, never on the exit status alone: exit 8 means "still pending" o
 |---|---|---|
 | `AUTH_REQUIRED` (exit 3) | No session, or it expired | §3 on the same profile |
 | `PROFILE_NOT_FOUND` | No profile yet | §3a |
-| `PERMISSION_DENIED` (exit 5) | The session doesn't cover this name | §3 with the full list of names, current and new. Approving it widens the session |
+| `PERMISSION_DENIED` (exit 5) | The session doesn't cover this name | §3 with the full list of names, current and new. On the `api-keys` profile that approval replaces the session, it does not widen it, so the list must hold every name the task needs. If it follows a sign-in that just printed `SIGNED_IN` with this name approved, stop and report it: never send a second approval link |
+| `SECRET_LEGACY_ENVELOPE` | The secret is still in the older format, which its own key can't open | Stop. Never ask for access to all the owner's encrypted data. Tell the owner the secret is in the older format and ask them to run `tc secrets migrate` for it, then run §2 again |
 | `PROFILE_MIGRATION_REQUIRED` (exit 1) | One-time upgrade after a CLI update | §2a once, then §2 |
 | `NOT_FOUND` (exit 4) | The secret doesn't exist | §2b, then the §2c message. Never ask for the value |
 | `LOCAL_OWNER_PROFILE` (exit 2) | The profile owns its own vault | Stop and tell the operator |
@@ -555,7 +569,7 @@ Branch on `code`, never on the exit status alone: exit 8 means "still pending" o
 | `CANCELLED` (exit 130) | A wait was interrupted | Run §2 again |
 | `PROBE_FAILED` (exit 1) | A wait attempt crashed | Report it |
 | `INVALID_SECRET_NAME`, `TOO_MANY_SECRET_NAMES` | The name isn't `UPPER_SNAKE`, or more than 10 names | Fix the names |
-| `SESSION_IN_USE` | A new request would narrow or shorten the live session | Ask the owner. Never add `--replace-session` on your own |
+| `SESSION_IN_USE` | A new request would narrow or shorten the live session of a profile chosen with `TC_SECRETS_PROFILE` | Ask the owner. Never add `--replace-session` on your own |
 | `INVALID_LOGIN_SCOPE` | The request has no secrets, or mixes spaces | Rebuild the manifest with §3b |
 | `APPROVAL_REQUEST_EXPIRED` (exit 3) | The approval link expired before it was approved | §3d: the shared exit-3 rule, then §3c again and send only the new link |
 | `APPROVAL_RESULT_EXPIRED` (exit 3) | An approval wasn't collected in time | §3c again; send only the new link |
@@ -577,6 +591,8 @@ Send **one** message. Fill in the placeholders, and keep only the paragraphs tha
 >
 > *(add link)* Add the missing ones here: <add link>. You enter each value on that page; names that are already in your vault show "Already in your vault". Never send a value to me.
 >
-> *(approval link)* To let me read them, open <approval link> and sign in with the account that owns those secrets. It lets the `<profile>` profile on this machine read only those named secrets for the time shown on the approval screen. It also lets that profile decrypt with your default TinyCloud encryption network, which is how those secrets are opened. That decrypt permission isn't limited to these names, but this profile can only fetch the secrets named here. OpenKey also shows a required "Check your TinyCloud permissions" item. Leave every item ticked and approve; tell me when you're done. There's no code to send back.
+> *(approval link, `EXPIRY='1h'`)* To let me read them, open <approval link> and approve with your passkey. That lets the <profile> profile on this computer read only these secrets, for 1 hour. You don't need to send anything back.
+>
+> *(approval link, longer `EXPIRY`)* To let me read them, open <approval link> and approve with your passkey. That lets the <profile> profile on this computer read only these secrets, for <length>, at most 7 days. I'm asking for longer than 1 hour because <reason>. You don't need to send anything back.
 >
 > Only you can add or approve this. Only do it if you asked me for this just now.
