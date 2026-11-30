@@ -352,7 +352,7 @@ PY
 
 **3c. Start the sign-in.** The sign-in keeps running until the owner approves, which takes longer than a tool call may run. So this block starts it detached, in the background (in its own session when `setsid` exists), with stdin closed and its output in files in `$STATE` that §3d reads, and returns with `LOGIN_STARTED` as soon as the detached `sh` has recorded its PID in `login.pid` (a moment). That `sh` also writes the CLI's exit status to `login.rc`, so both survive the end of the tool call. Run it as its own tool call, exactly as written. Never add `sleep`, `wait` or a read of the files to it. The CLI prints the approval link, then collects the approval from OpenKey by itself as soon as the owner approves. There is no code.
 
-The `--expiry 30d` below does not give 30 days of secret reads. Plan for the one-hour default; §6 explains how to check the end time and ask the owner to approve again.
+The `--expiry 30d` below does not give 30 days of secret reads. Plan for the one-hour default; §6 explains how to check the end time and ask the owner to approve again. For a long-running service, set `LONG_RUNNING=yes` (§6).
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
@@ -364,6 +364,8 @@ fi
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
 STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
+LONG_RUNNING=no   # yes only for a long-running service (§6)
+if [ "$LONG_RUNNING" = yes ]; then LIFE='--expiry 7d --renew 90d'; else LIFE='--expiry 30d'; fi
 
 P=$(cat "$STATE/login.pid" 2>/dev/null)
 if [ -n "$P" ] && [ ! -s "$STATE/login.rc" ] && ps -p "$P" -o args= 2>/dev/null | grep -F -- 'auth login' | grep -qF -- "--manifest $STATE/manifest.json"; then echo "LOGIN_ALREADY_RUNNING — run §3d"
@@ -375,7 +377,7 @@ else
   ( trap '' HUP
     exec $S sh -c 'echo $$ > "$0.pid"; trap "kill \$c" TERM; env -u TC_PRIVATE_KEY "$@" < /dev/null > "$0.out" 2> "$0.err" & c=$!; wait $c; echo $? > "$0.rc"' \
       "$STATE/login" "$TC_BIN" --profile "$PROFILE" auth login --method openkey --manifest "$STATE/manifest.json" \
-      --owner "$TC_OWNER_DID" --expiry 30d --no-popup
+      --owner "$TC_OWNER_DID" $LIFE --no-popup
   ) < /dev/null > /dev/null 2>&1 &
   i=0; while [ ! -s "$STATE/login.pid" ] && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done   # the detached sh has started in its own session once it has recorded its PID
   echo LOGIN_STARTED
@@ -567,7 +569,7 @@ Branch on `code`, never on the exit status alone: exit 8 means "still pending" o
 ## 6. Lifecycle
 
 - **Expiry:** `"$TC_BIN" --profile "$PROFILE" context --json` shows the approved session's end in `session.expiresAt`, one hour by default for this sign-in. Before it ends, or if a read reports `AUTH_REQUIRED` because the session expired, re-run §3b to §3d with the same names so the owner approves again.
-- **Long-running services:** reading secrets again after each window needs fresh owner approval. Tell the owner up front and plan for secret reads to stop until they approve again.
+- **Long-running services:** run §3c with `LONG_RUNNING=yes`. It asks for 7 days that renew for up to 90 days. Renewal happens only if the owner ticks it on the approval screen and confirms "Renew sensitive access?". Otherwise access lasts the time shown, one hour by default. After §3d prints `SIGNED_IN`, `"$TC_BIN" --profile "$PROFILE" status --json` shows the session's `renewsUntil`. If it is `null`, renewal is off: tell the owner, and plan for reads to stop at `expiresAt`.
 - **More secrets:** run §2 for the new names, then §3b to §3d with the full list. A request that adds names and lasts at least as long needs no extra flag.
 - **Replace:** only the owner replaces a secret, in Secret Manager. When an existing secret doesn't work, give the owner the page from `"$TC_BIN" secrets manage <NAME> --no-open --json` (its `url`), say what failed, and stop.
 - **Stop reading:** `"$TC_BIN" --profile "$PROFILE" auth logout` clears the local session. The approval stays valid on TinyCloud until it expires, so tell the owner that.
@@ -582,6 +584,6 @@ Send **one** message. Fill in the placeholders, and keep only the paragraphs tha
 >
 > *(approval link)* To let me read them, open <approval link> and sign in with the account that owns those secrets. It lets the `<profile>` profile on this machine read only those named secrets for the time shown on the approval screen, one hour by default. It also lets that profile decrypt with your default TinyCloud encryption network, which is how those secrets are opened. That decrypt permission isn't limited to these names, but this profile can only fetch the secrets named here. OpenKey also shows a required "Check your TinyCloud permissions" item. Leave every item ticked and approve; tell me when you're done. There's no code to send back.
 >
-> *(long-running service)* This service needs your approval each time its access ends before it can keep reading secrets. I'll check when access ends and send you a new link. Secret reads stop until you approve.
+> *(long-running service)* This service needs to keep reading secrets. On the approval screen you can tick renewal and confirm: access then renews 7 days at a time for up to 90 days, and you can stop it under Renewing permissions in OpenKey Settings. If you don't tick it, reads stop when access ends, and I'll send you a new link then.
 >
 > Only you can add or approve this. Only do it if you asked me for this just now.
