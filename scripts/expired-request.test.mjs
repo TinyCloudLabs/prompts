@@ -5,24 +5,31 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 
-// TC-2323: since OpenKey #407, a request that expired before it was approved gets 410 expired_request,
-// and CLI 1.5.1 exits 3 (APPROVAL_REQUEST_EXPIRED) and drops it. The guides send the new link on exit 3,
-// cap exit-8 retries at three, and never log out or edit the CLI's files to get past an expired link.
+// The 1.6.3 expired-request message and the shared agent-side decline rule are checked against standard/blocks.md.
 const base = mkdtempSync(join("/var/tmp", "TC-2323."));
 for (const key of ["HOME", "TC_HOME"]) process.env[key] = base;
 after(() => rmSync(base, { recursive: true, force: true }));
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const guide = readFileSync(join(root, "setup/onboarding.md"), "utf8");
-const exit8 = guide.split("- **Exit 8:**")[1]?.split("\n- ")[0];
-const expired = guide.split("- **`APPROVAL_REQUEST_EXPIRED` (exit 3):**")[1]?.split("\n- ")[0];
+const errors = readFileSync(join(root, "standard/blocks.md"), "utf8").split(/^<!-- std:errors -->\n/m)[1].trim();
+const row = (exit) => errors.split("\n").find((line) => line.startsWith(`| ${exit} |`));
 
-test("onboarding caps exit 8 at three tries, then stops; an expired link is exit 3 and gets a new link", () => {
-  assert.ok(exit8 && expired, "the onboarding guide must handle exit 8 and exit 3");
-  assert.match(exit8, /at most three times in a row\. If it still exits 8, stop and report it to the owner; don't retry\./);
-  assert.match(exit8, /Never edit or delete the CLI's files yourself\./);
-  assert.match(expired, /Run `"\$TC" onboard` again and send the new link\./);
-  assert.doesNotMatch(guide, /auth logout`? \(|HTTP 400|approval-pending/, "no logout or file way-out for an expired link");
+test("onboarding caps exit 8 without a pending link at three tries and never logs out", () => {
+  assert.ok(guide.includes("\n{{std:errors}}\n"), "the onboarding guide must carry the shared table");
+  assert.match(row(8), /Exit 8 without it is not pending/);
+  assert.match(row(8), /Without a link \(OpenKey is down or did not return a pending object\)/);
+  assert.match(row(8), /at most 3 times in a row; then send the “can't” failed line and stop\./);
+  assert.match(row(8), /This is a bounded retry, never pending/);
+  assert.doesNotMatch(guide, /"\$TC" auth logout|auth logout`? \(|HTTP 400|approval-pending/, "no logout or private-file way out for an expired link");
+});
+
+test("exit 3 uses expiry time and the approved decline question, not an automatic resend", () => {
+  assert.match(row(3), /APPROVAL_REQUEST_EXPIRED/);
+  assert.match(row(3), /Before doing anything else, use `pending\.expiresAt` from the earlier exit-8 JSON and compare it with now/);
+  assert.match(row(3), /If more than 2 minutes remain before `expiresAt`, do not run a command or create a link; ask exactly/);
+  assert.match(row(3), /Create a new request only when 2 minutes or less remain before `expiresAt`/);
+  assert.match(row(3), /If you don't have the earlier exit-8 JSON, ask the decline question and wait/);
 });
 
 const helper = (code, message) => {
@@ -48,8 +55,8 @@ test("owner-grant.sh caps exit 8 at three tries and names no logout", () => {
   assert.ok(!calls.includes("logout"), "the helper never logs the owner out");
 });
 
-test("owner-grant.sh sends the agent back for a new link when the access link expired (exit 3)", () => {
+test("owner-grant.sh uses the shared decline/expiry rule after exit 3, not an automatic new link", () => {
   const { out } = helper(3, '{"error":{"code":"APPROVAL_REQUEST_EXPIRED"}}');
   assert.equal(out.status, 1);
-  assert.match(out.stderr, /APPROVAL_REQUEST_EXPIRED above means the access link expired before it was approved: run this step again for a new link\./);
+  assert.match(out.stderr, /APPROVAL_REQUEST_EXPIRED above means the access link may have expired before it was approved: use the shared exit-3 decline\/expiry rule before starting a new request\./);
 });

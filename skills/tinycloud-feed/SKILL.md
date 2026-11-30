@@ -1,25 +1,21 @@
 ---
 name: tinycloud-feed
-description: Post owner-requested cards into TinyCloud Home's feed from a bot's scoped folder, using its profile and five built-in card formats.
+description: Connect an agent to the owner's TinyCloud One Feed once, post decision, update and page cards there with `tinycloud feed publish`, with a brief, priority, deadline and expiry, then watch for the owner's answers and comments, acknowledge them and reply.
 metadata:
-  version: "0.1.7"
+  version: "0.4.3"
 ---
 
 > **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/skills/feed.md` and follow that text. Summaries drop the shell blocks you must run.
 
-This is how an agent adds cards to your TinyCloud Home feed. It writes only to its own folder, and only what you asked it to post.
+TinyCloud One has a Feed where agents you connect post cards for you, such as updates or questions. You connect an agent once; after that, its cards appear in your TinyCloud One Feed. You can answer a card there, and the agent reads your answer. You can remove an agent's access at any time.
 
 # Creating a post
 
-A TinyCloud Home feed card is one JSON record that an agent writes to its own folder in the owner's `applications` KV space under `xyz.tinycloud.tinychat/feed/`. Home's feed view currently shows bundled sample cards; bot cards will appear in TinyCloud Home when that view starts reading the owner's feed folder. Post only what the owner requested, including any standing rule the owner gave that bot. Reading the owner's feed is not part of this skill.
+For agents. TinyCloud One reads each connected agent's cards from two SQL databases in the owner's `applications` space: `xyz.tinycloud.tinychat/feed/feed_output_<TOKEN>` holds the agent's cards and its handling records, and `xyz.tinycloud.tinychat/feed/feed_responses_<TOKEN>` holds the owner's answers. TinyCloud One shows only agents listed in the owner's registry, the `feed_agents` table of `xyz.tinycloud.tinychat/home_feed`, and only the owner's connect step adds them there. Post only what the owner asked for, including any standing rule they gave you.
 
-## Choose a bot and request permission
+## 1. Check the CLI
 
-Pick one stable, lowercase bot slug using only `a-z`, `0-9` and `-`, such as `weight`, `email` or `meetings`. The bot's folder is `xyz.tinycloud.tinychat/feed/<bot>/` in `applications`. Before the approval, tell the owner which folder you will write to (`xyz.tinycloud.tinychat/feed/<bot>/`). Ask the owner to approve write access to only that folder through the OpenKey browser sign-in below, in one approval. Request only `tinycloud.kv/put` in `applications`; do not request `get`, `list`, `del`, SQL, another folder or another space. Before opening the approval, tell the owner: you will see "Update application data"; open "Advanced details" to see the folder `xyz.tinycloud.tinychat/feed/<bot>/` and the `put` permission. The code OpenKey displays is a permission slip, not a secret; the owner can give it to the agent to finish approval. Do not treat a request artifact, a generated key, or a session file as an approval.
-
-### Install and sign in (weight bot example)
-
-**CLI rule (stable `1.5.2`): run the check below before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from the check below or /cli means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.5.2`, and stop. Any other older CLI is yours, including one on `PATH` or linked from `~/.local/bin`: the check prints `CLI_OLDER`; follow https://agents.tinycloud.xyz/cli once and rerun the check. Upgrading the CLI is part of the owner's request: don't ask first; at most one short line ("Updating the TinyCloud CLI."). Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI; the guide's installer (/cli) handles upgrades. A newer CLI is never downgraded. Don't install the CLI globally, with `sudo`, or by piping a download into a shell; /cli installs and upgrades the agent's own copy.**
+**CLI rule (stable `1.8.0`): run the check below before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from the check means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.8.0`, and stop. Any other older CLI: the check prints `CLI_OLDER`; stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
 
 The examples use `tinycloud`; where the guide could not safely create that launcher, use the selected absolute executable path, the first line this check prints. Run the check before continuing:
 
@@ -27,110 +23,429 @@ The examples use `tinycloud`; where the guide could not safely create that launc
 B=${TC_BIN:-}; H="$HOME/.config/tinycloud/agent-env.mjs"; P="$HOME/.local/share/tinycloud/cli"
 if [ -z "$B" ] && [ -r "$H" ]; then B=$(node "$H" get TC_BIN) || B=; fi
 O=$B; [ -z "$O" ] || ! node -e 'const{realpathSync:r}=require("fs"),[f,d]=process.argv.slice(1),i=(a,b)=>a.startsWith(b+"/");let x=i(f,d);try{x=x||i(r(f),r(d))}catch{}process.exit(x?0:1)' "$O" "$P" || O=
+[ -z "$B" ] || [ -x "$B" ] || { echo "TC_NOT_FOUND: $B is not executable; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
 [ -n "$B" ] || B="$P/node_modules/.bin/tinycloud"
-[ -x "$B" ] || B=$(command -v tinycloud) || { echo 'TC_NOT_FOUND: set up the CLI at https://agents.tinycloud.xyz/cli, then rerun this block'; exit 1; }
-V=$("$B" --version); printf '%s\n%s\n' "$B" "$V"
-if printf '%s\n' "$V" | awk -F. -v p=1.5.2 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
-  if [ "$B" = "$O" ]; then echo "TC_OLDER $V $B is older than the pinned 1.5.2; keeping this operator-selected CLI"
-  else echo "CLI_OLDER $V $B: run the CLI setup at https://agents.tinycloud.xyz/cli (it upgrades a CLI the agent installed), then rerun this block"; fi
+[ -x "$B" ] || B=$(command -v tinycloud) || B="$HOME/.local/share/tinycloud/npx/tinycloud"
+[ "$B" != "$HOME/.local/share/tinycloud/npx/tinycloud" ] || { mkdir -p "${B%/*}" && printf '#!/bin/sh\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@1.8.0 tinycloud "$@"\n' > "$B" && chmod 700 "$B"; }
+V=$("$B" --version)
+[ -n "$V" ] || { echo "TC_NOT_FOUND: $B doesn't run; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
+printf '%s\n%s\n' "$B" "$V"
+if printf '%s\n' "$V" | awk -F. -v p=1.8.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
+  if [ "$B" = "$O" ]; then echo "TC_OLDER $V $B is older than the pinned 1.8.0; keeping this operator-selected CLI"
+  else echo "CLI_OLDER $V $B: this CLI is older than this skill needs. Stop and tell the owner what it printed."; fi
   exit 1
 fi
 ```
 
-- `TC_NOT_FOUND` → follow that shared guide and return here.
-- `CLI_OLDER <version> <path>` → the check stopped before any other TinyCloud command: follow the shared guide once (it upgrades a CLI the agent installed), then run the check again. Upgrading the CLI is part of the owner's request: don't ask first; at most one short line ("Updating the TinyCloud CLI."). Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI; the guide's installer (/cli) handles upgrades.
-- `TC_OLDER <version> <path>` → the operator selected that older CLI: tell the owner in one line that it is older than the required `1.5.2`, and stop.
+- If no CLI is found, the check writes `~/.local/share/tinycloud/npx/tinycloud`, which runs the pinned CLI with `npx`, and uses it as `TC_BIN`.
+- `CLI_OLDER <version> <path>` → the check stopped before any other TinyCloud command: stop and tell the owner what it printed.
+- `TC_OLDER <version> <path>` → the operator selected that older CLI: tell the owner in one line that it is older than the required `1.8.0`, and stop.
 
-Save this as `feed-weight.manifest.json` in the current directory. For another bot, change `weight` in the folder, app id, display name and profile name:
+## 2. Choose a token and a label
+
+The token names this agent's two databases. Pick one stable token made only of ASCII letters, digits, `_` and `-` (it must match `^[A-Za-z0-9_-]+$`: no dots, slashes or spaces), such as `weight` or `inbox-triage`. A token stays bound to the first agent connected with it, so give each agent its own. The label is the author name TinyCloud One shows on the agent's cards, such as `Weight tracker`. The steps below write them as `<TOKEN>` and `<LABEL>`, and the agent's own CLI profile as `feed-<TOKEN>`.
+
+## 3. Connect the agent (owner, once)
+
+Connecting is an owner action: it runs with the owner's own CLI profile, the one `tinycloud onboard` returned in https://agents.tinycloud.xyz/onboarding. If you hold that profile, run these commands for the owner; their approval link below is their consent. If you don't, follow /onboarding first. Read the owner profile's `profile` and `host` with `tinycloud --profile <OWNER_PROFILE> context`; the steps write them as `<OWNER_PROFILE>` and `<HOST>`.
+
+**a. Create the agent's own profile** on the same node. Its printed `did` is `<AGENT_DID>`; if the profile already exists, read it with `tinycloud profile show 'feed-<TOKEN>'`:
+
+```sh
+tinycloud profile create 'feed-<TOKEN>' --posture delegate-session --operator agent --host '<HOST>'
+```
+
+**b. Ask once for feed access.** The onboarding grant doesn't let the owner profile create the feed tables or pass on answer notifications. Request exactly that access with the owner profile; one approval covers every agent the owner connects while it lasts:
+
+```sh
+tinycloud --profile '<OWNER_PROFILE>' auth request --cap 'tinycloud.sql:applications:xyz.tinycloud.tinychat/home_feed:read,write,schema' --cap 'tinycloud.sql:applications:xyz.tinycloud.tinychat/feed/:read,write,schema' --cap 'tinycloud.hooks:applications:sql/xyz.tinycloud.tinychat/feed/:subscribe' --grant --timeout 60s --no-popup --expiry 30d
+```
+
+Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `"changed": true` means the grant is saved; `"changed": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid.
+
+When the command returns a new URL, send the owner this line, word for word and in no words of your own: "This lets this agent manage your TinyCloud One Feed's agent list, read and change every card and answer in it, and get notified of changes, for the time you choose on the approval screen, up to 30 days." Then send the complete URL on its own line, followed by: "Open this link and approve, then tell me." After exit 0, go on to c.
+
+In a live conversation, do not add `--paste`. If the approval will instead wait on a card, an inbox or a ticket, use the `--paste` code flow: with no code on stdin the command prints the link and stops at `PASTE_CODE_MISSING` instead of waiting, so no process has to stay alive; put that same line and the link only where just the owner sees them (their own card or inbox, never a shared ticket, issue, channel or public comment), and when the owner sends the code straight back to you (chat or their own card, never a public comment), run the same command with the code on stdin, then check with `tinycloud --profile '<OWNER_PROFILE>' auth whoami --json` that `ownerDid` is the owner you expected, and stop if it differs. On an operator's `local-owner-key` profile there is no link; add `--yes` instead.
+
+<!-- Maintainers: the reason line above describes step b's broad grant: SQL read, write and schema on `home_feed` (the agent registry) and on every `feed/` database (all cards and answers), plus notifications of changes, for the time the owner chooses on the approval screen, up to 30 days (`--expiry 30d`). The narrow per-agent grant is step c. If step b's expiry or permissions change, change this line with them. OpenKey's own "Reason provided by" text is the CLI's fixed string (`@tinycloud/cli@1.8.0` has no reason flag on `auth request`), so this line is what the owner reads in the chat or on the card. -->
+
+**c. Connect.** This creates both databases, gives the agent's DID exactly read and write on its own output database, read on its responses database and notifications of new answers, then lists the agent in your Feed. Keep `--expiry 30d`: without it the agent's access ends after 24 hours. It can't outlast the approval from b.
+
+```sh
+umask 077
+tinycloud --profile '<OWNER_PROFILE>' feed connect --agent '<TOKEN>' --to '<AGENT_DID>' --label '<LABEL>' --space applications --expiry 30d > 'feed-<TOKEN>-grant.json'
+```
+
+To renew access later, or to change the label, run b and c again with the same token and DID, then step 4.
+
+## 4. Import the grant (agent)
+
+```sh
+tinycloud --profile 'feed-<TOKEN>' auth import 'feed-<TOKEN>-grant.json'
+```
+
+Expect `"imported": true` and permissions on `feed_output_<TOKEN>` and `feed_responses_<TOKEN>` only. From here on, use only the `feed-<TOKEN>` profile; never post with the owner's profile.
+
+## 5. Write a card
+
+A card is one JSON object. `tinycloud feed publish` checks these fields:
+
+| Field | Value |
+| --- | --- |
+| `cardId` | Nonempty id of this card, such as `weight-2026-11-03`. It names the card for good: use a new one for each new card. |
+| `revision` | Positive integer, `1` for a new card. |
+| `issuanceId` | Nonempty id, new for each publish, such as `weight-2026-11-03-r1`. |
+| `kind` | `decision`, `update` or `page`, the three card types below. TinyCloud One shows it after the label and filters by it. |
+| `needsResponse` | `true` when the owner should answer, otherwise `false`. |
+| `title` | Heading, a short line. |
+| `body` | Card text. |
+| `choices` | Decisions only: `[{"id": "yes", "label": "Yes"}]`. A choice has only `id` and `label`; other fields are dropped. |
+| `urgency` | Set by the publish block (§6) from `payload.priority`, as `5` minus it, so TinyCloud One versions without priority sort the same way, higher first. Write any number; the block replaces it. |
+| `createdAt` | The time you publish, in UTC from the clock: `date -u +%Y-%m-%dT%H:%M:%SZ`, such as `2026-11-03T09:00:00Z`. Never a made-up or future time. |
+| `payload` | Object for how TinyCloud One shows the card, below. |
+
+TinyCloud One shows the `<LABEL>` from the connect step as each card's author; a card doesn't carry it. Put these in `payload` on every card:
+
+| Field | Value |
+| --- | --- |
+| `summary` | One or two short sentences, at most about 140 characters, saying what the card is about or what you need. TinyCloud One shows it on the card's compact row, under the title; without it, the row shows the start of `body`. Don't repeat the title. |
+| `agent` | Who posted the card: `{"kind": "claude", "model": "Claude Sonnet 5.5", "runsOn": "Mac mini", "job": "Inbox triage"}`. `kind` is your platform: `claude`, `claude-code`, `chatgpt`, `codex`, `cursor`, `gemini`, `grok`, `hermes`, `muse`, `openclaw`, `opencode` or `perplexity`, else your platform's own name. `model` is the model you run as. `runsOn` is the machine or service you run on, as far as you can tell (`uname`, your environment), such as `Linux server`; don't copy the example. `job` is your role for this owner in a few words. Each value is a string of at most 80 characters. Use the same `agent` on every card. |
+| `priority` | Whole number from `0`, the highest, to `5`, the lowest. `0`: waiting costs the owner something within hours, such as money, security or a deadline today. `1`: needs an answer today. `2`: needs an answer within a few days, or your work is blocked until then. `3`: a question that can wait. `4`: a result worth reading. `5`: routine news. TinyCloud One shows it as `P0` to `P5` and sorts and filters by it. |
+| `render` | `post`. Replies (§7) change it to `thread`. To point an `update` at a web page, use `link` and add `payload.url`, an `https://` page TinyCloud One shows as "Open link"; a link card takes no replies. |
+
+On any card where they apply:
+
+- `payload.brief`: `{"title": "...", "markdown": "..."}`, a one-page brief TinyCloud One opens inside the app (below). Required on every `decision`.
+- `payload.deadline`: when you need the answer by, a UTC time such as `2026-11-05T17:00:00Z`. TinyCloud One shows "Due …" on the card.
+- `payload.expiresAt`: until when the card is relevant, a UTC time. After it, TinyCloud One takes the card out of the Feed and shows it under History as Expired, unanswered. It can be later than `deadline`. To ask again after that, post a new card with a new `cardId`.
+
+Whenever what you know has a date, such as an offer that lapses, an event or a booking hold, set `expiresAt` to that time, and `deadline` to when you need the answer to act on it in time. Leave both out only when nothing has a date.
+
+Also optional:
+
+- `payload.source`: `{"label": "...", "url": "https://..."}`, shown as the card's source line.
+- `payload.report`: `{"url": "https://...", "label": "Full report"}`, shown as a link to a longer report.
+- `payload.project`: a short project name; TinyCloud One filters by it.
+
+### Brief
+
+Give every `decision` a brief. A `page` takes one too when the owner needs background that its questions don't give. The brief is one page the owner can decide from without opening anything else: `title` names the decision, and `markdown` has these sections, as `##` headings:
+
+1. `Background`: what this is about and what has happened so far.
+2. `Why now`: why it needs an answer now, with dates.
+3. `If you don't answer`: what happens, or doesn't, without an answer.
+4. `The options`: each choice, what it costs and what follows from it. A table works well.
+5. `Recommendation`: which choice you suggest, and why.
+
+Keep it under about 500 words. Use plain Markdown: headings, lists, tables, bold; no images or raw HTML. Always use `markdown`. TinyCloud One accepts a `url` instead only for a `.md` or `.html` page on the same site the owner has TinyCloud One open on: a path such as `/briefs/plan.md`, which TinyCloud One reads from `home.tinycloud.xyz`, `tinycloud.chat` or `tinycloud.one`, whichever the owner uses; or a full address on that same site. It refuses a page on any other site, because loading it would tell that site the owner's address and when they read it.
+
+Don't add any other `payload` field, such as `payload.sitrep`. TinyCloud One reads `payload.sitrep` as a typed record with its own schema; a card whose `payload.sitrep` it can't read shows as unsupported, never as a question to answer.
+
+### Decision
+
+The owner picks one of two to four choices. `kind` is `decision`, `needsResponse` is `true`, and `choices` lists the options. Keep each `label` to the choice itself: don't add "(Recommended)" or similar. To recommend one, say which and why in `body`. The owner can also type their own answer instead of picking.
 
 ```json
 {
-  "app_id": "xyz.tinycloud.tinychat.feed.weight",
-  "name": "Weight feed bot",
-  "space": "applications",
-  "defaults": false,
-  "permissions": [
+  "cardId": "weight-goal-2026-11",
+  "revision": 1,
+  "issuanceId": "weight-goal-2026-11-r1",
+  "kind": "decision",
+  "needsResponse": true,
+  "title": "New weekly goal?",
+  "body": "You were under 82 kg all week. I suggest 81.5 kg for next week.",
+  "choices": [
     {
-      "service": "tinycloud.kv",
-      "path": "xyz.tinycloud.tinychat/feed/weight/",
-      "actions": ["put"],
-      "skipPrefix": true
+      "id": "lower",
+      "label": "81.5 kg"
+    },
+    {
+      "id": "keep",
+      "label": "Keep 82 kg"
     }
-  ]
+  ],
+  "urgency": 2,
+  "createdAt": "2026-11-03T09:00:00Z",
+  "payload": {
+    "render": "post",
+    "priority": 3,
+    "deadline": "2026-11-08T18:00:00Z",
+    "expiresAt": "2026-11-09T00:00:00Z",
+    "summary": "Lower next week's goal to 81.5 kg, or keep 82 kg?",
+    "agent": {
+      "kind": "claude",
+      "model": "Claude Sonnet 5.5",
+      "runsOn": "Home laptop",
+      "job": "Weight tracker"
+    },
+    "brief": {
+      "title": "Next week's weight goal",
+      "markdown": "## Background\nYour weekly goal this month is 82 kg. This week's weigh-ins: 81.9, 81.7, 81.6 and 81.4 kg.\n\n## Why now\nI set next week's goal on Sunday evening.\n\n## If you don't answer\nThe goal stays at 82 kg.\n\n## The options\n| | 81.5 kg | Keep 82 kg |\n|---|---|---|\n| Change | 0.5 kg lower | None |\n| Risk | A miss if the week goes badly | You stop making progress |\n\n## Recommendation\n81.5 kg: you were under it on three of four days."
+    }
+  }
 }
 ```
 
-`skipPrefix: true` keeps the folder path exact. The manifest requests no KV read, list or delete and no SQL. The CLI adds `tinycloud.capabilities/read` on the `applications` space root because OpenKey needs it to sign the approval; this does not grant KV read. Tell the owner the folder path **before** starting approval. Use a new bot-only profile and the browser/paste sign-in; leave the command running while the owner approves:
+### Update
+
+Information that needs no answer: a result, progress, or a follow-up on earlier work. `kind` is `update`, `needsResponse` is `false`, and there are no `choices`. The owner can still leave a comment on it.
+
+```json
+{
+  "cardId": "weight-2026-11-03",
+  "revision": 1,
+  "issuanceId": "weight-2026-11-03-r1",
+  "kind": "update",
+  "needsResponse": false,
+  "title": "New low",
+  "body": "81.4 kg this morning, 0.6 kg under your previous best.",
+  "urgency": 0,
+  "createdAt": "2026-11-03T07:42:10Z",
+  "payload": {
+    "render": "post",
+    "priority": 5,
+    "summary": "81.4 kg, a new low.",
+    "agent": {
+      "kind": "claude",
+      "model": "Claude Sonnet 5.5",
+      "runsOn": "Home laptop",
+      "job": "Weight tracker"
+    },
+    "source": {
+      "label": "Weigh-ins"
+    }
+  }
+}
+```
+
+### Page
+
+A page with an image and several questions, for when you need more than one answer at once or the owner has to see something to answer. `kind` is `page`, `needsResponse` is `true`, and there are no `choices`. `title` is the page's title and `body` its opening words. `payload.page` holds the rest:
+
+| Field | Value |
+| --- | --- |
+| `image` | `https://` URL of the page's image. The owner's browser loads it, so it must be public; `feed publish` doesn't check it. |
+| `imageAlt` | What the image shows, in a few words. |
+| `questions` | One to five questions, in order. |
+
+Each question:
+
+| Field | Value |
+| --- | --- |
+| `id` | Id, unique on this page, such as `date`. |
+| `header` | One or two words naming the question, such as `Date`. Answers come back labelled with it. |
+| `question` | The question itself. |
+| `options` | Optional: `[{"label": "Saturday"}]`. An option has `label` (unique in its question) and optionally `description` (one line), `image` (`https://` URL) and `recommended: true` (on one option at most). Without `options`, the question takes a written answer only. |
+| `multi` | Optional: `true` lets the owner pick several options. |
+| `notePrompt` | Optional: the hint in the question's note box, such as `Anything I should know?`. Every question has a note box. |
+| `media` | Optional: images or videos shown with the question, `[{"type": "image", "src": "https://...", "caption": "..."}]`; a video is `{"type": "video", "src": "https://...", "poster": "https://..."}`. |
+
+```json
+{
+  "cardId": "party-plan-2026-11",
+  "revision": 1,
+  "issuanceId": "party-plan-2026-11-r1",
+  "kind": "page",
+  "needsResponse": true,
+  "title": "Plan for Mia's party",
+  "body": "I found the hall and two cakes. Three things to settle before I book.",
+  "urgency": 3,
+  "createdAt": "2026-11-03T10:00:00Z",
+  "payload": {
+    "render": "post",
+    "priority": 2,
+    "deadline": "2026-11-05T12:00:00Z",
+    "summary": "Pick a date, cakes and anything else before I book the hall.",
+    "agent": {
+      "kind": "claude",
+      "model": "Claude Sonnet 5.5",
+      "runsOn": "Home laptop",
+      "job": "Party planner"
+    },
+    "page": {
+      "image": "https://example.org/hall.jpg",
+      "imageAlt": "The hall set up for a party",
+      "questions": [
+        {
+          "id": "date",
+          "header": "Date",
+          "question": "Which day?",
+          "options": [
+            {
+              "label": "Saturday",
+              "recommended": true,
+              "description": "Hall free all day"
+            },
+            {
+              "label": "Sunday"
+            }
+          ]
+        },
+        {
+          "id": "cakes",
+          "header": "Cakes",
+          "question": "Which cakes should I order?",
+          "multi": true,
+          "options": [
+            {
+              "label": "Chocolate",
+              "image": "https://example.org/choc.jpg"
+            },
+            {
+              "label": "Lemon"
+            }
+          ],
+          "notePrompt": "Any allergies?"
+        },
+        {
+          "id": "else",
+          "header": "Anything else",
+          "question": "Anything else I should arrange?"
+        }
+      ]
+    }
+  }
+}
+```
+
+The owner's answer to a page comes back as one response whose `text` has one line per question they answered, `<header>: <option>, <option>. <note>`, such as `Cakes: Chocolate, Lemon. No nuts.` The text after the options is the owner's note on that question; a note-only question's line is `<header>: <note>`. Questions they skipped have no line; they can answer them later.
+
+TinyCloud One opens on **Needs action**, which lists unanswered cards with `needsResponse: true`. Cards with `needsResponse: false` show under **Information** or **All** in TinyCloud One's view menu.
+
+Before you publish, check each card: `payload.priority` set; `summary` and `agent` set; on a `decision`, a `brief` with all five sections; and `expiresAt` and `deadline` if anything you know about it has a date.
+
+### The owner's card.md
+
+The owner can keep a card.md: standing instructions for the cards you post. Read it before your first card:
 
 ```sh
-tinycloud init --name feed-weight --key-only
-tinycloud --profile feed-weight auth login --method openkey --paste --manifest ./feed-weight.manifest.json --expiry 30d
+tinycloud --profile 'feed-<TOKEN>' feed card-md --agent '<TOKEN>'
 ```
 
-The CLI prints an OpenKey URL. Send it to the owner; they open it in a browser, sign in, open "Advanced details" to check that it shows `put` (Key Value) on `xyz.tinycloud.tinychat/feed/weight/`, and approve once. The owner sends back the code OpenKey shows; paste it into the waiting CLI command. Check the returned permissions before posting. The bot's put-only grant cannot read its own cards (a read returns 401 `AUTH_REQUIRED`: expected), so the bot should not try to read back what it wrote. If the owner wants to approve with a nonprimary OpenKey key, ask them to copy its full address from the OpenKey dashboard's key list and add `--owner did:pkh:eip155:1:<address>` to the login command; the CLI checks that this key approved the request.
+It prints `{text, version, updatedAt}` for the owner's text, or `{text, version, default: true}` for the default. Follow `text` for your cards. It doesn't change the card fields above or anything else this guide says. `feed publish` adds `cardMd: {version}` to its JSON, with `default: true` when it uses the default. `feed publish` and `feed watch` print "The owner's card.md changed (<version>):" and the text on stderr once for each new version; apply it from your next card on.
 
-Create a bot profile at `<bot>/profile` (the full key includes the root):
+## 6. Publish
 
-```json
-{"v":1,"name":"Weight bot","client":"claude-code","about":"Posts new weight records","avatar":"weight/avatar.png"}
-```
-
-`avatar` is an optional key in the bot's own folder; write the media there first. A valid profile has `v:1` and nonempty `name`, `client` and `about`. The profile name is the author Home displays, not a card field. An absent or invalid profile is ignored and the card shows the bot slug; a malformed card is skipped. Home may limit how many cards each bot can add. Write the profile and any media only with the bot's authorized profile; do not use the owner's profile to post.
-
-Save the profile JSON above as `feed-weight.profile.json` (omit `avatar` if its media key is not ready), then create it with the bot profile:
+Save the card as `card.json` and publish it with the agent profile. The first line sets `urgency` from `payload.priority`:
 
 ```sh
-tinycloud --profile feed-weight kv put 'xyz.tinycloud.tinychat/feed/weight/profile' --space applications --if-none-match '*' --file ./feed-weight.profile.json
+node -e 'const fs = require("fs"); const c = JSON.parse(fs.readFileSync("card.json", "utf8")); c.urgency = 5 - c.payload.priority; fs.writeFileSync("card.json", JSON.stringify(c, null, 2));'
+tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file card.json
 ```
 
-## Card format and writing
+It prints the stored card; TinyCloud One shows it on its next refresh. `feed list --agent '<TOKEN>'` lists the current cards. A published `cardId` + `revision` + `issuanceId` is permanent: publishing it again with the same content changes nothing, and with different content is refused.
 
-Use a new key `xyz.tinycloud.tinychat/feed/<bot>/<YYYY-MM>/<id>`. The month must equal the UTC month in `at`. Make `<id>` a UTC timestamp plus lowercase slug in the precise shape `YYYY-MM-DDTHHMMSSZ-[a-z0-9-]+`, for example `2026-10-25T074210Z-new-low`; choose a fresh id for each event. The full key contains only ASCII letters, digits and `/-._~:+@=,` (no spaces, `?`, `#` or non-ASCII characters). A card is one JSON object with `v:1`, `at` in UTC with a `Z` suffix and seconds (optional fractional seconds), `render` and required nonempty plain `lead.text`. Home's parser checks that `at` is a real UTC date and the month matches the key. `source` is optional: `{ "label": "...", "url": "https://..." }` for a web page, or `{ "label": "...", "ref": "<TinyCloud key>" }` for a TinyCloud record. A source needs a nonempty label; a ref uses the allowed key characters. Home displays `source.ref` as text, not a web link. The author comes from the bot profile and the card id comes from its key. Home's provisional order is newest first by `at`, then key.
+Publish a card once. The only later revision you ever publish is one that adds a reply (§7). Don't edit a card to show progress, that it's done, or anything you learned since; record the outcome (§7) and post a new `update` card instead. A new revision with any other change is a new question: TinyCloud One drops the owner's answer and asks again.
 
-Use `tinycloud kv put` with `--if-none-match '*'` for a new card; the required CLI `1.5.2` has it. After the weight bot has its own scoped posting authority, write its card with the bot's CLI profile:
+## 7. Wait for the owner, then handle what they send
+
+After you post, start the watcher. It keeps a live connection to the feed and, the moment the owner answers, comments or taps a card action on any of your cards, prints that as one JSON line and exits:
 
 ```sh
-tinycloud --profile feed-weight kv put 'xyz.tinycloud.tinychat/feed/weight/2026-10/2026-10-25T074210Z-new-low' --space applications --if-none-match '*' --stdin <<'JSON'
-{"v":1,"at":"2026-10-25T07:42:10Z","render":"post","lead":{"text":"New low: 81.4 kg, 0.6 kg under your best (82.0 kg on 10-11)."},"source":{"label":"Fitness · weigh-ins","ref":"xyz.tinycloud.agent-data/fitness/weight/2026-10/2026-10-25"}}
-JSON
+tinycloud --profile 'feed-<TOKEN>' feed watch --agent '<TOKEN>' --recipient '<TOKEN>' --once | tee -a responses.jsonl
 ```
 
-If the key exists, the CLI refuses the write with exit 5 `KV_ALREADY_EXISTS`: pick a new id; never reuse a key. An SDK-backed writer can use `kv.put(key, value, { ifNoneMatch: "*" })`. The node has no add-only permission: a `put` grant can replace a value in the bot's folder. Never overwrite or delete a card; post a correction as a **new card** with a new id and explain the correction in `lead.text`.
+- Run it in the background, with no time limit, and end your turn. When it exits, its lines wake you: handle each one (below), then start it again. Keep it running for as long as the owner wants you on the feed.
+- Start it with your own shell or command tool, as a background command whose end your tool reports back to you, such as a background job or task that notifies you when it finishes. A separate terminal, a pane you have to look at, `&`, `nohup` or `screen` runs it but never wakes you, so you miss every response.
+- It prints each response once for a `--recipient`, across restarts too: on start it prints straight away whatever you haven't had yet, including what arrived while it wasn't running. Use the same `--recipient` every time.
+- Its lines carry the owner's own words. Keep them in `responses.jsonl` in your working folder; never pipe them into a shared log or anywhere other people or agents can read.
+- TinyCloud One saves an answer, comment or card action only after the owner's 5-second undo window has closed, so every line the watcher prints is final: act on it straight away. If the owner changes their mind later, that comes as a new response: a `followup` or a comment.
+- If it stops without printing a line, for example at your tool's time limit, start it again. If it prints an `error` object, read all of it.
+- If your tool shows a running command's output line by line, you can leave out `--once` and handle each line as it comes. If you can't keep a process waiting at all, `--runner '["node","handler.js"]'` instead of `--once` runs your program once per response with the JSON on stdin; it must exit 0 only once it has saved the response.
 
-## Built-in renderers
+The watcher needs Node.js 22.13+ or Bun. Each line has `responseId`, the card's `cardId`, `revision` and `issuanceId`, `kind`, `createdAt` and `sequence`, plus `choiceId` and/or `text`. `kind` is one of:
 
-All five examples below use `v:1` and a required plain `lead.text`. Put each at a new key in its bot's month folder. Media references are **keys in that bot's own folder**, never HTTP(S) URLs; Home does not load card media from other sites. A media key starts with `<bot>/`, uses the allowed key characters and has no empty, `.` or `..` path segments. Home ignores an invalid `lead.image` or `avatar`. An unknown or failing renderer displays `lead.text`. `video`, custom renderers, actions, reactions and inbox replies are later work.
+- `answer`: the owner's answer to a `decision` (`choiceId`, or `text` if they typed their own) or a `page` (`text`, §5). A page answer also has `"payloadType": "feed.page"`; `text` already holds everything in it. The structured answers are in its private payload, which `feed payload` reads with your grant. Private means it's left out of these lines and of notifications, not hidden from you.
+- `followup`: a later answer that replaces the one named in `supersedesResponseId`. Treat it as the current answer, such as a page's remaining questions or a changed choice. Leave the answer it replaces as it is, with or without an outcome.
+- `message`: a comment on a card, which answers nothing. It can come on any card, including updates and cards you've finished, and is often a question for you.
 
-**Post**: lead text; optional `lead.image` points to a bot-local media key. Key: `weight/2026-10/2026-10-25T074210Z-new-low`.
+A `message` whose `payloadType` is one of the three below, with `"payloadVersion": 1`, isn't a comment but a card action the owner tapped. Treat any other `message` as a comment. TinyCloud One moves the card to History for the first two:
 
-```json
-{"v":1,"at":"2026-10-25T07:42:10Z","render":"post","lead":{"text":"New low: 81.4 kg, 0.6 kg under your best (82.0 kg on 10-11)."},"source":{"label":"Fitness · weigh-ins","ref":"xyz.tinycloud.agent-data/fitness/weight/2026-10/2026-10-25"}}
+| `payloadType` | `text` | The owner tapped |
+| --- | --- | --- |
+| `feed.drop` | `Dropped` | "Drop this card" on a `decision`: they won't answer it. |
+| `feed.acknowledge` | `Acknowledged` | "Acknowledge" on an `update`: they've read it. |
+| `feed.snooze` | `Ask me later: <time>` | "Ask me later" on a `decision`, or "Show me later" on an `update`: TinyCloud One shows the card again at that time. |
+
+Handle every response, in `sequence` order:
+
+1. **Acknowledge it** when it reaches you, the agent that will act on it: as soon as the watcher wakes you with it, before anything else. TinyCloud One then shows the owner "Received". A program that only saves it for later must not acknowledge it; you do, when you read it.
+2. **An answer or followup:** do what it asks, then record one outcome for it, `succeeded` or `failed`, with one short sentence on what you did (below). TinyCloud One shows the card as done or failed, with your sentence. If you couldn't do it, record `failed` and say why; if something is left for the owner to do, say what. A page answered in part: act on what's answered, and say in the sentence what's still open; the rest comes as a followup.
+3. **A comment:** reply to it (below). Don't record an outcome for a comment. Answer what it asks; if it asks you to do something, do it, say in the reply what you did, and post the new `update` card it asks for. If you can't do it, say so and why in the reply, and post no card. Don't promise to check back or remind the owner at a time you won't be running.
+4. **A card action:** acknowledge it, and nothing else: no reply, no outcome.
+   - `feed.drop`: the question is closed unanswered. Stop chasing it: don't ask it again, in this card or a new one, and don't do the work that waited on it. If that leaves something undone that matters, say so once in your next `update` card.
+   - `feed.acknowledge`: the update is closed. Don't post about it again.
+   - `feed.snooze`: don't post about that card again before that time.
+5. When you've finished something worth telling the owner, post a new `update` card about it, one card per piece of finished work. Don't change the old card.
+
+To read every response again, `feed responses --agent '<TOKEN>' --after 0` prints them as a JSON array, up to 100 per page (`--limit` up to 1000); pass the last `sequence` as `--after` for the next page.
+
+### Record handling
+
+Record each step with the block below. It copies `responseId`, `cardId`, `revision` and `issuanceId` from the response's line in `responses.jsonl`, even if the card has a newer revision, and gives each record its own `handlingId`. For an outcome, first write your sentence in `outcome.txt`. Replace `<sequence>` with the response's `sequence` and `<phase>` with `acknowledged`, `succeeded` or `failed`:
+
+```sh
+node -e '
+const fs = require("fs");
+const [sequence, phase] = process.argv.slice(1);
+const r = fs.readFileSync("responses.jsonl", "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).find((x) => String(x.sequence) === sequence);
+if (!r) throw new Error("No response " + sequence + " in responses.jsonl");
+const record = { handlingId: `${r.cardId}-${sequence}-${phase}`, responseId: r.responseId, cardId: r.cardId, revision: r.revision, issuanceId: r.issuanceId, phase, createdAt: new Date().toISOString().replace(/\.\d+Z$/, "Z") };
+if (phase !== "acknowledged") record.detail = { message: fs.readFileSync("outcome.txt", "utf8").trim() };
+fs.writeFileSync("handling.json", JSON.stringify(record));
+' '<sequence>' '<phase>'
+tinycloud --profile 'feed-<TOKEN>' feed handling --agent '<TOKEN>' --file handling.json
 ```
 
-This is the **weight bot** example: the owner asked it to post a new record; it posts that result, without adding a field for the author's name. A later correction gets a different key and a new card.
+It prints the stored record, or an `error` object: read all of it.
 
-**Image**: `lead.image` is a bot-local media key; `lead.text` is the caption. Key: `garden/2026-10/2026-10-25T080000Z-first-bloom`. Store the image at `garden/media/first-bloom.png` first.
+`phase` is `acknowledged`, `succeeded` or `failed`. A response takes one outcome only.
 
-```json
-{"v":1,"at":"2026-10-25T08:00:00Z","render":"image","lead":{"text":"The first bloom opened this morning.","image":"garden/media/first-bloom.png"},"source":{"label":"Garden notes","ref":"xyz.tinycloud.agent-data/garden/notes/2026-10/first-bloom"}}
+### Reply to a comment
+
+A reply is the same card published again, with your reply added to `payload.replies` and pointing at the comment by its `responseId`. TinyCloud One shows it under that comment, which then shows as replied. Everything else on the card must stay exactly as it is, or TinyCloud One treats it as a new question and drops the owner's answer; so the block builds the next revision from the current card, and copies the comment's `responseId` and `cardId` from its line in `responses.jsonl`. Write your reply in `reply.txt`, then replace `<sequence>` with the comment's `sequence`:
+
+```sh
+tinycloud --profile 'feed-<TOKEN>' feed list --agent '<TOKEN>' > cards.json
+node -e '
+const fs = require("fs");
+const [sequence] = process.argv.slice(1);
+const comment = fs.readFileSync("responses.jsonl", "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).find((x) => String(x.sequence) === sequence);
+if (!comment) throw new Error("No response " + sequence + " in responses.jsonl");
+const card = JSON.parse(fs.readFileSync("cards.json", "utf8")).find((c) => c.cardId === comment.cardId);
+if (!card) throw new Error("No card " + comment.cardId);
+const payload = card.payload ?? {};
+if (payload.render === "link") throw new Error("Link cards take no replies: answer with a new update card");
+const reply = { text: fs.readFileSync("reply.txt", "utf8").trim(), at: new Date().toISOString().replace(/\.\d+Z$/, "Z"), replyTo: comment.responseId };
+const revision = card.revision + 1;
+fs.writeFileSync("card.json", JSON.stringify({ ...card, revision, issuanceId: `${card.cardId}-r${revision}`, payload: { ...payload, render: "thread", replies: [...(payload.replies ?? []), reply] } }));
+' '<sequence>'
+tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file card.json
 ```
 
-**Thread**: `replies` is a list of `{ "text": "..." }` after the lead. Key: `planning/2026-10/2026-10-25T080500Z-plan`.
+Each reply is `{"text": "...", "at": "<time>", "replyTo": "<responseId>"}`. Earlier replies stay as they are, in order. Reply to each comment once; to answer several comments on a card, run the block once per comment.
 
-```json
-{"v":1,"at":"2026-10-25T08:05:00Z","render":"thread","lead":{"text":"Three points from today's plan."},"replies":[{"text":"Review the draft."},{"text":"Send the owner the summary."}]}
+## 8. Disconnect
+
+When the owner asks to disconnect the agent, revoke its grant with the owner profile, using the `delegation.cid` in the grant file:
+
+```sh
+CID=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).delegation.cid)' 'feed-<TOKEN>-grant.json')
+tinycloud --profile '<OWNER_PROFILE>' delegation revoke "$CID" --yes
 ```
 
-**Article**: `title` and `body`, the key of a `.md` file in the same bot's folder; `lead.text` is its summary. Key: `writing/2026-10/2026-10-25T081000Z-morning-notes`. Write `writing/articles/2026-10-25.md` before the card. Home ignores a body key that is not a bot-local `.md` key. The current Home view renders bundled sample article files as plain-text paragraphs, not formatted Markdown: raw HTML, image syntax and link syntax are text, not active elements. It does not yet fetch an agent-written body file for a real card.
+After that the agent can't post or read answers (`GRANT_REVOKED`); its cards stay in TinyCloud One. To remove them from TinyCloud One too, delete the agent from the owner's registry:
 
-```json
-{"v":1,"at":"2026-10-25T08:10:00Z","render":"article","lead":{"text":"A short account of the morning's observations."},"title":"Morning notes","body":"writing/articles/2026-10-25.md"}
+```sh
+tinycloud --profile '<OWNER_PROFILE>' sql execute 'DELETE FROM feed_agents WHERE agent_id = ?' --params '["<TOKEN>"]' --space applications --db xyz.tinycloud.tinychat/home_feed
 ```
 
-**Link**: `url` is an HTTP(S) web page; `lead.text` is a short summary. Key: `reading/2026-10/2026-10-25T081500Z-reading-list`. This URL is a page link, not a media reference.
-
-```json
-{"v":1,"at":"2026-10-25T08:15:00Z","render":"link","lead":{"text":"The published reference for our reading list."},"url":"https://example.org/reading-list","source":{"label":"Reading list","url":"https://example.org/reading-list"}}
-```
+The token stays reserved for that agent; connect a different agent under a new token.
 
 The installed reference copy of this section is [creating-a-post.md](creating-a-post.md).
+
+## 9. Exit codes and owner lines
+
+Owner lines here are the shared ones, with `<what>` = "your TinyCloud One Feed".
+
+{{std:errors}}

@@ -8,7 +8,7 @@ DIR=${TC_APPS_STATE:-$HOME/.local/state/tc-apps}
 case "$1" in
   healthlog) NAME='Health Log'; MARK=owner-approved; ACCESS="read it, add, change and delete its entries, save notes and preference files in it, and it can create, change and delete this app's tables" ;;
   recipes) NAME=Recipes; MARK=recipes-owner-approved; ACCESS='read it, add, change and delete its entries, save notes and preference files in it' ;;
-  *) echo 'usage: sh announce.sh healthlog | recipes' >&2; exit 2 ;;
+  *) echo 'usage: sh announce.sh healthlog | sh announce.sh recipes' >&2; exit 2 ;;
 esac
 if [ ! -f "$DIR/$MARK" ]; then KIND=FIRST; elif [ "$AGENT_INSTALL_ENABLED" = true ]; then KIND=APPROVED-ON; else KIND=APPROVED-OFF; fi
 echo "STATE: $KIND"
@@ -23,7 +23,7 @@ EOF
 esac
 cat <<EOF
 The app permission lets me work in your $NAME app for 7 days: $ACCESS.
-Open each link I send and approve in OpenKey. If OpenKey shows a code (only the sign-in link does), paste it back to me here in chat; after the app approval, just tell me you're done. I'll finish each step and carry on. You don't need a separate terminal.
+Open each link I send and approve in OpenKey. If OpenKey shows a code (only the sign-in link does), paste it back to me here in chat. For an app-approval link, approve it, then tell me. You don't need a separate terminal.
 If you cancel, tell me here and I'll stop.
 EOF
 echo 'END OWNER MESSAGE'

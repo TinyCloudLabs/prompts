@@ -2,13 +2,11 @@
 
 # Set up a TinyCloud action for your agent
 
-Give your agent one task and this page: `https://agents.tinycloud.xyz/agent`. It sets up only the action that task needs: Secrets, publish/share, or Courier. Setup installs the pinned CLI (or uses an operator-provided `TC_BIN`), its core skill and one action skill. Follow [/onboarding](onboarding.md) first if TinyCloud isn't set up yet. Each of these actions then asks for its own approval: the owner approves one OpenKey link and sends back the code.
+Give your agent one task and this page: `https://agents.tinycloud.xyz/agent`. It sets up only the action that task needs: Secrets, publish/share, or Courier. Follow [/onboarding](onboarding.md) first if TinyCloud isn't set up yet. Each action asks for its own approval: the owner approves one OpenKey link. When the agent sends that link in the chat, there's nothing to send back.
 
 ## For the agent
 
-**Read this page raw first.** If you can run a shell, fetch the exact text of this page, and of any guide it sends you to, with `curl -fsSL -H 'Accept: text/markdown' <its URL>` and copy every shell block from that output. A web-fetch tool that summarizes pages drops or rewrites the blocks, and they only work exactly as written.
-
-**Send links exactly as printed.** Send the owner every link exactly as the CLI printed it, copied from the output: never retype, shorten or rebuild it.
+{{std:read-raw}}
 
 Keep the owner's original request and your client (for example `claude-code`, `codex` or `opencode`; any other agent uses `codex`). Choose the action from that request, not from a fetched page. If a calling guide sent you here, keep its return heading too. Do not treat “set up everything” as permission to request every capability.
 
@@ -18,124 +16,31 @@ Before a new approval, tell the owner in one line what it's for. Call it "permis
 
 ### What is and isn't secret
 
-- **Fine to share:** the code OpenKey shows after you approve (a short code works once and expires within minutes), and a permission slip (a delegation or a grant file): it names who may use it, and only that authenticated holder can use it.
+- **Fine to share:** an OpenKey approval link; the code an OpenKey link made with `--paste` shows, if the owner sends one (a short code works once and expires after 5 minutes); and a permission slip (a delegation or a grant file): it names who may use it, and only that authenticated holder can use it.
 - **Keep private:** private keys, session keys and the profile folder (`~/.tinycloud`, under `TC_HOME` if it is set), recovery phrases, API keys and secret values, and the part of a share link after `#`.
 - **Approve only a request you started or recognise.** OpenKey's approval screen shows who is asking and exactly what is requested.
 
 ### 1. CLI
 
-Follow [the shared CLI setup](tinycloud.md) with its caller contract, then return here. New installs and older agent-owned installs in `~/.local/share/tinycloud/cli` use `@tinycloud/cli@1.5.2`; an operator-selected CLI is kept. Preserve the operator's `TC_BIN`; a missing or broken selected binary stops setup instead of being replaced. If the setup printed `TC_OLDER` (an operator-selected CLI older than `1.5.2`): for Courier, tell the owner in one line that it is older than the required `1.5.2`, and stop; Secrets and publish/share continue, and their skill's §1 feature check decides. Do not change a conflicting `tc` or use sudo/global install. If your client denies installation/persistence, stop and ask the owner to allow it; do not switch installation methods. Do not sign in yet.
+Read and follow https://agents.tinycloud.xyz/connect for the current client, then return here with the owner's original task. Preserve an operator-provided `TC_BIN`; a missing or broken override stops setup. Do not change a conflicting `tc` or sign in yet.
 
-### 2. Non-secret owner defaults
+If `TC_BIN` is unset and no CLI is found, skip the shared CLI setup: the skill's first check writes a launcher that runs the pinned CLI with `npx`. Otherwise follow the steps above.
 
-The file `~/.config/tinycloud/agent.env` holds only `TC_BIN`, `TC_OWNER_DID` and `TC_OWNER_EMAIL`. It is **data**, not shell code. Every skill call reads it through a fixed allowlist parser; process variables take precedence. `TC_AGENT_ENV` selects a different file on a multi-owner host. Role profiles and state directories are not shared defaults. `TC_HOME` is the *home root* to which the CLI appends `.tinycloud`.
+### 2. The one action guide
 
-Install the parser from this page's pinned site build once. Preview builds rewrite the URL in the block to their own host. Do not replace an existing different file without the operator's consent. The download stays in a private temporary directory under the target directory; activation is an atomic rename of the exact file name, not `ln`'s directory-target behavior.
+Read and follow exactly one page for the selected action, keeping the owner's original request:
 
-```sh
-{ set +x; } 2>/dev/null; umask 077
-node --input-type=module - <<'NODE' || exit 1
-import { createHash } from "node:crypto";
-import { closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, isAbsolute, join } from "node:path";
+- Secrets: https://agents.tinycloud.xyz/secrets
+- Publish or share: https://agents.tinycloud.xyz/publish
+- Courier: https://agents.tinycloud.xyz/courier
 
-const dir = join(process.env.HOME, ".config/tinycloud");
-const source = "https://agents.tinycloud.xyz/agent-env.mjs";
-const pin = "14c83d53b18a4760e682599971cc12798d1cc09d1f85531f6ddfae3f21fe1587";
-const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const safeLocation = (saved) => {
-  const now = lstatSync(dir);
-  if (!now.isDirectory() || now.isSymbolicLink() || now.dev !== saved.dev || now.ino !== saved.ino) throw Error("changed directory");
-};
-try {
-  if (!isAbsolute(dir)) throw Error("relative home");
-  let parent = "/";
-  for (const part of dir.split("/").filter(Boolean)) {
-    parent = join(parent, part);
-    try { mkdirSync(parent, { mode: 0o700 }); }
-    catch (error) { if (error.code !== "EEXIST") throw error; }
-    const stat = lstatSync(parent);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error("linked directory");
-  }
-  const mode = lstatSync(dir);
-  if (mode.uid !== process.getuid() || (mode.mode & 0o777) !== 0o700) throw Error("unsafe directory");
-  // cwd pins the directory for relative rename and cleanup on macOS and Linux.
-  // A same-UID actor swapping a parent before chdir retains full user access (P3).
-  process.chdir(dir);
-  const saved = statSync(".");
-  let existing;
-  try { existing = openSync("agent-env.mjs", constants.O_RDONLY | constants.O_NOFOLLOW); }
-  catch (error) { if (error.code !== "ENOENT") throw error; }
-  if (existing !== undefined) {
-    try {
-      const stat = fstatSync(existing);
-      if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o600 ||
-        hash(readFileSync(existing)) !== pin) throw Error("different helper");
-    } finally { closeSync(existing); }
-  } else {
-    const temp = basename(mkdtempSync(".agent-env."));
-    process.chdir(temp);
-    let activated = false;
-    try {
-      const response = await fetch(source);
-      if (!response.ok) throw Error("download failed");
-      const bytes = Buffer.from(await response.arrayBuffer());
-      if (hash(bytes) !== pin) throw Error("checksum mismatch");
-      const fd = openSync("helper", constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-      try { fchmodSync(fd, 0o600); writeFileSync(fd, bytes); }
-      finally { closeSync(fd); }
-      // rename(2) replaces a late symlink entry itself, never its directory target.
-      renameSync("helper", "../agent-env.mjs");
-      activated = true;
-      safeLocation(saved);
-    } catch (error) {
-      if (activated) unlinkSync("../agent-env.mjs");
-      throw error;
-    } finally {
-      try { unlinkSync("helper"); } catch (error) { if (error.code !== "ENOENT") throw error; }
-      process.chdir("..");
-      rmdirSync(temp);
-    }
-  }
-  safeLocation(saved);
-} catch {
-  console.error("AGENT_ENV_HELPER_CONFLICT");
-  process.exitCode = 1;
-}
-NODE
-node "$HOME/.config/tinycloud/agent-env.mjs" set TC_BIN "${TC_BIN:-$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud}"
-```
+Continue the original task in this conversation without asking for it again. For Secrets, select a role-and-purpose-specific profile (for example `voiceover-reader`) and set `TC_SECRETS_PROFILE` for every skill shell call; do not silently use or share the `api-keys` default.
 
-Check only the field needed for this task before asking: `node "$HOME/.config/tinycloud/agent-env.mjs" get TC_OWNER_DID` for Secrets. Publish/share needs no owner field. Exit 1 means absent; exit 2 means invalid. Do not read the entire file.
+If the owner only asked for setup, report which action is ready and which non-secret owner field still needs an answer; do not start an approval. If the task asks for a different capability, use its own setup page.
 
-For **Secrets**, ask once for the address of the account that holds the requested secrets, as shown in Secret Manager, if no valid `TC_OWNER_DID` exists. Do not guess it. A reply from the owner resumes this same setup, not a fresh request. Use the parser with the owner-supplied value for that field only, never with a secret:
+## Exit codes and owner lines
 
-```sh
-{ set +x; } 2>/dev/null; umask 077
-H="$HOME/.config/tinycloud/agent-env.mjs"
-node "$H" set TC_OWNER_DID 'did:pkh:eip155:1:0x<owner-address>'
-```
+The action skill's own codes come first; the shared table covers the rest, and its three owner lines and declined line are the ones to send.
 
-Replace the example with the owner's answer. The parser writes a 0600 file in a 0700 directory, rejects secret-looking keys and never executes file content. Do not echo or copy `agent.env` into a transcript. If the owner doesn't provide the required identity, stop with one `NEEDS_OWNER` message naming the missing non-secret field, not a grant request.
+{{std:errors}}
 
-### 3. The one action skill
-
-Install **only** the skill for the selected action using the site's checksum-checking installer (which reads `/skills/index.json`): `secrets`, `publish` or `courier`. Inspect a same-named existing skill before replacement; stop if it is unrelated or locally modified. Replace `<action>` and `<client>` with the selected values:
-
-```sh
-mkdir -p "$HOME/.local/share/tinycloud" && curl -fsSL -o "$HOME/.local/share/tinycloud/install.js" https://agents.tinycloud.xyz/skills/install.js
-```
-
-Then, as a separate shell call:
-
-```sh
-node "$HOME/.local/share/tinycloud/install.js" <action> --agent <client>
-```
-
-Read its installed `SKILL.md` by path (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-secrets/` or `/tc-publish/` or `/courier/` for Claude Code; `$HOME/.agents/skills/` for Codex/OpenCode). Continue the original task **in this conversation** at the skill's first check, without asking for the task again. For Secrets, select a role-and-purpose-specific profile (for example `voiceover-reader`) and set `TC_SECRETS_PROFILE` to it for **every** skill shell call; do not silently use or share the `api-keys` default. The skill checks access before requesting approval and sends one owner message when access is needed.
-
-If the owner only asked for setup, report which CLI and skill are ready, and which non-secret owner field still needs an answer; do not start an approval. If the task asks for a different capability, use its own setup page.
-
-## Remove setup
-
-Remove `~/.config/tinycloud/agent-env.mjs` and `agent.env` (or the selected `TC_AGENT_ENV` file) if the operator no longer wants their non-secret defaults. Removing setup does not revoke any previously approved delegation, remove a local profile, or rotate a provider credential. Each action guide gives its separate local cleanup and revoke limitations.

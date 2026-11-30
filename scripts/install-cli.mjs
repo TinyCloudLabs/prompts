@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const CLI_VERSION = "1.5.2";
+export const CLI_VERSION = "1.8.0";
 const names = ["tinycloud", "tc"];
 const marker = ":: TinyCloud CLI launcher ";
 const real = (file) => { try { return realpathSync(file); } catch { return ""; } };
@@ -18,14 +18,25 @@ const options = (input = {}) => {
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([^+]+))?(?:\+.*)?$/;
 
-// The pinned release or newer; a prerelease of the next version counts, a prerelease of the pin does not.
-export function compatible(version) {
+// SemVer precedence: a release outranks its own prereleases; prerelease fields compare
+// numerically when both are numbers, else as text, and a longer list of equal fields is higher.
+function precedence(a, b) {
+  for (let i = 1; i <= 3; i++) if (Number(a[i]) !== Number(b[i])) return Number(a[i]) - Number(b[i]);
+  if (!a[4] || !b[4]) return !a[4] - !b[4];
+  const x = a[4].split("."), y = b[4].split(".");
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (x[i] === y[i]) continue;
+    const [m, n] = [/^\d+$/.test(x[i]), /^\d+$/.test(y[i])];
+    if (m && n) return Number(x[i]) - Number(y[i]);
+    return m !== n ? (m ? -1 : 1) : x[i] < y[i] ? -1 : 1;
+  }
+  return x.length - y.length;
+}
+
+// The pinned version or newer: a prerelease of a later version counts, an earlier prerelease of the pin does not.
+export function compatible(version, minimum = CLI_VERSION) {
   const match = VERSION.exec(version);
-  if (!match) return false;
-  const current = match.slice(1, 4).map(Number);
-  const minimum = CLI_VERSION.split(".").map(Number);
-  for (let i = 0; i < 3; i++) if (current[i] !== minimum[i]) return current[i] > minimum[i];
-  return !match[4];
+  return !!match && precedence(match, VERSION.exec(minimum)) >= 0;
 }
 
 const privatePrefix = (opts) => path.join(opts.home, ".local/share/tinycloud/cli");
@@ -252,6 +263,34 @@ export function linkCommands(selected, input = {}) {
   }
 }
 
+// What installCli keeps: an operator selection at any version, else the private copy or a PATH CLI at the pin or
+// newer. Null means it installs the pin into the private prefix, which must then hold nothing unrelated.
+// /cli's blocked-install fallback asks the same question (--needs-install) before it runs that npm install
+// itself, so it never downgrades a newer copy or installs over another package.
+export function keptCli(input = {}) {
+  const opts = options(input);
+  const selected = resolveCli(opts);
+  if (selected && compatible(selected.version)) return selected;
+  // Never modify an operator's binary. An older private copy is upgraded in place; an older PATH CLI stays untouched beside the new private copy.
+  if (selected && (selected.source === "TC_BIN" || selected.source === "agent-env")) {
+    opts.log(`TC_OLDER ${selected.version} ${selected.bin} is older than the pinned ${CLI_VERSION}; keeping this operator-selected CLI`);
+    return selected;
+  }
+  const prefix = privatePrefix(opts);
+  for (const name of names) {
+    for (const extension of opts.platform === "win32" ? ["", ".cmd", ".ps1"] : [""]) {
+      const file = path.join(prefix, "node_modules/.bin", name + extension);
+      if (present(file) && !ownedTarget(file, opts.platform)) throw new Error(`Unrelated private executable exists: ${file}`);
+    }
+  }
+  const manifest = path.join(prefix, "node_modules/@tinycloud/cli/package.json");
+  if (existsSync(manifest) && JSON.parse(readFileSync(manifest, "utf8")).name !== "@tinycloud/cli") throw new Error("Unrelated package occupies the private CLI directory");
+  const project = path.join(prefix, "package.json");
+  const others = existsSync(project) ? Object.keys(JSON.parse(readFileSync(project, "utf8")).dependencies || {}).filter((name) => name !== "@tinycloud/cli") : [];
+  if (others.length) throw new Error(`Unrelated packages occupy the private CLI directory: ${others.join(", ")}`);
+  return null;
+}
+
 export function installCli(input = {}) {
   const opts = options(input);
   if (opts.platform === "win32") {
@@ -259,27 +298,15 @@ export function installCli(input = {}) {
     opts.searchPath = [opts.env.PATH || opts.env.Path, persistent.machine, persistent.user].filter(Boolean).join(";");
     opts.searchPath = opts.searchPath.replace(/%([^%]+)%/g, (all, name) => Object.entries(opts.env).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1] ?? all);
   }
-  let selected = resolveCli(opts);
-  if (selected && !compatible(selected.version)) {
-    // Never modify an operator's binary. An older private copy is upgraded in place; an older PATH CLI stays untouched beside the new private copy.
-    if (selected.source === "TC_BIN" || selected.source === "agent-env") opts.log(`TC_OLDER ${selected.version} ${selected.bin} is older than the pinned ${CLI_VERSION}; keeping this operator-selected CLI`);
-    else selected = null;
-  }
+  let selected = keptCli(opts);
   if (!selected) {
     const prefix = privatePrefix(opts);
-    for (const name of names) {
-      for (const extension of opts.platform === "win32" ? ["", ".cmd", ".ps1"] : [""]) {
-        const file = path.join(prefix, "node_modules/.bin", name + extension);
-        if (present(file) && !ownedTarget(file, opts.platform)) throw new Error(`Unrelated private executable exists: ${file}`);
-      }
-    }
-    const manifest = path.join(prefix, "node_modules/@tinycloud/cli/package.json");
-    if (existsSync(manifest) && JSON.parse(readFileSync(manifest, "utf8")).name !== "@tinycloud/cli") throw new Error("Unrelated package occupies the private CLI directory");
     mkdirSync(prefix, { recursive: true });
+    // --save-exact: the private package.json records the pin itself, as /cli's blocked-install fallback writes it.
     if (opts.platform === "win32") {
-      powershell("& $env:TC_INSTALL_NPM install --prefix $env:TC_INSTALL_PREFIX --no-audit --no-fund $env:TC_INSTALL_PACKAGE\nif ($LASTEXITCODE -ne 0) { throw 'npm install failed' }", { ...opts.env, TC_INSTALL_NPM: path.join(path.dirname(process.execPath), "npm.cmd"), TC_INSTALL_PREFIX: prefix, TC_INSTALL_PACKAGE: `@tinycloud/cli@${CLI_VERSION}` });
+      powershell("& $env:TC_INSTALL_NPM install --prefix $env:TC_INSTALL_PREFIX --save-exact --no-audit --no-fund $env:TC_INSTALL_PACKAGE\nif ($LASTEXITCODE -ne 0) { throw 'npm install failed' }", { ...opts.env, TC_INSTALL_NPM: path.join(path.dirname(process.execPath), "npm.cmd"), TC_INSTALL_PREFIX: prefix, TC_INSTALL_PACKAGE: `@tinycloud/cli@${CLI_VERSION}` });
     } else {
-      const result = spawnSync("npm", ["install", "--prefix", prefix, "--no-audit", "--no-fund", `@tinycloud/cli@${CLI_VERSION}`], { env: opts.env, stdio: "inherit" });
+      const result = spawnSync("npm", ["install", "--prefix", prefix, "--save-exact", "--no-audit", "--no-fund", `@tinycloud/cli@${CLI_VERSION}`], { env: opts.env, stdio: "inherit" });
       if (result.error || result.status !== 0) throw new Error("npm install failed");
     }
     const bin = privateBin(opts);
@@ -288,7 +315,7 @@ export function installCli(input = {}) {
     selected = { bin, version, source: "installed" };
   }
   opts.log(`TC_SELECTED ${JSON.stringify(selected)}`);
-  // One saved location: where /agent installed its data-only helper, agent.env names the agent's own
+  // One saved location: when an existing data-only helper is available, agent.env can name the agent's own
   // selection for later sessions. An operator selection (process or saved TC_BIN) is never rewritten, and a
   // process TC_BIN, even one demoted to the private install, leaves agent.env alone: it may hold an operator's path.
   const helper = path.join(opts.home, ".config/tinycloud/agent-env.mjs");
@@ -311,11 +338,16 @@ export function installCli(input = {}) {
 if (process.argv[1] && real(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const [action, ...rest] = process.argv.slice(2);
-    if (rest.length || (action && !["--resolve", "--repair-path"].includes(action))) throw new Error("Usage: node install-cli.mjs [--resolve|--repair-path]");
+    if (rest.length || (action && !["--resolve", "--repair-path", "--needs-install"].includes(action))) throw new Error("Usage: node install-cli.mjs [--resolve|--repair-path|--needs-install]");
     if (action === "--resolve") {
       const selected = resolveCli();
       if (selected) console.log(selected.bin);
       else process.exitCode = 1;
+    } else if (action === "--needs-install") {
+      // Exit 0: the pin goes into the private prefix; exit 1: a CLI the installer keeps is already there. Changes nothing.
+      const kept = keptCli();
+      if (kept) { console.log(`TC_INSTALL_NOT_NEEDED ${kept.version} ${kept.bin}`); process.exitCode = 1; }
+      else console.log(`TC_INSTALL_NEEDED ${CLI_VERSION} ${privatePrefix(options())}`);
     } else if (action === "--repair-path") repairWindowsPath();
     else installCli();
   } catch (error) {

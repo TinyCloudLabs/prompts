@@ -42,7 +42,7 @@ export function cliInvocation(cli, args, platform = process.platform) {
   return /\.(?:mjs|cjs|js)$/i.test(cli) ? { file: process.execPath, args: [cli, ...args] } : { file: cli, args };
 }
 
-export function appPermissions(app, { write = false, remove = false, sql = false, schema = false, catalog = false } = {}) {
+export function appPermissions(app, { write = false, remove = false, sql = false, schema = false, catalog = false, removeEntry = false } = {}) {
   if (catalog) return [
     { service: "tinycloud.kv", path: "", actions: ["get", "list", ...(write ? ["put"] : [])] },
     { service: "tinycloud.sql", path: "", actions: ["read", ...(write || remove ? ["write"] : [])] },
@@ -51,8 +51,11 @@ export function appPermissions(app, { write = false, remove = false, sql = false
   const actions = ["get", "list", ...(write ? ["put"] : []), ...(remove ? ["del"] : [])];
   return [
     { service: "tinycloud.kv", path: `xyz.tinycloud.tinyapps.${app}/`, actions },
-    ...(write ? [{ service: "tinycloud.kv", path: "xyz.tinycloud.tinyapps.catalog/", actions: ["get", "list"] }] : []),
-    ...(write ? [{ service: "tinycloud.kv", path: `xyz.tinycloud.tinyapps.catalog/${app}/`, actions: ["put"] }] : []),
+    ...(write || removeEntry ? [{
+      service: "tinycloud.kv",
+      path: `xyz.tinycloud.tinyapps.catalog/${app}/entry`,
+      actions: [...(write ? ["get", "put"] : []), ...(removeEntry ? ["del"] : [])],
+    }] : []),
   ];
 }
 
@@ -72,7 +75,7 @@ export function missingPermissions(profile, space, required, now = Date.now()) {
   });
 }
 
-export function appContext(cli, app, { write = false, remove = false, sql = false, schema = false, catalog = false, env = process.env, run = spawnSync } = {}) {
+export function appContext(cli, app, { write = false, remove = false, sql = false, schema = false, catalog = false, removeEntry = false, env = process.env, run = spawnSync } = {}) {
   if (!/^[a-z][a-z0-9-]*$/.test(app) || (catalog ? !["healthlog", "recipes"].includes(app) : ["catalog", "index-stale", "healthlog", "recipes"].includes(app))) {
     throw new Error("APP_NAME_INVALID: select a generic app or a known catalog app with --catalog.");
   }
@@ -99,7 +102,7 @@ export function appContext(cli, app, { write = false, remove = false, sql = fals
   const dedicated = catalog ? undefined : summary.profiles.find((profile) => profile.name === dedicatedName);
   // An explicit profile is a boundary, not a hint to switch accounts.
   const candidates = env.TC_PROFILE ? [active] : [active, dedicated].filter((profile, index, all) => profile && all.indexOf(profile) === index);
-  const required = appPermissions(app, { write, remove, sql, schema, catalog });
+  const required = appPermissions(app, { write, remove, sql, schema, catalog, removeEntry });
   // No profile with an owner or a session: onboarding sets one up for every app. The scoped
   // sign-in flows (profile/missing below) are only for an agent that cannot run onboarding.
   // The SQL index check stays informational.
@@ -133,8 +136,9 @@ export function appContext(cli, app, { write = false, remove = false, sql = fals
     selectedHost ||= context.host;
     const selected = { profile: profile.name, ownerDid, host: context.host, spaceId: context.spaceId };
     const missing = missingPermissions(profile, context.spaceId, required);
-    if (!fallback?.ownerDid) fallback = { status: profile.authenticated && context.session?.state === "present" ? "grant-required" : "sign-in-required", ...selected, missing };
-    if (!profile.authenticated || context.session?.state !== "present" || missing.length) continue;
+    const live = ["present", "renewed"].includes(context.session?.state);
+    if (!fallback?.ownerDid) fallback = { status: profile.authenticated && live ? "grant-required" : "sign-in-required", ...selected, missing };
+    if (!profile.authenticated || !live || missing.length) continue;
     // Metadata is not proof of access. A failed read is not a reason to create
     // another profile or ask for a broader approval.
     if (sql) {
@@ -143,9 +147,18 @@ export function appContext(cli, app, { write = false, remove = false, sql = fals
       return { status: "ready", ...selected, indexPresent: tables.rows.some((row) => (Array.isArray(row) ? row[0] : row?.name) === "records") };
     }
     const prefix = catalog ? `xyz.tinycloud.sample.${app}/knowledge/` : `xyz.tinycloud.tinyapps.${app}/catalog/`;
-    const listing = call(["--profile", profile.name, "--host", context.host, "kv", "list", "--prefix", prefix, "--space", context.spaceId, "--all", "--json"]);
-    if (!Array.isArray(listing.keys) || listing.truncated || listing.nextCursor) throw new Error("APP_CONTEXT_FAILED: incomplete app catalog listing.");
-    return { status: "ready", ...selected, catalogKeys: listing.keys };
+    const list = (prefix) => {
+      const listing = call(["--profile", profile.name, "--host", context.host, "kv", "list", "--prefix", prefix, "--space", context.spaceId, "--all", "--json"]);
+      if (!Array.isArray(listing.keys) || listing.truncated || listing.nextCursor) throw new Error("APP_CONTEXT_FAILED: incomplete app catalog listing.");
+      return listing.keys;
+    };
+    const catalogKeys = list(prefix);
+    if (catalog || !write) return { status: "ready", ...selected, catalogKeys };
+    const discovery = [{ service: "tinycloud.kv", path: "xyz.tinycloud.tinyapps.catalog/", actions: ["get", "list"] }];
+    if (missingPermissions(profile, context.spaceId, discovery).length) return { status: "ready", ...selected, catalogKeys };
+    // Reuse known apps only when this profile already has catalog-wide read access.
+    const appEntries = [...new Set(list("xyz.tinycloud.tinyapps.catalog/").map((key) => key.split("/")[1]).filter(Boolean))].sort();
+    return { status: "ready", ...selected, catalogKeys, appEntries };
   }
   // Only reuse onboarding's existing broad access here; never request it to
   // replace the catalog guide's narrower per-app flow.
@@ -155,12 +168,12 @@ export function appContext(cli, app, { write = false, remove = false, sql = fals
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [cli, app, ...options] = process.argv.slice(2);
-  if (!cli || !app || options.some((option) => !["--write", "--delete", "--sql", "--schema", "--catalog"].includes(option)) || options.includes("--schema") && !options.includes("--sql") || options.includes("--catalog") && options.includes("--sql")) {
-    console.error("usage: node app-context.mjs <CLI> <app> [--write] [--delete] [--sql [--schema] | --catalog]");
+  if (!cli || !app || options.some((option) => !["--write", "--delete", "--remove-entry", "--sql", "--schema", "--catalog"].includes(option)) || options.includes("--schema") && !options.includes("--sql") || options.includes("--catalog") && options.includes("--sql") || options.includes("--remove-entry") && (options.includes("--sql") || options.includes("--catalog"))) {
+    console.error("usage: node app-context.mjs <CLI> <app> [--write] [--delete] [--remove-entry] [--sql [--schema] | --catalog]");
     process.exitCode = 2;
   } else {
     try {
-      console.log(JSON.stringify(appContext(cli, app, { write: options.includes("--write"), remove: options.includes("--delete"), sql: options.includes("--sql"), schema: options.includes("--schema"), catalog: options.includes("--catalog") }), null, 2));
+      console.log(JSON.stringify(appContext(cli, app, { write: options.includes("--write"), remove: options.includes("--delete"), removeEntry: options.includes("--remove-entry"), sql: options.includes("--sql"), schema: options.includes("--schema"), catalog: options.includes("--catalog") }), null, 2));
     } catch (error) {
       console.error(error.message);
       process.exitCode = 1;

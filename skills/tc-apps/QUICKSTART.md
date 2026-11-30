@@ -7,7 +7,7 @@ Your agent keeps what you tell it in your own TinyCloud storage, in apps it crea
 - **Apps grow on demand.** A new kind of record, or a new detail, is added when you first mention it, without a migration.
 - **Any agent can carry on.** A new conversation in Claude Code, Codex or OpenCode finds every app and how it's stored, without being told.
 
-Claude Code, Codex and OpenCode need Node.js 20 or later with npm. Reuse the CLI selected during onboarding, stable `1.5.2`: new installs and older agent-owned installs get it; an operator-selected older CLI stops setup with a one-line notice. There is no separate app CLI or beta installation.
+Claude Code, Codex and OpenCode need Node.js 20 or later with npm. Read and follow https://agents.tinycloud.xyz/connect for the current client, then return here. There is no separate app CLI.
 
 Never share private keys or session files. Approval links also contain request material: send the complete link only to the approving owner, never to a URL shortener. See [What is and isn't secret](https://agents.tinycloud.xyz/agent#what-is-and-isnt-secret).
 
@@ -18,31 +18,31 @@ Add the setup link to your first request:
 > Fetch https://agents.tinycloud.xyz/apps with curl and follow it. Log this meal in my TinyCloud: breakfast, two eggs and a slice of toast, about 350 kcal.
 
 The agent follows the setup at [`agents.tinycloud.xyz/apps`](https://agents.tinycloud.xyz/apps), then carries on with your request in the same conversation:
-1. It checks Node.js and npm. If either is missing, or Node.js is older than 20, it stops and tells you; it doesn't install them.
-2. It reuses the CLI from shared setup, or installs (or upgrades) one private copy in `~/.local/share/tinycloud/cli`. Unrelated commands on PATH are preserved.
-3. It installs the skill for your user, so every project folder sees it: `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/tc-apps/` for Claude Code, `~/.agents/skills/tc-apps/` for Codex and OpenCode.
-4. It checks existing grants and actual app access, then carries out the requested record operation. Only missing permissions need approval.
+1. It checks Node.js and npm. If either is missing, or Node.js is older than 20, it stops and tells you.
+2. It reads and follows https://agents.tinycloud.xyz/connect for the current client, then returns to this request.
+3. It reads and follows https://agents.tinycloud.xyz/skills/apps.md for the request.
+4. Health Log always asks for its own permission, even if you've finished onboarding. Other apps reuse access you've already approved when it covers what they need, and ask only for what's missing.
 
-No shell profile to edit, variables to set or client to restart. The agent reads the installed skill directly. In a future conversation that has not discovered it, paste the setup link again; the agent uses the installed files and carries on.
+No shell profile to edit, variables to set or client to restart. In a future conversation, paste the setup link again; the agent follows the current pages and carries on.
 
 | Client | What to expect |
 |---|---|
 | Claude Code | It can ask you to confirm a step. Reply in chat naming the step your agent explains: [Confirming a step in Claude Code](https://agents.tinycloud.xyz/apps#if-claude-code-still-blocks-it). |
-| Codex | Approve the install escalation in chat if its sandbox asks. The agent installs the CLI and skill. |
-| OpenCode | The agent reads the installed skill for this request without a restart. Paste the setup link again in a future conversation if needed. |
+| Codex | The agent follows the Codex quickstart, then continues the request. |
+| OpenCode | The agent follows the OpenCode quickstart, then continues the request. |
 
 Claude Code and Codex may also ask whether you trust a folder.
 
 ## What you see at sign-in
 
-If you already completed onboarding, its application grants are reused. A new app does not automatically mean another sign-in. If you haven't, the agent runs [onboarding](https://agents.tinycloud.xyz/onboarding) first and then carries on with your request. When more access is needed:
+Health Log always uses its own app-specific permission, even if onboarding is complete. Only a live Health Log grant on its dedicated profile can be reused. Generic apps may reuse onboarding access when it covers the task.
 
-1. The agent checks the selected owner's current permissions.
-2. It describes only the missing access and sends the actual short OpenKey URL on its own line.
+1. The agent checks only the selected app-specific grant for Health Log.
+2. When that grant is missing or expired, it describes the app access and sends the actual short OpenKey URL on its own line.
 3. You open it on your computer or phone and review the scope and expiry before approving.
-4. The waiting CLI retrieves the approval automatically and the agent saves and reads back your record. No code or terminal command is needed.
+4. The waiting CLI retrieves the app permission automatically and the agent saves and reads back your record. If the dedicated profile needs sign-in, OpenKey may show a short code; the agent asks you to paste that code in chat. The app-permission link itself needs no code or terminal command.
 
-After an interruption, the agent resumes the same command/profile. The older narrow Health Log/Recipes fallback still uses manual codes and longer links; the normal onboarding path avoids it. Agents sharing the same profile store also share its existing grants.
+After an interruption, the agent resumes the same command/profile. Do not use the broader onboarding profile for Health Log.
 
 ## What you can ask
 
@@ -53,7 +53,16 @@ After an interruption, the agent resumes the same command/profile. The older nar
 - "Add a todo: renew my passport." This starts a `todos` app. "Passport renewed" marks the todo done.
 - "What do you keep for me?", "How far am I from my goal?", "My bench volume last week?"
 
-When the agent creates an app or kind, it tells you in one line. Meals, weight and recipes go to Health Log or Recipes. Existing onboarding access is reused rather than requiring a new approval per catalog app.
+When the agent creates an app or kind, it tells you in one line. Meals, weight and recipes go to Health Log or Recipes. Health Log always uses its separate app-specific grant; generic apps may reuse onboarding access when it covers them.
+
+## Context: switch agents, keep what you told them
+
+When you tell an agent something about yourself, such as "my coffee order is a flat white" or "keep replies short", it saves it in your context app and says so in one line. The next agent you use reads it: ask "What's my coffee order?" in another client on this computer. At the end of a longer task, the agent leaves a short handoff note, so "pick up where I left off" works in the next conversation, or in another agent. The context app has its own approval, the first time.
+
+- **One question at setup.** At the end of setup the agent asks once whether new sessions of your agents on this computer should check your context first. Yes adds one line, ending with `<!-- tinycloud-context -->`, to each agent's own instructions file: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md`. No is remembered, and nobody asks again.
+- **Light.** Each session lists your context once and reads only the records the request needs, up to about 20. One record per subject: a new value replaces it. Agents save only what you said, never a guess.
+- **What stays out.** Any agent that reads your context sends it to the company that runs its AI model. So secrets go in TinyCloud Secrets, and health data, money and account numbers, ID numbers, your exact address and other people's private details go in their own app. If you paste a key into a chat, the agent won't save it, and tells you to replace it with a new one.
+- **See and delete.** "What's in my TinyCloud context?" lists every record, with the agent that saved it and when. "Forget my coffee order" deletes one. Deleting a record removes it from your TinyCloud, so agents can't get it there again. An earlier copy stays in TinyCloud's storage, and an agent that already read it may have kept its own copy, so don't put anything in context you'd need permanently erased.
 
 ## How your data is organised
 
@@ -93,7 +102,7 @@ Approve in the browser; the waiting CLI collects the result. There is no manual 
 
 Good to know:
 - **Your records stay the truth.** The index is only a copy, and the agent rebuilds the parts that fall behind.
-- **When the index expires** after 30 days, everything keeps working, more slowly, until you approve it again.
+- **When the index expires** after the duration chosen at approval, everything keeps working, more slowly, until you approve it again.
 - **Don't rely on the database name as a boundary.** The approval names one database, but TinyCloud's node can also open other SQL databases in the same space. The agent only ever uses that app's index.
 - **Approval is bound to the requesting CLI.** Keep the entire short URL intact; another device can open it, but the CLI that made the request verifies the result.
 
@@ -104,7 +113,7 @@ Good to know:
 - **Lifetime:** normally 30 days. The short link's request expiry is separate from the resulting grant's expiry.
 - **Stopping:** revocation through https://account.tinycloud.xyz/delegations ends the grant. Local `auth logout` clears only that profile's local session. A shared onboarding profile serves multiple apps; the agent explains that before logging it out.
 
-  To uninstall too, ask the agent in chat to remove this skill's install, state and skill folders. Your records stay in TinyCloud.
+  To remove local app state, ask the agent in chat to remove this skill's state folder. Your records stay in TinyCloud.
 
 ## Why it works this way
 

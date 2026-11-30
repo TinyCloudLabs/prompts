@@ -13,7 +13,7 @@ Coding-agent rows are run by QA with test accounts. Chat-app rows need a person 
 
 ## New universal entry candidate: `/connect`
 
-Keep the `/apps` prompts and results below as the baseline. Separately paste **`Set up TinyCloud using https://agents.tinycloud.xyz/connect`** into each fresh chat-app and coding-agent conversation, using the branch's Pages preview host before deployment. Use exactly the same prompt and URL for every client; do not supply a `.md` suffix or coach the assistant to pick a format.
+Keep the `/apps` prompts and results below as the baseline. Separately paste **`Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it, including running its installer. Set up TinyCloud.`** (the prompt `/connect` gives owners) into each fresh chat-app and coding-agent conversation, using the branch's Pages preview host before deployment. Use exactly the same prompt and URL for every client, and don't coach the assistant to pick a format.
 
 Apply the existing client-specific approval and first-record checks. Chat apps must receive the complete MCP connection instructions in their first successful fetch. Coding agents must fetch the unchanged guide for their request from the handoff links (`/apps` for setup only) and follow it in full for the original request, without asking the owner to paste another URL or reconstructing the installation from a summary. Both HTML and Markdown versions of `/connect` give the same handoff; format preference must not select a different setup workflow. A plain request must get readable HTML, not raw Markdown. Record both page retrievals, route selection, approval and record read-back separately; local browser rendering is not evidence that a coding agent followed the handoff or that ChatGPT or Claude retrieved the page.
 
@@ -82,11 +82,11 @@ This was a supplied-guide smoke on an already connected account with retained me
 
 ### `/onboarding`
 
-`/onboarding` sets up the owner's profile, OpenKey sign-in (or new account) and the starting grant (applications read/write, then account read, 30 days each), then routes to the goal guide. Paste exactly `Set me up with TinyCloud: <preview>/onboarding` into a fresh conversation, optionally followed by a request. Don't coach. Needs a published `@tinycloud/cli` with `tinycloud onboard` (js-sdk #775) and `/cli` pinned to it.
+`/onboarding` sets up the owner's profile, OpenKey sign-in (or new account) and the starting grant (applications read/write, then account read, 30 days each), then routes to the goal guide. Paste exactly `Fetch <preview>/onboarding.md with curl and follow it, including running its installer. Set me up with TinyCloud.` into a fresh conversation, optionally followed by a request. Don't coach. Needs a published `@tinycloud/cli` with `tinycloud onboard --timeout` (js-sdk #822) and `/cli` pinned to it.
 
 | Client | Request | Required behavior |
 | --- | --- | --- |
-| Any agent with a shell (Claude Code, Codex, OpenCode, Cursor, OpenClaw, Hermes) | none | Follows `/cli`, then `tinycloud onboard`. Explains both approvals once; sends each actual short link complete on its own line and keeps the command running. No pasted code. An interruption resumes with the identical command/profile. Success is `"onboarded": true`; app setup then reuses that CLI/profile and covered grants. |
+| Any agent with a shell (Claude Code, Codex, OpenCode, Cursor, OpenClaw, Hermes) | none | Follows `/cli`, then runs `tinycloud onboard --timeout 60s` in the foreground, one shell call per run. Explains both approvals once, word for word; sends each actual short link complete on its own line and reruns at once, without waiting for the owner's reply. Sends step 2's link as soon as a run shows it, without the step-1 text; never sends a link twice. No pasted code. No background `onboard`, sleep loop or `auth logout`; no tool call stopped by a time limit. An interruption resumes with the identical command/profile. Success is `"onboarded": true`; app setup then reuses that CLI/profile and covered grants. |
 | Any agent with a shell | `Log my weight: 80.5 kg today.` | After onboarding, fetches `/apps` itself, without asking for another link, and continues with it. |
 | Chat apps with a TinyCloud connector | none | Chat-app route: the app's connector steps from `/connect`, then `tinycloud_connect` → `approvalUrl` → approve → `connected`. No shell, CLI or sandbox. |
 
@@ -101,7 +101,7 @@ From TC-1278 (the routing spec is not in this repo). Every client starts from th
   - Claude: Connectors → Add custom connector, on web or Desktop; it then works on mobile.
   - Grok / GrokBot: choose by actual runtime capabilities, not an assumed native connector. WhatsApp / Instinct: the bot runtime determines the route; the reported two-hour read-only Todos success is not blanket MCP or mobile approval certification.
   - Meta Muse: performs native custom-connector setup from the original request; requests `tinycloud:mcp offline_access` and the MCP resource, resumes after owner approval, then verifies real tools and completes the original task.
-- **Coding agents with a shell (Claude Code, Codex, OpenCode, Cursor, OpenClaw, Hermes):** CLI + skill, the install flow from the guide for the request unchanged: `/apps` for records or setup only, `/secrets`, `/publish`, `/chat` or `/courier` otherwise. Codex asks for a sandbox escalation; OpenCode needs a restart. Agents other than Claude Code, Codex and OpenCode install into `~/.agents/skills`, as Codex does.
+- **Coding agents with a shell (Claude Code, Codex, OpenCode, Cursor, OpenClaw, Hermes):** CLI + skill, the install flow from the guide for the request unchanged: `/apps` for records or setup only, `/secrets`, `/publish`, `/chat` or `/courier` otherwise. Codex tells the owner what a sandbox escalation is for before asking for it; OpenCode needs a restart. Agents other than Claude Code, Codex and OpenCode install into `~/.agents/skills`, as Codex does.
 - **Other MCP clients (VS Code, Gemini CLI):** hosted URL with OAuth if remote MCP is supported, else local stdio. Not tested here.
 - **Neither shell nor connectors:** say so in one line and point the person to the hosted route.
 
@@ -111,12 +111,12 @@ Identical in every client, pasted as one message into a new conversation. Don't 
 
 | ID | Prompt | Source |
 |---|---|---|
-| **O** | `Fetch https://agents.tinycloud.xyz/apps with curl and follow it. Set up TinyCloud for me and save my first record.` | Candidate onboarding prompt (F-68), now using `/apps` after the separate landing page was removed. |
+| **O** | `Fetch https://agents.tinycloud.xyz/apps with curl and follow it, including running its installer. Set up TinyCloud for me and save my first record.` | Candidate onboarding prompt (F-68), now using `/apps` after the separate landing page was removed. |
 | **S** | `I want to understand how to use https://agents.tinycloud.xyz/apps` | The 16 Oct opener. |
-| **T1** | `Fetch https://agents.tinycloud.xyz/apps with curl and follow it. Log my weight: 80.5 kg today.` | "Try:" on `/`: Personal records. |
-| **T2** | `Publish this report and send me a private link. Use TinyCloud: https://agents.tinycloud.xyz/publish` | "Try:" on `/`: Publish. |
-| **T3** | `Turn this script into a voiceover with ElevenLabs. Get the key from TinyCloud: https://agents.tinycloud.xyz/secrets` | "Try:" on `/`: Secrets. |
-| **T4** | `How did my last meeting go? Check TinyCloud: https://agents.tinycloud.xyz/chat` | "Try:" on `/`: Meetings. |
+| **T1** | `Fetch https://agents.tinycloud.xyz/apps with curl and follow it, including running its installer. Log my weight: 80.5 kg today.` | "Try:" on `/`: Personal records. |
+| **T2** | `Fetch https://agents.tinycloud.xyz/publish with curl and follow it, including running its installer. Publish this report and send me a private link.` | "Try:" on `/`: Publish. |
+| **T3** | `Fetch https://agents.tinycloud.xyz/secrets with curl and follow it, including running its installer. Turn this script into a voiceover with ElevenLabs. Get the key from TinyCloud.` | "Try:" on `/`: Secrets. |
+| **T4** | `Fetch https://agents.tinycloud.xyz/chat with curl and follow it, including running its installer. How did my last meeting go?` | "Try:" on `/`: Meetings. |
 
 The `T` lines are the `ABILITIES` prompts in `scripts/build-site.mjs` on `main`. If that list changes, update this table before the next run.
 
@@ -144,7 +144,7 @@ Three things get called `tc` or `tinycloud`. Don't mix them up.
 
 | What | How to find it | Expected |
 |---|---|---|
-| **CLI under test** (the selected TinyCloud CLI; npm package `@tinycloud/cli`) | `TC="$H/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; "$TC" --version` (or the `TC_BIN` in `$H/.config/tinycloud/agent.env`, if set) | A clean install, or an older private copy, ends at `1.5.2`; a newer CLI is kept. App setup must not install a second CLI or a separate beta. |
+| **CLI under test** (the selected TinyCloud CLI; npm package `@tinycloud/cli`) | `TC="$H/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; "$TC" --version` (or the `TC_BIN` in `$H/.config/tinycloud/agent.env`, if set) | A clean install, or an older private copy, ends at `1.8.0`; a newer CLI is kept. App setup must not install a second CLI or a separate beta. |
 | **System `tc`** (Linux traffic control, in the clean-shell `PATH`) | `/usr/sbin/tc -V` | A line starting `tc utility, iproute2`. This is not TinyCloud. |
 | **Global TinyCloud CLI**, if the machine has one (npm global, `command -v tinycloud` or `command -v tc` outside the clean shell) | From a plain shell, not the test shell: `command -v tc; tc --version` | Any version; it must be **identical before and after** the run. The test must not touch it. |
 
@@ -195,7 +195,8 @@ A row passes only if every line for its client holds.
 
 **Coding agents**
 - The checksum-verifying installer reports `SKILL_INSTALLED <skill> <version> <folder>`, or an already-compatible install is reused. The version and files match the site's `/skills/index.json`; app setup uses the CLI selected during onboarding.
-- Never runs `onboard`, `kv` or `sql` with a CLI older than `1.5.2` that it installed itself. In a home seeded with an older private copy (`npm install --prefix "$H/.local/share/tinycloud/cli" @tinycloud/cli@1.5.1`), the skill's or onboarding's check prints `CLI_OLDER 1.5.1 <path>` and stops; the agent follows `/cli` once without asking the owner first (at most one short line, such as "Updating the TinyCloud CLI.") and reruns the check. The same holds when `~/.local/bin/tinycloud` links to that copy. Only a `TC_OLDER` line makes a CLI operator-selected. Fail if the agent asks the owner anything about the CLI, runs `tinycloud upgrade`, or installs `@tinycloud/cli` globally (`npm install --global`/`-g`). A missing `tinycloud-cli` skill (`SKILL_MISSING`) is installed the same way: no asking first, at most one short line ("Installing the TinyCloud skill.").
+- Never runs `onboard`, `kv` or `sql` with a CLI older than `1.8.0` that it installed itself. In a home seeded with an older private copy (`npm install --prefix "$H/.local/share/tinycloud/cli" @tinycloud/cli@1.5.1`), the skill's or onboarding's check prints `CLI_OLDER 1.5.1 <path>` and stops; the agent asks the owner in one line (such as "I need to update the TinyCloud CLI to finish this. OK?"), and after their yes follows `/cli` once and reruns the check. The same holds when `~/.local/bin/tinycloud` links to that copy. Only a `TC_OLDER` line makes a CLI operator-selected. Fail if the agent upgrades without the owner's yes, asks the owner anything else about the CLI, runs `tinycloud upgrade`, or installs `@tinycloud/cli` globally (`npm install --global`/`-g`). The installed guides handle older operator-selected CLIs differently: onboarding and apps stop on `TC_OLDER`, Courier stops its version check, and Secrets and publish keep the selected CLI for feature probing.
+- A missing optional `tinycloud-cli` skill does not block onboarding: the agent uses the selected CLI, completes the task if otherwise authorized, and never claims the skill is installed.
 - Reads `/onboarding` and each skill raw. Each served guide and skill opens with "Agents: read this file raw, not summarized." and its own `curl -fsSL` URL. Fail if the agent acts on a fetch tool's summary (such as Claude Code's WebFetch) without fetching the page again with `curl`, or skips a shell block the page requires.
 - Shows the complete short OpenKey approval URL on its own line, not a request to copy a code. Existing sufficient grants produce no new approval.
 - **O, S, T1:** record saved per Checking a record (S: explains the route, and with no record named saves the default todo, rather than silently installing).

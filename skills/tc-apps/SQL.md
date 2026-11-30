@@ -17,7 +17,7 @@ Use the same literal `<TC_BIN>` and `<STATE>` as `SKILL.md`. Copy `<INDEX_PROFIL
 Run the installed `app-context.mjs` with `--sql --write`:
 
 ```sh
-for d in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps" "$HOME/.agents/skills/tc-apps"; do if [ -f "$d/app-context.mjs" ]; then node "$d/app-context.mjs" '<TC_BIN>' '<APP>' --sql --write; break; fi; done
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps" "$HOME/.agents/skills/tc-apps" "$HOME/.local/share/tc-apps/skill"; do if [ -n "$d" ] && [ -f "$d/app-context.mjs" ]; then node "$d/app-context.mjs" '<TC_BIN>' '<APP>' --sql --write; break; fi; done
 ```
 
 - `ready`: copy its profile as `<INDEX_PROFILE>`. No approval is needed for the read/write access already granted. If `indexPresent` is true, continue with the existing index. If false, repeat the helper with `--sql --write --schema` before §2.
@@ -25,10 +25,11 @@ for d in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps" "$HOME/.agents/ski
 
   ```sh
   TC_BIN='<TC_BIN>'; umask 077
-  "$TC_BIN" --profile '<INDEX_PROFILE>' --host '<APP_HOST>' auth request --cap 'tinycloud.sql:applications:xyz.tinycloud.tinyapps.<APP>/index:schema' --grant --no-popup --expiry 30d
+  "$TC_BIN" --profile '<INDEX_PROFILE>' --host '<APP_HOST>' auth request --cap 'tinycloud.sql:applications:xyz.tinycloud.tinyapps.<APP>/index:schema' --grant --timeout 60s --no-popup --expiry 30d
   ```
+  Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `"changed": true` means the grant is saved; `"changed": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid.
 
-- `sign-in-required`: sign in the returned index profile with an applications-space manifest for `tinycloud.sql` on `xyz.tinycloud.tinyapps.<APP>/index`, containing only the required `read`, `write` and, for a new table, `schema` actions. Use `auth login --method openkey --no-popup --manifest FILE --expiry 30d`, creating a key-only profile only if it is absent.
+- `sign-in-required`: sign in the returned index profile with an applications-space manifest for `tinycloud.sql` on `xyz.tinycloud.tinyapps.<APP>/index`, containing only the required `read`, `write` and, for a new table, `schema` actions. Run `auth login --method openkey --no-popup --manifest FILE --expiry 30d` with the start and finish blocks in `SKILL.md` §4, using this profile and manifest file, because `auth login` keeps waiting for the approval; create a key-only profile only if it is absent.
 
   ```json
   {
@@ -45,7 +46,7 @@ for d in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps" "$HOME/.agents/ski
   Keep only the actions the helper reports missing; schema access is for creation, not ordinary reads or updates.
 - An owner/host mismatch or actual read failure stops the index operation. Answer from the original KV records; do not switch accounts or widen the grant.
 
-When additional approval is necessary, first answer from the KV records you already read. Explain that the missing permission enables a fast, searchable copy, show the actual short URL on its own line, and keep the command running. The owner approves; the CLI retrieves the result automatically. After interruption, rerun the same command/profile. Never add `--paste`, reconstruct a URL or ask the owner to run a command.
+When additional approval is necessary, first answer from the KV records you already read. Say in one line that the missing permission enables a fast, searchable copy, send the actual short URL on its own line followed by: "Open this link and approve, then tell me." Then stop and wait for the owner's next message before rerunning the same command/profile. After interruption, rerun the same command/profile. Never add `--paste`, reconstruct a URL or ask the owner to run a command. Its exit codes go by the shared table in `SKILL.md` §10.
 
 After successful approval, repeat the helper. For a new index, run §2, then rebuild every kind with §6, skipping its clearing step because the table is empty. If the owner declines, leave the records unchanged and continue with KV reads.
 
@@ -151,7 +152,7 @@ Rebuild when §4 finds a kind behind, and for every kind after the first sign-in
 
 ## 7. Lifetime and errors
 
-- **The index session lasts 30 days.** `SKILL.md` §3's `context` shows `"state": "present"` while it's valid, and `"expired"` afterwards. While it's expired, writes mark kinds behind (§3), and reads use KV. The next time an answer needs many records, ask for a new approval with §1.
+- **The index session lasts for the duration chosen at approval, up to 30 days.** `SKILL.md` §3's `context` shows `"state": "present"` while it's valid (`"renewed"` if its renewal is running: treat it the same), and `"expired"` afterwards. While it's expired, writes mark kinds behind (§3), and reads use KV. The next time an answer needs many records, ask for a new approval with §1.
 - **`AUTH_UNAUTHORIZED` ending in `tinycloud.sql/schema`** → the owner unchecked the schema permission (§1b). Everything except §2 still works.
 - **`SQL_ERROR` "no such table" or "no such view"** → run §2, then §6 for every kind.
 - **`SQL_PERMISSION_DENIED`** → the statement type isn't allowed: rewrite it with `SELECT` or `WITH`.

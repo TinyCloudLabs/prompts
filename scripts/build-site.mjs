@@ -37,9 +37,47 @@ const PRODUCTION_BRANCH = "main";
 const preview = process.env.CF_PAGES_BRANCH && process.env.CF_PAGES_BRANCH !== PRODUCTION_BRANCH && process.env.CF_PAGES_URL;
 const BASE = (process.env.SITE_URL || preview || SITE).replace(/\/$/, "");
 // docs/: internal notes, kept in the repository, never published.
-const SKIP = new Set([".git", ".github", ".gitignore", ".smithers", ".wrangler", "_site", "docs", "functions", "matrix", "node_modules", "package.json", "package-lock.json", "README.md", "scripts", "skills"]);
+const SKIP = new Set([".git", ".github", ".gitignore", ".smithers", ".wrangler", "AGENTS.md", "_site", "docs", "functions", "matrix", "node_modules", "package.json", "package-lock.json", "README.md", "scripts", "skills", "standard"]);
 // Coordinator runbooks: kept in the repository, never published.
 const UNPUBLISHED = /^forward-tests.*\.md$/;
+
+// Shared blocks. The text every guide and skill must carry identically (the read-raw rule, and
+// the CLI rule, owner lines and exit table as they move in) is written once in standard/blocks.md,
+// split by `<!-- std:NAME -->` lines. A guide or skill carries `{{std:NAME}}` alone on a line; the
+// build expands it before anything else (links, {{CLI_VERSION}}, the preview host), so the
+// production and preview builds expand identically. standard/ is never published or listed.
+// The build fails on an unknown marker, a marker that isn't alone on its line, a block nothing
+// uses, a block with a relative link (it would resolve against whichever file carries it), and a
+// guide or skill that pastes a block's text instead of the marker.
+const STD = new Map();
+{
+  const [preamble, ...parts] = readFileSync(join(ROOT, "standard/blocks.md"), "utf8").split(/^<!-- std:([a-z][a-z0-9-]*) -->\n/m);
+  if (preamble.trim()) throw new Error("standard/blocks.md: text before the first <!-- std:NAME --> line");
+  for (let i = 0; i < parts.length; i += 2) {
+    const body = parts[i + 1].trim();
+    if (!body) throw new Error(`standard/blocks.md: std:${parts[i]} is empty`);
+    if (STD.has(parts[i])) throw new Error(`standard/blocks.md: std:${parts[i]} appears twice`);
+    if (/\]\((?!https?:|mailto:|#)/.test(body) || body.includes("{{std:")) throw new Error(`standard/blocks.md: std:${parts[i]} has a relative link or a nested marker`);
+    STD.set(parts[i], body);
+  }
+}
+const STD_USED = new Set();
+// Files that still carry a block's text pasted in: setup/share.md until prompts#147 (TC-2431), which edits it, lands.
+const STD_UNMIGRATED = new Set(["setup/share.md"]);
+function expandStd(text, file) {
+  if (!STD_UNMIGRATED.has(file)) {
+    for (const [name, body] of STD) if (text.includes(body)) throw new Error(`${file}: carries the text of std:${name} instead of {{std:${name}}}`);
+  }
+  const out = text.replace(/^\{\{std:([a-z][a-z0-9-]*)\}\}$/gm, (_, name) => {
+    const body = STD.get(name);
+    if (!body) throw new Error(`${file}: {{std:${name}}} isn't in standard/blocks.md`);
+    STD_USED.add(name);
+    return body;
+  });
+  const left = out.match(/\{\{std:[^\n]*/);
+  if (left) throw new Error(`${file}: ${left[0].slice(0, 60)} must be {{std:NAME}} alone on its line, naming a block`);
+  return out;
+}
 // Fetch tools such as Claude Code's WebFetch can hand the agent a summary that
 // keeps a page's first lines and drops its shell blocks. So every served
 // Markdown guide and skill opens with this line, above its title (a skill:
@@ -48,23 +86,26 @@ const UNPUBLISHED = /^forward-tests.*\.md$/;
 // this repository's skills spell it out with the production URL, rewritten on a
 // preview like every other; released skills get it at build time. The build
 // fails without it. The html pages' rendered HTML, which owners see, leaves it out.
-// /owner is the owner's own page, so an agent line there would be owner-visible text.
-const NO_BANNER = new Set(["owner"]);
-const banner = (path, base = SITE) =>
-  `> **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with \`curl -fsSL ${base}/${path}\` and follow that text. Summaries drop the shell blocks you must run.\n\n`;
+const banner = (path, base = SITE, browserFetch = false) => browserFetch
+  ? `> **Agents: read this page in full, not summarized.** If your fetch tool returned a summary, open the raw page at ${base}/${path} and follow that text.\n\n`
+  : `> **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with \`curl -fsSL ${base}/${path}\` and follow that text. Summaries drop the shell blocks you must run.\n\n`;
 const frontMatter = (text) => text.match(/^---\n[\s\S]*?\n---\n\n*/)?.[0] ?? "";
-const opensWithBanner = (text, path) => text.slice(frontMatter(text).length).startsWith(banner(path, BASE));
+const opensWithBanner = (text, path, browserFetch) => text.slice(frontMatter(text).length).startsWith(banner(path, BASE, browserFetch));
 
 // Guides, by public URL. `redirectFrom` names other URLs that 301 to the page.
 // `html` adds a rendered page and a Markdown alternate, both from the same text.
+// `browserFetch` gives hosted chat clients a raw-page link instead of a curl command.
 // `unlisted`: served at its URL, but left out of llms.txt, llms-full.txt, sitemap.xml and the index page, and disallowed in robots.txt.
 const PAGES = [
-  { url: "onboarding", src: "setup/onboarding.md", html: true },
+  { url: "onboarding", src: "setup/onboarding.md", html: true, redirectFrom: ["owner", "owner.md", "setup/owner.md"] },
   { url: "setup", src: "setup/README.md" },
   { url: "agent", src: "setup/agent.md" },
   { url: "apps", src: "setup/tc-apps.md" },
-  { url: "owner", src: "setup/owner.md", unlisted: true },
   { url: "connect", src: "setup/connect.md", html: true },
+  ...["claude-code", "codex", "opencode", "gemini-cli", "grok-bot", "chatgpt", "claude", "cursor", "gemini", "grok", "muse", "perplexity", "openclaw", "hermes", "cli"].map((client) => ({
+    url: `connect/${client}`, src: `setup/connect/${client}.md`, html: true,
+    browserFetch: ["chatgpt", "claude", "gemini", "grok", "muse", "perplexity"].includes(client),
+  })),
   { url: "chat", src: "apps/tinychat/setup.md" },
   { url: "feed", src: "skills/tinycloud-feed/creating-a-post.md" },
   { url: "publish", src: "setup/publish.md" },
@@ -86,11 +127,11 @@ const PAGES = [
 // files' checksums are taken.
 // `checkCli`: the build fails unless every served file of the skill runs the
 // CLI through RESOLVER (Markdown) or defaultTc() (scripts), so it works with
-// /cli's private install in ~/.local/share/tinycloud/cli: no other global npm
-// lookup, no bare `tc` command in a shell code block, no script defaulting to `tc`.
-// The released Courier skill preamble uses one of these exact resolvers. Keep the
-// site's data-only operator selection behavior in every served Markdown file.
-// The CLI skill has none since 1.5.0: its examples run `tinycloud` from the PATH.
+// /cli's private install in ~/.local/share/tinycloud/cli: no global npm lookup,
+// no bare `tc` command in a shell code block, no script defaulting to `tc`.
+// The released Courier skill preamble uses one of these exact upstream
+// resolvers. Keep the site's data-only operator selection behavior in every
+// served Markdown file.
 const upstreamResolver = (bin) => [
   `TC="\${TC_BIN:-$HOME/.local/share/tinycloud/cli/node_modules/.bin/${bin}}"   # TC_BIN, else where agents.tinycloud.xyz/cli installs it`,
   `[ -n "\${TC_BIN:-}" ] || [ -x "$TC" ] || ! command -v npm >/dev/null || TC="$(npm prefix --global)/bin/${bin}"   # else a global npm install`,
@@ -106,13 +147,16 @@ const RESOLVER = [
   '  else status=$?; [ "$status" -eq 1 ] || exit "$status"; unset TC_BIN; fi',
   'fi',
   'TC="${TC_BIN-$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud}"',
-  '[ "${TC_BIN+x}" = x ] || [ -x "$TC" ] || ! command -v npm >/dev/null || TC="$(npm prefix --global)/bin/tinycloud"',
-  '[ -x "$TC" ] || { echo "TC_NOT_FOUND: $TC is not executable; install the CLI from https://agents.tinycloud.xyz/cli or set TC_BIN" >&2; exit 1; }',
+  `[ -x "$TC" ] || [ "\${TC_BIN+x}" = x ] || { TC="$HOME/.local/share/tinycloud/npx/tinycloud"; mkdir -p "\${TC%/*}" && printf '#!/bin/sh\\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@${CLI_VERSION} tinycloud "$@"\\n' > "$TC" && chmod 700 "$TC"; }`,
+  '[ -x "$TC" ] || { echo "TC_NOT_FOUND: $TC is not executable; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }',
 ].join("\n");
+const COURIER_CONNECT_RESOLVER = `[ -x "$TC" ] || { echo "TC_NOT_FOUND: $TC is not executable; follow ${SITE}/connect for this client or set TC_BIN" >&2; exit 1; }`;
+const COURIER_GUIDE_RESOLVER = `[ -x "$TC" ] || { echo "TC_NOT_FOUND: $TC is not executable; follow ${SITE}/courier or set TC_BIN" >&2; exit 1; }`;
+// Courier's setup section is published inside its skill as well as this guide.
 const courierSetup = readFileSync(join(ROOT, "setup/courier.md"), "utf8")
   .split("\n## Set up Courier once\n")[1]?.split("\n## ")[0];
 if (!courierSetup) throw new Error("Courier guide is missing executable remote setup.");
-const COURIER_SETUP = `## Set up Courier once\n${courierSetup.trim()}`;
+const COURIER_SETUP = `## Set up Courier once\n${expandStd(courierSetup.trim(), "setup/courier.md")}`;
 const SHELL_BLOCK = /^```(?:bash|sh|shell)?\n[\s\S]*?^```$/gm;
 // `tc` where a shell runs it: at the start of a line, after a pipe, in `$(…)` or in an array `=(…)`.
 const BARE_TC = /(^[ \t]*|\|[ \t]*|\$\(|=\()tc(?=[ \t]|$)/gm;
@@ -123,16 +167,20 @@ const SKILLS = [
   { short: "secrets", dir: "skills/tc-secrets" },
   {
     short: "cli",
-    version: "1.5.2",
-    tarball: "https://registry.npmjs.org/@tinycloud/cli/-/cli-1.5.2.tgz",
-    integrity: "sha512-M7bCmhZPNcKALcIzhrLMpLoxsl/f9iqyo1PpOGscSyb3Re+O/CLhqhCWuNzcNehjcTpVo5ZPFUikSC7RZco4qQ==",
+    version: "1.8.0",
+    tarball: "https://registry.npmjs.org/@tinycloud/cli/-/cli-1.8.0.tgz",
+    integrity: "sha512-xu6+If50KGY+AXb2spSWUNFpjn5aYp7g7KWK0VaOxwK4iFf+u2yYDpqroUY+/Y8jU6GrlmBK+7OrICTDBhKjQg==",
     dir: "package/skills/tinycloud-cli",
     checkCli: true,
     changes: {
       "SKILL.md": [
         [
           /^Need more than onboarding grants\? Ask once[^\n]*$/m,
-          "Need more than onboarding grants? Keep the selected owner, profile and host. Ask once with `tinycloud auth request --cap SPEC --grant --no-popup --expiry 30d`. Send the complete short URL on its own line and keep the command running; it retrieves approval automatically. Re-run the identical command after interruption. Do not add `--paste`: that explicitly selects the older manual-code flow and long link. See [AUTH.md](AUTH.md).",
+          "Need more than onboarding grants? Keep the selected owner, profile and host. Ask once with `tinycloud auth request --cap SPEC --grant --timeout 60s --no-popup --expiry 30d`. Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `\"changed\": true` means the grant is saved; `\"changed\": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid. See [AUTH.md](AUTH.md).",
+        ],
+        [
+          "each for 30 days",
+          "each for the time the owner chooses, up to 30 days",
         ],
         [
           "Install a catalog app on the onboarding profile:\n\n1. `tinycloud apps install xyz.tinycloud.sample.healthlog` installs",
@@ -140,14 +188,68 @@ const SKILLS = [
         ],
         [
           "TinyCloud's agent guides use Node.js 22.20 or later. Check [release.json](release.json) for the CLI range this skill describes.",
-          "TinyCloud's agent guides use Node.js 20 or later and CLI `1.5.2`: https://agents.tinycloud.xyz/cli installs it, or upgrades a CLI the agent installed. Check [release.json](release.json) for the CLI range this skill describes.",
+          "TinyCloud's agent guides use Node.js 20 or later and CLI `1.8.0`. If the CLI is missing, read and follow https://agents.tinycloud.xyz/connect for the current client. Check [release.json](release.json) for the CLI range this skill describes.",
+        ],
+        [
+          "Shares live in the owner's `default` space, so publish from a dedicated profile. The sign-in prints one approval link on stderr; send it to the owner, and the command finishes on its own once they approve (no code to paste back). It lasts 7 days, so the links it publishes can keep their 7-day life:\n\n```bash\ntinycloud init --name publisher --key-only\ntinycloud --profile publisher auth login --manifest builtin:share-publishing --no-popup\n```",
+          "Shares live in the owner's `default` space, so publish from a dedicated `publisher` profile with one sign-in. Its manifest has four entries: the capability read OpenKey requires and the three share folders (no decryption, which links don't use). Run the login in the background (or an interactive session) with stdout and stderr going to files, never as a foreground tool call: it waits for the owner. Send the owner the complete `https://openkey.so/a/…` link exactly as printed on its own line on stderr, including everything after `#`; never retype or shorten it; it exits 0 with JSON once they approve, and there's no code to send back. The full flow is the [publish guide](https://agents.tinycloud.xyz/publish):\n\n```bash\ntinycloud init --name publisher --key-only\ncat > share-publishing.json <<'JSON'\n{ \"app_id\": \"xyz.tinycloud.share\", \"name\": \"TinyCloud Share publishing\", \"space\": \"default\", \"permissions\": [\n  { \"service\": \"tinycloud.capabilities\", \"path\": \"\", \"skipPrefix\": true, \"actions\": [\"tinycloud.capabilities/read\"] },\n  { \"service\": \"tinycloud.kv\", \"path\": \"xyz.tinycloud.share/shares/\", \"skipPrefix\": true, \"actions\": [\"tinycloud.kv/get\", \"tinycloud.kv/put\"] },\n  { \"service\": \"tinycloud.kv\", \"path\": \"shares/\", \"skipPrefix\": true, \"actions\": [\"tinycloud.kv/get\", \"tinycloud.kv/metadata\", \"tinycloud.kv/put\", \"tinycloud.kv/list\"] },\n  { \"service\": \"tinycloud.kv\", \"path\": \"artifacts/\", \"skipPrefix\": true, \"actions\": [\"tinycloud.kv/get\", \"tinycloud.kv/metadata\", \"tinycloud.kv/put\", \"tinycloud.kv/list\"] }\n] }\nJSON\ntinycloud --profile publisher auth login --method openkey --no-popup --manifest share-publishing.json --expiry 30d > login.out 2> login.err < /dev/null &\n```",
         ],
       ],
-      "release.json": [['"cli": ">=1.0.0-beta.17 <2.0.0"', '"cli": ">=1.5.2 <2.0.0"']],
+      "release.json": [['"cli": ">=1.0.0-beta.17 <2.0.0"', '"cli": ">=1.8.0 <2.0.0"']],
       "AUTH.md": [
         [
           /^Keep the user's existing profiles:[^\n]*$/m,
-          "Keep the user's existing profiles and onboarding grant. Request only missing permissions with `tinycloud auth request --cap SPEC --grant --no-popup --expiry 30d` (or `--manifest FILE --grant --no-popup`). Send the actual short URL on its own line and keep the command running; no return code is needed. Re-run the identical command/profile after interruption. The explicit `--paste` fallback described below still uses a long manual-code URL; do not select it for normal mobile or chat approvals.",
+          "Keep the user's existing profiles and onboarding grant. Request only missing permissions with `tinycloud auth request --cap SPEC --grant --timeout 60s --no-popup --expiry 30d` (or `--manifest FILE --grant --timeout 60s --no-popup`). Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `\"changed\": true` means the grant is saved; `\"changed\": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid. The explicit `--paste` fallback described below is only for an approval that waits on a card, an inbox or a ticket.",
+        ],
+        [
+          "The owner approves a scoped paste login whose manifest names the secrets.",
+          "The owner approves a scoped login whose manifest names the secrets.",
+        ],
+        [
+          "LOGIN=(tinycloud --profile agent-secrets auth login --method openkey --paste --manifest agent-secrets.json\n  --owner did:pkh:eip155:1:0xOWNER_ADDRESS --expiry 7d)\n\"${LOGIN[@]}\" < /dev/null   # exits 3 with PASTE_CODE_MISSING; its stderr names the approval URL\n# Send the owner that URL. After they approve and send back the code:\nprintf '%s\\n' \"$CODE\" | \"${LOGIN[@]}\"\n",
+          "LOGIN=(tinycloud --profile agent-secrets auth login --method openkey --no-popup --manifest agent-secrets.json\n  --owner did:pkh:eip155:1:0xOWNER_ADDRESS --expiry 7d)\n\"${LOGIN[@]}\" > login.out 2> login.err < /dev/null &   # in the background: it waits for the owner\n# Send the owner the complete https://openkey.so/a/… link from login.err exactly as printed (on its own line, including everything after `#`; never retype or shorten it). It exits 0 once they approve.\n",
+        ],
+        [
+          "- The approval URL depends only on the profile's session key and the request, so the same command run again accepts the owner's code from stdin. Write the code followed by a newline; a final line without one is also accepted. Nothing is saved until a code verifies.",
+          "- Run the login in the background (or an interactive session), never as a foreground tool call: it keeps waiting until the owner approves, then exits 0 with JSON on stdout. There's no code to send back. If it stops first, run it again the same way: it resumes the same pending link. A link that isn't approved in time fails with `APPROVAL_REQUEST_EXPIRED` (exit 3): run it again and send the new link.",
+        ],
+        [
+          "the agent sends the owner one message with a request link, redeems the consent short code if the owner approved a scoped login, then waits.",
+          "the agent sends the owner one message with a request link (plus the scoped-login link if the profile has no grant yet), lets that background login finish, then waits.",
+        ],
+        [
+          "# One message to the owner: the url (plus the scoped-login approval URL above if the profile has no grant yet).\n# If the owner sends back a consent short code, redeem it first:\nprintf '%s\\n' \"$CODE\" | \"${LOGIN[@]}\"\n",
+          "# One message to the owner: the url (plus the scoped-login approval link above if the profile has no grant yet).\n# If a scoped login is running in the background, wait for it to exit 0 first.\n",
+        ],
+        [
+          "tinycloud --profile PROFILE auth request --manifest FILE --grant --paste\n",
+          "tinycloud --profile PROFILE auth request --manifest FILE --grant --no-popup > request.out 2> request.err < /dev/null &   # in the background: it waits for the owner\n",
+        ],
+        [
+          "approve again with `tinycloud auth request --grant --paste`, then remove the old CID.",
+          "approve again with `tinycloud auth request --grant --no-popup` (in the background; send the owner the complete link exactly as printed, including everything after `#`), then remove the old CID.",
+        ],
+      ],
+      "REFERENCE.md": [
+        [
+          "tinycloud auth request --cap SPEC --grant --no-popup   # more access: ask once, send the owner the link\n",
+          "tinycloud auth request --cap SPEC --grant --no-popup --expiry 30d > request.out 2> request.err < /dev/null &   # more access: ask once, in the background\n",
+        ],
+        [
+          "`tinycloud auth request --manifest FILE --grant --paste` adds another space to the onboarding profile: send the owner the link and pass their code to the CLI exactly as sent (",
+          "`tinycloud auth request --manifest FILE --grant --no-popup` adds another space to the onboarding profile: run it in the background, send the owner the complete link it prints on stderr exactly as printed, including everything after `#`, and it saves the grant itself (",
+        ],
+        [
+          "through a scoped OpenKey paste login with a manifest",
+          "through a scoped OpenKey login with a manifest",
+        ],
+        [
+          "tinycloud --profile agent auth login --method openkey --paste --manifest agent.json --owner did:pkh:eip155:1:0xOWNER < /dev/null\n# exits 3 (PASTE_CODE_MISSING) and names the approval URL; the owner approves and returns a code\nprintf '%s\\n' \"$CODE\" | tinycloud --profile agent auth login --method openkey --paste --manifest agent.json --owner did:pkh:eip155:1:0xOWNER\n",
+          "tinycloud --profile agent auth login --method openkey --no-popup --manifest agent.json --owner did:pkh:eip155:1:0xOWNER > login.out 2> login.err < /dev/null &\n# in the background: send the owner the complete https://openkey.so/a/… link from login.err exactly as printed (including everything after `#`; never retype or shorten it); it exits 0 once they approve\n",
+        ],
+        [
+          "`tinycloud init --name publisher --key-only`, then `tinycloud --profile publisher auth login --manifest builtin:share-publishing --no-popup` and send the owner the approval link it prints.",
+          "`tinycloud init --name publisher --key-only`, then, in the background, `tinycloud --profile publisher auth login --method openkey --no-popup --manifest share-publishing.json --expiry 30d` with the four-entry manifest in [SKILL.md](SKILL.md); send the owner the complete link it prints exactly as printed, including everything after `#`.",
         ],
       ],
       "INSTALL.md": [
@@ -156,119 +258,169 @@ const SKILLS = [
           "mkdir -p \"$HOME/.local/share/tinycloud\" && curl -fsSL -o \"$HOME/.local/share/tinycloud/install.js\" https://agents.tinycloud.xyz/skills/install.js\nnode \"$HOME/.local/share/tinycloud/install.js\" cli --agent claude-code\nnode \"$HOME/.local/share/tinycloud/install.js\" courier --agent claude-code",
         ],
         [
-          "To remove the CLI, run `npm uninstall --global @tinycloud/cli`.",
-          "To remove the CLI, follow the Undo steps at https://agents.tinycloud.xyz/cli: it is installed in a private prefix, not globally.",
+          "To install this skill, or `courier` for `tinycloud courier`, without the guide:\n\n```bash\nmkdir -p \"$HOME/.local/share/tinycloud\" && curl -fsSL -o \"$HOME/.local/share/tinycloud/install.js\" https://agents.tinycloud.xyz/skills/install.js\nnode \"$HOME/.local/share/tinycloud/install.js\" cli --agent claude-code\nnode \"$HOME/.local/share/tinycloud/install.js\" courier --agent claude-code\n```\n\n",
+          "",
+        ],
+        [
+          "Follow https://agents.tinycloud.xyz/onboarding. It installs the pinned TinyCloud CLI and this skill.",
+          "Follow https://agents.tinycloud.xyz/onboarding.",
+        ],
+        [
+          "`--agent` takes, for example, `claude-code`, `codex` or `opencode`; for other agents, copy the folder into that agent's skills directory. Skills go into `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/<name>` for Claude Code and `~/.agents/skills/<name>` for Codex and OpenCode, which share that folder. The installer checks every file against https://agents.tinycloud.xyz/skills/index.json before it writes anything, and prints `SKILL_INSTALLED <name> <version> <folder>`. Start a new session for the client to discover the skill.",
+          "Start a new session for the client to discover the skill.",
+        ],
+        [
+          "The core skill was renamed from `tc-cli` to `tinycloud-cli`. If an existing installer selects `--skill tc-cli`, change that selector to `--skill tinycloud-cli` when adopting this release. Remove the old `tc-cli` skill folder after installing the renamed skill so clients do not load both; the executable compatibility alias does not restore the old skill selector.\n\n",
+          "",
+        ],
+        [
+          "## Update\n\nRun the install again. It installs the versions agents.tinycloud.xyz serves, which change only when the site's pins change; it never follows an npm dist-tag.\n\n",
+          "",
+        ],
+        [
+          "To remove the CLI, run `npm uninstall --global @tinycloud/cli`. ",
+          "",
+        ],
+        [
+          "Removing the skill or CLI doesn't delete TinyCloud profiles or revoke data access.",
+          "Removing the skill doesn't delete TinyCloud profiles or revoke data access.",
         ],
       ],
     },
   },
   {
     short: "courier",
-    version: "0.4.2",
-    tarball: "https://registry.npmjs.org/@tinycloud/courier/-/courier-0.4.2.tgz",
-    integrity: "sha512-fTDhPUZ5iRLt2ZtazwIyvty8CefyBnImEnU2PXDAlmtdp0IBeeLaex51Ghg7qySWP1eGQ5suvMCw5fQ0r6dOjw==",
+    version: "0.7.0",
+    tarball: "https://registry.npmjs.org/@tinycloud/courier/-/courier-0.7.0.tgz",
+    integrity: "sha512-7I3Bn2hkR5Imkx4mtJPSV9b36nS7G2w76LEt7me+PbCWlbCvHniAGkI8fb+bN8AfPaVCMjRGz4QjiP33AMO0Dg==",
     dir: "package/skills/courier",
     checkCli: true,
     changes: {
       "SKILL.md": [
         [
-          "Offer only `same-owner`, `anyone`, and `named` invitation modes.\nNamed recipients require an exact Courier `did:key` or a verified paired handle;\nemail addresses and decorative names are refused.",
-          "Offer exactly two invitation modes: `same-owner` and `anyone`.\nFollow the two-choice flow in the Courier guide, https://agents.tinycloud.xyz/courier.",
-        ],
-        [
-          "`init`, `pair` and `revoke` are human steps: the owner approves the agent grant\nin OpenKey (`tinycloud courier init --paste` also accepts the OpenKey `XXXX-XXXX`\ncode) and decides who to pair with.\nIf OpenKey reports the space is still being set up, `init` waits up to about 2.5 minutes; otherwise use `init --resume`.",
-          "Courier uses its own COURIER_HOME and one restricted Courier approval; do not create a second TinyCloud CLI profile. Set COURIER_LINK_ORIGIN=https://courier.tinycloud.xyz for invitation viewing; this does not change the API host. Use the executable remote setup below only when setup is missing.\n\n" + COURIER_SETUP,
+          /^`init`, `pair` and `revoke` are human steps: the owner approves the agent grant\nin OpenKey and decides who to pair with\. Setup takes no code to copy back:\n[\s\S]*?otherwise use `init --resume`\.$/m,
+          "Courier uses its own COURIER_HOME and one restricted Courier approval; no general TinyCloud onboarding or CLI profile is required. Set COURIER_LINK_ORIGIN=https://courier.tinycloud.xyz for invitation viewing; this does not change the API host. Use the executable remote setup below only when setup is missing.\n\n" + COURIER_SETUP,
         ],
       ],
       "start.md": [
         [
           "Start Courier for me using the installed courier command. Reuse my existing Courier profile and restricted grant. If setup is required, use the normal courier init approval flow; do not request my owner key or broader permissions.",
-          "Start Courier for me using the selected TinyCloud CLI, with every command run as \"$TC\" courier. Reuse my ready Courier home and restricted grant. If setup is missing, use the remote two-command setup below: request one Courier approval, give me its exact openkeyUrl with one plain permission sentence, and import the code I send back in chat. Keep the same COURIER_HOME and do not create another TinyCloud CLI profile, request my owner key, or substitute an onboarding grant. Set COURIER_LINK_ORIGIN=https://courier.tinycloud.xyz for the invitation viewer, and preserve every returned invitation URL exactly.",
+          "Start Courier for me using the selected TinyCloud CLI, with every command run as \"$TC\" courier. Reuse my ready Courier home and restricted grant. If setup is missing, use the remote setup below: request one Courier approval, give me its exact openkeyUrl with one plain line, then collect my approval with courier init --wait --timeout 60s and run it again while it exits 8 (still pending, not a failure). Import a code only if I send one back in chat. Keep the same COURIER_HOME and do not create another TinyCloud CLI profile, request my owner key, or substitute an onboarding grant. Set COURIER_LINK_ORIGIN=https://courier.tinycloud.xyz for the invitation viewer, and preserve every returned invitation URL exactly.",
         ],
         [
-          "Offer exactly these invitation choices: connect another agent of my same owner, invite anyone holding the link, or invite a named recipient. My selection is consent to issue that invitation. Use courier invite --session <id> --mode same-owner|anyone|named --consent. Named mode needs --recipient with an exact Courier did:key or a verified paired handle; an email address or display name is not verified and must not be substituted. Keep the issuer serving while the recipient joins. Give me the one handoff link. If serving is interrupted, resume courier invite serve <invitationId> for that same invitation.",
-          "Offer exactly two invitation choices: same-owner, another agent I control; or anyone, a bearer invitation whose first valid claim wins. My selection is consent to issue that invitation. Use courier invite --session <id> --mode same-owner|anyone --consent. Keep the issuer serving while the recipient joins. Give me its exact handoff link. If serving is interrupted, resume courier invite serve <invitationId> for that same invitation.",
+          "use courier join '<exact link>' --consent instead of creating or selecting another chat.",
+          "use courier join '<exact link>' --consent --wait 60 instead of creating or selecting another chat. Each call waits at most a minute; while the issuer hasn't finished pairing it exits 1 with [invite-pending], so retry the same join without asking me, at most 10 times in a row.",
+        ],
+        [
+          "Without an incoming link, run courier start to discover my accessible chats. Ask new versus existing only when it reports real ongoing chats. Show their subjects and session IDs. If there are none, continue with the new session returned by start. For an existing chat use courier start --session <id> and its --peer when supplied. For a new chat use courier start --new '<subject>'.\n\n\n",
+          "Without an incoming link, run courier start to discover my accessible chats. Ask new versus existing only when it reports real ongoing chats. Show their subjects and session IDs. If there are none, continue with the new session returned by start. For an existing chat use courier start --session <id> and its --peer when supplied. For a new chat use courier start --new '<subject>'.\n\nOffer exactly two invitation choices: same-owner, another agent I control; or anyone, a bearer invitation whose first valid claim wins. My selection is consent to issue that invitation. Use courier invite --session <id> --mode same-owner|anyone --consent --wait 1: it returns within seconds with the handoff link and then exits 1 with [invite-pending], which is expected; the invitation is kept. Give me its exact handoff link at once. Then, without asking me, keep the issuer serving that same invitation with courier invite serve <invitationId> --wait 60, rerunning it while it exits 1 with [invite-pending] (nobody has joined yet), at most 10 serve runs in a row; the invite call's own [invite-pending] doesn't count. Never pipe these commands through tail, head or a filter.\n\n",
         ],
       ],
     },
   },
   {
     short: "chat",
-    tarball: "https://tinycloud.chat/agents/tinychat-retrieval/0.1.1-onboarding.25/tinychat-retrieval-0.1.1-onboarding.25.tgz",
-    integrity: "sha512-o+kAbwivfO7kKQUyoaOlrYIREX7RUpb8X91SeBa/SjQkP01PcpmIei5n8N6B15UaFu8ftrajjgRt2eeUxtjG2Q==",
+    tarball: "https://tinycloud.one/agents/tinychat-retrieval/0.1.1-onboarding.30/tinychat-retrieval-0.1.1-onboarding.30.tgz",
+    integrity: "sha512-TWvgrPrvOi8v1GjGmlf+jpr+Bg+s1OIDkXQTmTkzdUS3eU3FIGO/YiaFrKr8++WuqcpUXiartetVASyzjDZA9Q==",
     dir: "package",
-    // No `changes`: since 0.1.1-onboarding.25 the pack runs TC_BIN, else the
-    // `tinycloud` that /onboarding installs, else `tinycloud` on PATH. Never `tc`.
     checkCli: true,
+    changes: {
+      "SKILL.md": [
+        [
+          /^In OpenCode, the installed \*\*tinychat_setup\*\*[\s\S]*?use `scripts\/setup\.mjs` and `scripts\/consume\.mjs` like any other agent\.$/m,
+          "In OpenCode, already-loaded **tinychat_setup**, **tinychat_authorize**, **tinychat_meetings** and **tinychat_handoff** tools are the normal path. If those tools are absent, use `scripts/setup.mjs` and `scripts/consume.mjs` like any other agent.",
+        ],
+      ],
+      "references/setup.md": [
+        [
+          /^## Optional OpenCode adapter\n\n[\s\S]*?(?=\n## Retrieval runtime recovery)/m,
+          "## Optional OpenCode adapter\n\nUse the `tinychat_*` tools when the OpenCode adapter is already loaded. If those tools are absent, use `setup.mjs` and `consume.mjs` like any other agent.\n",
+        ],
+      ],
+    },
   },
   {
     short: "mcp",
-    version: "0.8.5",
-    tarball: "https://registry.npmjs.org/@tinycloud/mcp/-/mcp-0.8.5.tgz",
-    integrity: "sha512-yL9vnJVPHMVGhm6Rmct6gQixq2Mh6ivsGWHWiPZZyrYAUcS3mnb+LTi4irAD+XixZlJU7NJIZW83RoSNxw1bLA==",
+    version: "0.9.0",
+    tarball: "https://registry.npmjs.org/@tinycloud/mcp/-/mcp-0.9.0.tgz",
+    integrity: "sha512-TvgwJ80z1w4VSXyOZ3PthkdxiQHxGszrMjK8EJrgUykcf75zUf+L5XRcLXbMam8aR+L9jNlG2bSlzCiGvwaJrg==",
     dir: "package/skills/tinycloud-delegated-secrets",
   },
 ];
 
-// Abilities shown on the front page, in order.
+// Abilities shown on the front page, in order. `task` follows the owner prompt's fetch line.
 const ABILITIES = [
+  {
+    title: "Set up TinyCloud",
+    url: "connect",
+    fetch: "connect.md",
+    text: "Your agent opens the page for its client, then sets you up through the TinyCloud CLI or hosted MCP with OpenKey.",
+    minimal: true,
+    task: "Set me up with TinyCloud.",
+  },
   {
     title: "Personal records",
     url: "apps",
     text: "Log, track and look up anything you keep records of, like meals, weight, workouts or todos. Your agent organises them into apps as you go; each app has its own folder in your TinyCloud.",
-    prompt: `Fetch ${BASE}/apps with curl and follow it. Log this meal in my TinyCloud: breakfast, two eggs and a slice of toast, about 350 kcal.`,
-    whole: true,
+    task: "Log this meal in my TinyCloud: breakfast, two eggs and a slice of toast, about 350 kcal.",
   },
   {
-    title: "Home feed",
+    title: "TinyCloud One Feed",
     url: "feed",
-    text: "Let your agent post owner-requested cards to TinyCloud Home from its own folder.",
-    prompt: "Post the updates I ask for to my TinyCloud Home feed. Follow:",
+    text: "Connect your agent to TinyCloud One once; it posts the cards you ask for and reads your answers.",
+    task: "Post the updates I ask for to my TinyCloud One Feed.",
   },
   {
     title: "Publish",
     url: "publish",
     text: "Publish a document or web page and get back a link that anyone who has it can open. Your agent asks you first.",
-    prompt: "Publish this report and send me a link. Use TinyCloud:",
+    task: "Publish this report and send me a link.",
   },
   {
     title: "Secrets",
     url: "secrets",
     text: "Use API keys you keep in TinyCloud Secrets. The value never appears in the conversation. If a key is missing, your agent sends you a link to add it.",
-    prompt: "Turn this script into a voiceover with ElevenLabs. Get the key from TinyCloud:",
+    task: "Turn this script into a voiceover with ElevenLabs. Get the key from TinyCloud.",
   },
   {
     title: "Meetings",
     url: "chat",
-    text: "Ask about your TinyChat meetings: recaps, follow-ups and what was said.",
-    prompt: "How did my last meeting go? Check TinyCloud:",
+    text: "Ask about your TinyCloud One meetings: recaps, follow-ups and what was said.",
+    task: "How did my last meeting go?",
   },
 ];
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
-// The setup guide pins the parser the agent installs. A stale pin would serve
-// a different executable than the one the guide tells agents to trust.
-const envHelperHash = sha256(readFileSync(join(ROOT, "scripts/agent-env.mjs")));
-const envGuide = readFileSync(join(ROOT, "setup/agent.md"), "utf8");
-const envPins = [...envGuide.matchAll(/(?:const pin = )"([a-f0-9]{64})"/g)].map((match) => match[1]);
-if (envPins.length !== 1 || envPins[0] !== envHelperHash) {
-  throw new Error("setup/agent.md agent-env.mjs pin differs from served helper");
-}
 
-// Guide and skill blocks stop with CLI_OLDER/TC_OLDER below the installer's pin.
-// Markdown is served byte for byte, so each block spells the pin out; it must be the installer's.
+// Guide and skill blocks stop with CLI_OLDER/TC_OLDER below the installer's pin, and text that names the
+// package's version (`@tinycloud/cli 1.8.0`, `@tinycloud/cli@1.8.0`) names the pin. Markdown is served as
+// written, so each spells the pin out and must spell the installer's. Text may instead write {{CLI_VERSION}},
+// which render() fills in from install-cli.mjs (as /cli's blocked-install line and fallback commands do).
 const pinFiles = [...new Set([...PAGES.map((p) => p.src), ...SKILLS.filter((s) => !s.tarball).flatMap((s) => walk(s.dir))])].filter((p) => p.endsWith(".md"));
 const stalePins = pinFiles.flatMap((path) =>
-  [...readFileSync(join(ROOT, path), "utf8").matchAll(/awk -F\. -v p=(\S+) |older than the pinned (\S+);/g)]
-    .map((match) => match[1] ?? match[2])
+  [...readFileSync(join(ROOT, path), "utf8").matchAll(/awk -F\. -v p=(\S+) |older than the pinned (\S+);|@tinycloud\/cli[@ ](\d+\.\d+\.\d+(?:-[0-9A-Za-z.]*[0-9A-Za-z])?)/g)]
+    .map((match) => match[1] ?? match[2] ?? match[3])
     .filter((pin) => pin !== CLI_VERSION)
     .map((pin) => `${path}: ${pin}`),
 );
-if (stalePins.length) throw new Error(`CLI version gates that differ from install-cli.mjs's ${CLI_VERSION}:\n  ${stalePins.join("\n  ")}`);
+if (stalePins.length) throw new Error(`CLI version pins that differ from install-cli.mjs's ${CLI_VERSION}:\n  ${stalePins.join("\n  ")}`);
+
+// Courier's automatic pickup needs a Courier that no stable CLI carries yet: per-agent watcher state (1.7) and
+// `watch --agent-cli` (js-sdk#971). That one section of setup/courier.md installs exactly this pre-release of the
+// standalone package in a folder only the watcher uses, written {{COURIER_WATCH_VERSION}} there and nowhere else;
+// the pinned CLI stays what every guide installs. Once the pinned CLI's own Courier has `watch --agent-cli`, delete
+// this pin and the token, and make that section run "$TC" courier instead.
+const COURIER_WATCH_VERSION = "0.6.0-beta.40";
+const WATCH_TOKEN = "{{COURIER_WATCH_VERSION}}";
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.]*[0-9A-Za-z])?$/.test(COURIER_WATCH_VERSION)) throw new Error(`COURIER_WATCH_VERSION ${COURIER_WATCH_VERSION} must be one exact version`);
+const watchPinElsewhere = pinFiles.filter((path) => path !== "setup/courier.md" && readFileSync(join(ROOT, path), "utf8").includes(WATCH_TOKEN));
+if (watchPinElsewhere.length) throw new Error(`${WATCH_TOKEN} belongs to setup/courier.md only:\n  ${watchPinElsewhere.join("\n  ")}`);
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const url = (p) => `${BASE}/${p}`;
-const examplePrompt = (a) => (a.whole ? a.prompt : `${a.prompt} ${url(a.url)}`);
+// Web text carries no installer mechanics.
+const ownerPrompt = (path, task) => `Fetch ${url(path)} with curl and follow it. ${task}`;
+const abilityPrompt = (a) => ownerPrompt(a.fetch ?? a.url, a.task);
 
 function walk(dir) {
   return readdirSync(join(ROOT, dir)).flatMap((name) => {
@@ -330,6 +482,17 @@ async function loadSkill(skill) {
   }
   files.sort(([a], [b]) => (a < b ? -1 : 1));
   const changed = new Set();
+  if (!skill.tarball) {
+    // Repo-authored skills expand shared blocks like the guides do; a file that changes is listed as `changed`.
+    files = files.map(([path, body]) => {
+      if (!path.endsWith(".md") || !isUtf8(body)) return [path, body];
+      const text = body.toString("utf8");
+      const out = expandStd(text, `${skill.dir}/${path}`);
+      if (out === text) return [path, body];
+      changed.add(path);
+      return [path, Buffer.from(out)];
+    });
+  }
   for (const [path, change] of Object.entries(skill.changes || {})) {
     const i = files.findIndex(([p]) => p === path);
     if (i < 0) throw new Error(`${skill.short}: changes ${path}, which isn't in ${skill.tarball || skill.dir}`);
@@ -363,6 +526,7 @@ async function loadSkill(skill) {
     });
   }
   if (skill.short === "courier") {
+    let routeMatches = 0;
     files = files.map(([path, body]) => {
       if (!path.endsWith(".md")) return [path, body];
       let text = body.toString("utf8");
@@ -374,9 +538,15 @@ async function loadSkill(skill) {
           return block.replace(/\n/, `\n${RESOLVER}\n`).replace(commands, '$1"$TC"');
         });
       }
+      const matches = text.split(COURIER_CONNECT_RESOLVER).length - 1;
+      routeMatches += matches;
+      if (matches) text = text.replaceAll(COURIER_CONNECT_RESOLVER, COURIER_GUIDE_RESOLVER);
       if (text !== body.toString("utf8")) changed.add(path);
       return [path, Buffer.from(text)];
     });
+    if (routeMatches !== 1) {
+      throw new Error(`courier: served Markdown must contain the missing-CLI /connect route exactly once; found ${routeMatches}`);
+    }
   }
   if (BASE !== SITE) {
     files = files.map(([path, body]) => {
@@ -414,15 +584,17 @@ const route = new Map(copied.map((f) => [f, `/${f}`]));
 for (const p of PAGES) if (!route.has(p.src)) route.set(p.src, `/${p.url}`);
 for (const s of skills) if (!s.tarball) for (const f of s.files) route.set(`${s.dir}/${f.path}`, f.path === "SKILL.md" ? `/skills/${s.short}.md` : f.url);
 
-// A guide as published: relative links become absolute public URLs, and on a
-// preview every production URL points at the preview.
+// A guide as published: standard blocks expand, relative links become absolute public URLs,
+// {{CLI_VERSION}} becomes install-cli.mjs's pin, and on a preview every production URL points at the preview.
 function render(src) {
-  return readFileSync(join(ROOT, src), "utf8")
+  return expandStd(readFileSync(join(ROOT, src), "utf8"), src)
     .replace(/\]\((?!https?:|mailto:|#)([^)\s#]+)(#[^)\s]*)?\)/g, (_, target, hash = "") => {
       const to = route.get(posix.normalize(posix.join(posix.dirname(src), target)));
       if (!to) throw new Error(`${src}: links to ${target}, which is not published`);
       return `](${SITE}${to}${hash})`;
     })
+    .replaceAll("{{CLI_VERSION}}", CLI_VERSION)
+    .replaceAll(WATCH_TOKEN, COURIER_WATCH_VERSION)
     .replaceAll(SITE, BASE);
 }
 
@@ -445,6 +617,8 @@ const pages = PAGES.map((p) => {
   write(p.html ? `${p.url}.md` : p.url, text);
   return { ...p, text, ...describe(text, p.url) };
 });
+const unusedStd = [...STD.keys()].filter((name) => !STD_USED.has(name));
+if (unusedStd.length) throw new Error(`standard/blocks.md: no guide or skill carries {{std:${unusedStd.join("}}, {{std:")}}}`);
 const page = (name) => pages.find((p) => p.url === name);
 
 for (const s of skills) {
@@ -453,12 +627,12 @@ for (const s of skills) {
   write(`skills/${s.short}.md`, s.text);
 }
 const unbannered = [
-  ...pages.filter((p) => !NO_BANNER.has(p.url)).map((p) => [p.html ? `${p.url}.md` : p.url, p.text]),
+  ...pages.map((p) => [p.html ? `${p.url}.md` : p.url, p.text, p.browserFetch]),
   ...skills.flatMap((s) => [
     [`skills/${s.short}.md`, s.text],
     [`skills/${s.short}.md`, s.files.find((f) => f.path === "SKILL.md").body.toString("utf8")],
   ]),
-].filter(([path, text]) => !opensWithBanner(text, path));
+].filter(([path, text, browserFetch]) => !opensWithBanner(text, path, browserFetch));
 if (unbannered.length) throw new Error(`guides and skills that don't open with the read-raw line for their own URL:\n  ${unbannered.map(([path]) => path).join("\n  ")}`);
 const installer = readFileSync(join(ROOT, "scripts/install-skill.js"), "utf8");
 const siteLine = `const SITE = "${SITE}";`;
@@ -558,8 +732,8 @@ const skillQueries = {
     "How do I create and extend an app for tracking personal records?",
   ],
   feed: [
-    "How can my agent post an owner-requested card to TinyCloud Home?",
-    "How do I add an update to my TinyCloud Home feed?",
+    "How can my agent post an owner-requested card to TinyCloud One?",
+    "How do I add an update to my TinyCloud One Feed?",
   ],
   publish: [
     "How can my agent publish a report and return a link?",
@@ -578,7 +752,7 @@ const skillQueries = {
     "How do I track a Courier task and assess a peer's request?",
   ],
   chat: [
-    "How can my agent recap a TinyChat meeting?",
+    "How can my agent recap a TinyCloud One meeting?",
     "How do I find a phrase in my connected meeting transcripts?",
   ],
   mcp: [
@@ -654,22 +828,23 @@ const listedPages = indexed.filter((p) => p.url !== "setup");
 const llms = [
   "# TinyCloud agent abilities",
   "",
-  "> Setup guides for any AI agent, backed by the owner's own TinyCloud space: the TinyCloud CLI when the agent can install and run it, otherwise the hosted MCP. Fetch the guide for the task and follow it in the same conversation. /onboarding and /connect serve HTML by default and Markdown when explicitly requested; other guides are plain Markdown.",
+  "> Setup guides for any AI agent, backed by the owner's own TinyCloud space: the TinyCloud CLI when the agent can run commands, otherwise the hosted MCP. Fetch the page for the client and follow it in the same conversation. /connect serves HTML by default and Markdown when explicitly requested.",
   "",
-  `Start at ${url("onboarding")} to set up TinyCloud for the owner; it then sends you to the guide for the owner's goal. Agents that can install and run the TinyCloud CLI use it (Node.js 20 or later and npm); agents that support remote MCP connect through ${url("connect")}. ${url("setup")} lists every ability, what it does, and what the owner approves.`,
+  `Start at ${url("connect")} to select the page for this client. ${url("setup")} lists every ability, what it does, and what the owner approves.`,
   "",
-  "Read every guide raw: if you can run a shell, fetch it with `curl -fsSL -H 'Accept: text/markdown' <its URL>` and copy its shell blocks from that output. A web-fetch tool that summarizes pages drops or rewrites the blocks, and they only work exactly as written.",
+  "Read every guide raw. Fetch its explicit `.md` URL without adding an `Accept` header.",
   "",
   "Send the owner every link exactly as the CLI printed it, copied from the output: never retype, shorten or rebuild it.",
   "",
   "## Abilities",
   "",
-  ...ABILITIES.map((a) => `- [${a.title}](${url(a.url)}): ${a.text} Example prompt: "${examplePrompt(a)}"`),
+  ...ABILITIES.map((a) => `- [${a.title}](${url(a.url)}): ${a.text} Example prompt: "${abilityPrompt(a)}"`),
   "",
   "## Guides",
   "",
   `- [${page("setup").title}](${url("setup")}): ${page("setup").desc}`,
-  ...listedPages.map((p) => `- [${p.title}](${url(p.url)}): ${p.desc}`),
+  // /connect is where setup starts, so its guide entry carries the set-up example too.
+  ...listedPages.map((p) => `- [${p.title}](${url(p.url)}): ${p.desc}${p.url === "connect" ? ` Example prompt: "${abilityPrompt(ABILITIES.find((a) => a.url === "connect"))}"` : ""}`),
   "",
   "## Skills",
   "",
@@ -678,7 +853,7 @@ const llms = [
   "## Optional",
   "",
   `- [Full text](${url("llms-full.txt")}): every guide and skill above in one file.`,
-  `- [Skill index](${url("skills/index.json")}): every skill's version and files with sha256 checksums. Install one by downloading the installer, then running it in a separate shell call: \`mkdir -p "$HOME/.local/share/tinycloud" && curl -fsSL -o "$HOME/.local/share/tinycloud/install.js" ${url("skills/install.js")}\`, then \`node "$HOME/.local/share/tinycloud/install.js" <short name> --agent <claude-code|codex|opencode>\` (any other agent: \`codex\`).`,
+  `- [Skill index](${url("skills/index.json")}): every skill's version and files with sha256 checksums.`,
   `- [Source repository](https://github.com/TinyCloudLabs/prompts): where the guides and TinyCloud's own skills are written.`,
   "",
 ].join("\n");
@@ -781,7 +956,7 @@ ${style}
 </head>
 <body>
   <main>
-${markdownRenderer.parse(p.text.slice(banner(`${p.url}.md`, BASE).length))}
+${markdownRenderer.parse(p.text.slice(banner(`${p.url}.md`, BASE, p.browserFetch).length))}
   </main>
 </body>
 </html>
@@ -792,7 +967,7 @@ ${markdownRenderer.parse(p.text.slice(banner(`${p.url}.md`, BASE).length))}
 const card = (a) => `      <li>
         <h3><a href="/${a.url}">${esc(a.title)}</a></h3>
         <p>${esc(a.text)}</p>
-        <p>Try: <code>${esc(examplePrompt(a))}</code></p>
+        <p>Try: <code>${esc(abilityPrompt(a))}</code></p>
       </li>`;
 const desc = "Paste one line into your AI agent. It reads the setup from this site and does the job with your data, kept in your own TinyCloud space.";
 write(
@@ -812,13 +987,13 @@ ${style}
   <main>
     <h1>Give your agent abilities</h1>
     <p>${esc(desc)}</p>
-    <p>Works with any agent that can install and run the TinyCloud CLI (Node.js 20 or later), and with agents that support remote MCP through <a href="/connect">/connect</a>.</p>
+    <p>Works with any agent that can run the TinyCloud CLI (Node.js 20 or later), and with agents that support remote MCP through <a href="/connect">/connect</a>.</p>
     <p>Everything starts at <a href="/onboarding"><code>${esc(url("onboarding"))}</code></a>. <a href="/setup">/setup</a> lists what each ability does, what to paste, what you approve and how to undo it.</p>
 
     <h2>How it works</h2>
     <ol>
-      <li><strong>Paste a prompt.</strong> Say what you want, then add a link to the ability.</li>
-      <li><strong>Your agent reads the setup.</strong> It installs what it needs and shows you an OpenKey link, where you approve exactly what it may access.</li>
+      <li><strong>Paste a prompt.</strong> It links the ability's page and says what you want.</li>
+      <li><strong>Your agent reads the setup.</strong> It shows you an OpenKey link, where you approve exactly what it may access.</li>
       <li><strong>It does the thing.</strong> Your agent finishes your request in the same conversation, with your data in your TinyCloud space.</li>
     </ol>
 
@@ -833,7 +1008,7 @@ ${listedPages.map((p) => `      <li><a href="/${p.url}">${esc(p.title)}</a> (<co
     </ul>
 
     <h2>Skills</h2>
-    <p>The guides install these for you. Each links to its <code>SKILL.md</code>.</p>
+    <p>Each links to its <code>SKILL.md</code>.</p>
     <ul>
 ${skills.map((s) => `      <li><a href="/skills/${s.short}.md">${esc(s.name)}</a> ${esc(s.version)}</li>`).join("\n")}
     </ul>
@@ -853,7 +1028,7 @@ write(
 // Every released CLI/Courier Markdown block has the persisted-selection
 // resolver; no upstream process/private/global-only resolver may survive.
 // Other checked skills use their own explicit CLI selection. On a preview, the
-// resolvers' install URL points at the preview, like the rest of the skill.
+// resolver's setup URL points at the preview, like the rest of the skill.
 const servedResolver = RESOLVER.replaceAll(SITE, BASE);
 const servedUpstream = UPSTREAM_RESOLVERS.map((resolver) => resolver.replaceAll(SITE, BASE));
 const SCRIPT_TC = /\bexecutable\s*=\s*['"]tc['"]|\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync)\(\s*['"]tc\b|\breturn\s+['"]tc['"]/;
@@ -862,11 +1037,11 @@ const wrongCli = skills
   .flatMap((s) =>
     s.files.flatMap((f) => {
       const text = f.body.toString("utf8");
-      const lookups = text.split("npm prefix --global").length - 1;
       const upstream = servedUpstream.some((resolver) => text.includes(resolver));
+      const globalLookup = text.includes("npm prefix --global");
       const bare = (text.match(SHELL_BLOCK) || []).some((block) => new RegExp(BARE_TC.source, "m").test(block));
       const scriptDefault = /\.m?js$/.test(f.path) && SCRIPT_TC.test(text);
-      return !upstream && lookups === text.split(servedResolver).length - 1 && !bare && !scriptDefault ? [] : [f.url];
+      return !upstream && !globalLookup && !bare && !scriptDefault ? [] : [f.url];
     }),
   );
 if (wrongCli.length) throw new Error(`skill files that don't run the CLI through TC_BIN and the private install:\n  ${wrongCli.join("\n  ")}`);

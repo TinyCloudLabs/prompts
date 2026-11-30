@@ -65,7 +65,7 @@ const privatePrefix = (dir) => join(dir, ".local/share/tinycloud/cli");
 const assertPrivateOnly = (dir) => {
   const calls = npmCalls(dir);
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0], ["install", "--prefix", privatePrefix(dir), "--no-audit", "--no-fund", `@tinycloud/cli@${CLI_VERSION}`]);
+  assert.deepEqual(calls[0], ["install", "--prefix", privatePrefix(dir), "--save-exact", "--no-audit", "--no-fund", `@tinycloud/cli@${CLI_VERSION}`]);
 };
 afterEach(() => { for (const dir of homes.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
@@ -81,20 +81,51 @@ test("user PATH append preserves long raw values and is idempotent across Window
 });
 
 test("automatic reuse needs the pinned release and never downgrades a newer one", () => {
+  assert.equal(CLI_VERSION, "1.8.0");
   assert.equal(compatible("1.5.0-beta.23"), false);
-  assert.equal(compatible("1.5.0"), false);
-  assert.equal(compatible("1.5.1"), false);
-  assert.equal(compatible("1.5.2-beta.4"), false);
+  assert.equal(compatible("1.5.2"), false);
+  assert.equal(compatible("1.5.9"), false);
+  assert.equal(compatible("1.6.0"), false);
+  assert.equal(compatible("1.6.2"), false);
+  assert.equal(compatible("1.6.3"), false);
+  assert.equal(compatible("1.6.4"), false);
+  assert.equal(compatible("1.6.5"), false);
+  assert.equal(compatible("1.7.0"), false);
+  assert.equal(compatible("1.8.0-beta.0"), false);
+  assert.equal(compatible("1.8.0-beta.16"), false);
+  assert.equal(compatible("1.8.0-rc.0"), false);
   assert.equal(compatible(CLI_VERSION), true);
-  assert.equal(compatible("1.5.3-beta.1"), true);
-  assert.equal(compatible("1.6.0"), true);
+  assert.equal(compatible("1.8.1"), true);
   assert.equal(compatible("2.0.0"), true);
   assert.equal(compatible("not-a-cli-version"), false);
 });
 
-test("an older private CLI is upgraded in place to the pin and selected as tinycloud", { skip: windows }, () => {
+test("version order follows SemVer prerelease precedence", () => {
+  assert.equal(compatible("1.5.2-beta.4", "1.5.2"), false);
+  assert.equal(compatible("1.5.2", "1.5.2"), true);
+  assert.equal(compatible("1.5.3-beta.1", "1.5.2"), true);
+  assert.equal(compatible("1.5.3-beta.2", "1.5.3-beta.10"), false);
+  assert.equal(compatible("1.5.3-beta", "1.5.3-beta.0"), false);
+  assert.equal(compatible("1.5.3-beta.0.1", "1.5.3-beta.0"), true);
+  assert.equal(compatible("1.5.3-beta.x", "1.5.3-beta.9"), true);
+  assert.equal(compatible("1.5.10", "1.5.9"), true);
+});
+
+test("a PATH CLI at the previous stable 1.5.2 is not reused: the private copy gets the pin", { skip: windows }, () => {
   const dir = home();
-  const bin = privateCli(dir, "1.5.1");
+  const global = join(dir, "global");
+  const target = join(global, "lib/node_modules/@tinycloud/cli/cli.js");
+  executable(target, "1.5.2");
+  mkdirSync(join(global, "bin"), { recursive: true });
+  symlinkSync(target, join(global, "bin/tinycloud"));
+  const selected = installCli({ env: { ...envFor(dir), PATH: `${join(global, "bin")}:${fakeNpm(dir)}` }, log: () => {} });
+  assert.deepEqual(selected, { bin: join(privatePrefix(dir), "node_modules/.bin/tinycloud"), version: CLI_VERSION, source: "installed" });
+  assertPrivateOnly(dir);
+});
+
+for (const old of ["1.5.1", "1.5.2"]) test(`an older private CLI (${old}) is upgraded in place to the pin and selected as tinycloud`, { skip: windows }, () => {
+  const dir = home();
+  const bin = privateCli(dir, old);
   const log = [];
   const selected = installCli({ env: { ...envFor(dir), PATH: fakeNpm(dir) }, log: (line) => log.push(line) });
   assert.deepEqual(selected, { bin, version: CLI_VERSION, source: "installed" });
@@ -208,20 +239,58 @@ test("an older CLI on PATH is left alone while the private pin is installed and 
   assert.deepEqual(readFileSync(target), before);
 });
 
-for (const version of [CLI_VERSION, "1.6.0"]) test(`a private CLI at ${version} is reused without npm or a downgrade`, { skip: windows }, () => {
+for (const version of [CLI_VERSION, "1.8.1", "1.9.0"]) test(`a private CLI at ${version} is reused without npm or a downgrade`, { skip: windows }, () => {
   const dir = home();
   const bin = privateCli(dir, version);
-  const selected = installCli({ env: { ...envFor(dir), PATH: fakeNpm(dir) }, log: () => {} });
+  const log = [];
+  const selected = installCli({ env: { ...envFor(dir), PATH: fakeNpm(dir) }, log: (line) => log.push(line) });
   assert.deepEqual(selected, { bin, version, source: "private" });
+  assert.deepEqual(npmCalls(dir), []);
+  assert.deepEqual(log.filter((line) => /OLDER/.test(line)), []);
+});
+
+for (const version of ["1.5.9", "1.6.0", "1.6.2", "1.6.2-beta.2", "1.6.7", "1.7.0"]) test(`a private CLI at ${version} is upgraded in place to the pin with one exact npm install`, { skip: windows }, () => {
+  const dir = home();
+  privateCli(dir, version);
+  const selected = installCli({ env: { ...envFor(dir), PATH: fakeNpm(dir) }, log: () => {} });
+  assert.deepEqual(selected, { bin: join(privatePrefix(dir), "node_modules/.bin/tinycloud"), version: CLI_VERSION, source: "installed" });
+  assert.deepEqual(npmCalls(dir).map((args) => args.at(-1)), [`@tinycloud/cli@${CLI_VERSION}`]);
+});
+
+for (const version of ["1.8.1", "1.9.0"]) test(`a newer CLI (${version}) on PATH is reused: nothing is installed and its files stay`, { skip: windows }, () => {
+  const dir = home();
+  const global = join(dir, "global");
+  const target = join(global, "lib/node_modules/@tinycloud/cli/cli.js");
+  executable(target, version);
+  mkdirSync(join(global, "bin"), { recursive: true });
+  symlinkSync(target, join(global, "bin/tinycloud"));
+  const before = readFileSync(target);
+  const selected = installCli({ env: { ...envFor(dir), PATH: `${join(global, "bin")}:${fakeNpm(dir)}` }, log: () => {} });
+  assert.deepEqual(selected, { bin: join(global, "bin/tinycloud"), version, source: "PATH" });
+  assert.deepEqual(npmCalls(dir), []);
+  assert.equal(existsSync(privatePrefix(dir)), false);
+  assert.deepEqual(readFileSync(target), before);
+});
+
+for (const [version, kept] of [["1.5.9", false], ["1.6.0", false], ["1.6.2", false], ["1.6.2-beta.2", false], ["1.6.3", false], ["1.6.4", false], ["1.6.5", false], ["1.6.7", false], ["1.7.0", false], [CLI_VERSION, true], ["1.8.1", true], ["1.9.0", true]]) test(`an operator TC_BIN at ${version} is kept untouched${kept ? "" : " with a TC_OLDER notice"}`, { skip: windows }, () => {
+  const dir = home();
+  const operator = join(dir, "operator", "tinycloud");
+  executable(operator, version);
+  const before = readFileSync(operator);
+  const log = [];
+  const selected = installCli({ env: { ...envFor(dir), TC_BIN: operator, PATH: fakeNpm(dir) }, log: (line) => log.push(line) });
+  assert.deepEqual(selected, { bin: operator, version, source: "TC_BIN" });
+  assert.equal(log.some((line) => line.startsWith("TC_OLDER")), !kept);
+  assert.deepEqual(readFileSync(operator), before);
   assert.deepEqual(npmCalls(dir), []);
 });
 
 test("resolver reuses a newer private CLI without creating launchers or installations", () => {
   const dir = home();
-  const bin = privateCli(dir, "1.6.0");
+  const bin = privateCli(dir, "1.8.1");
   const selected = resolveCli({ env: envFor(dir), searchPath: "" });
   assert.equal(selected.bin, bin);
-  assert.equal(selected.version, "1.6.0");
+  assert.equal(selected.version, "1.8.1");
   assert.equal(selected.source, "private");
   assert.equal(existsSync(join(dir, ".local/bin")), false);
 });
@@ -368,4 +437,29 @@ test("private install refuses to overwrite an unrelated executable", { skip: win
   assert.throws(() => installCli({ env: { ...envFor(dir), PATH: "" }, log: () => {} }), /Unrelated private executable/);
   assert.deepEqual(readFileSync(bin), original);
   assert.equal(existsSync(join(dir, ".local/share/tinycloud/cli/package.json")), false);
+});
+
+test("--needs-install keeps a newer private copy, asks for the pin in an empty home, and refuses a private folder holding other packages, changing nothing", { skip: windows }, () => {
+  const run = (dir) => spawnSync(process.execPath, [installer, "--needs-install"], { env: { ...envFor(dir), PATH: "" }, encoding: "utf8" });
+  const newer = home();
+  const bin = privateCli(newer, "1.8.1");
+  let result = run(newer);
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stdout.trim(), `TC_INSTALL_NOT_NEEDED 1.8.1 ${bin}`);
+  const empty = home();
+  result = run(empty);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), `TC_INSTALL_NEEDED ${CLI_VERSION} ${privatePrefix(empty)}`);
+  assert.equal(existsSync(privatePrefix(empty)), false);
+  const occupied = home();
+  const project = join(privatePrefix(occupied), "package.json");
+  mkdirSync(privatePrefix(occupied), { recursive: true });
+  writeFileSync(project, JSON.stringify({ dependencies: { "left-pad": "1.3.0" } }));
+  result = run(occupied);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /^TC_INSTALL_FAILED Unrelated packages occupy the private CLI directory: left-pad$/m);
+  // The installer refuses the same folder.
+  assert.throws(() => installCli({ env: { ...envFor(occupied), PATH: "" }, log: () => {} }), /Unrelated packages occupy the private CLI directory/);
+  assert.deepEqual(npmCalls(occupied), []);
+  assert.deepEqual(readFileSync(project, "utf8"), JSON.stringify({ dependencies: { "left-pad": "1.3.0" } }));
 });
