@@ -300,7 +300,7 @@ rm -f "$STATE/context.err"
 - decrypt on the owner's default encryption network;
 - the permission check (`tinycloud.capabilities/read`) that OpenKey requires.
 
-The CLI binds the request to this profile's key and node, and §3c asks for at most 30 days.
+The CLI binds the request to this profile's key and node. §3c's `--expiry 30d` is the most the request asks for, not a promise of 30 days. The session lasts **one hour by default for this sign-in**. Secret reads stop when that session ends.
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
@@ -351,6 +351,8 @@ PY
 - `REQUEST_MISMATCH <why>` → don't start the sign-in. Report what the check said.
 
 **3c. Start the sign-in.** The sign-in keeps running until the owner approves, which takes longer than a tool call may run. So this block starts it detached, in the background (in its own session when `setsid` exists), with stdin closed and its output in files in `$STATE` that §3d reads, and returns with `LOGIN_STARTED` as soon as the detached `sh` has recorded its PID in `login.pid` (a moment). That `sh` also writes the CLI's exit status to `login.rc`, so both survive the end of the tool call. Run it as its own tool call, exactly as written. Never add `sleep`, `wait` or a read of the files to it. The CLI prints the approval link, then collects the approval from OpenKey by itself as soon as the owner approves. There is no code.
+
+The `--expiry 30d` below does not give 30 days of secret reads. Plan for the one-hour default; §6 explains how to check the end time and ask the owner to approve again.
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
@@ -438,7 +440,7 @@ PY
 - `STARTING` → the CLI hasn't printed the link yet. Run this block again in a few seconds.
 - `APPROVAL_READY new` → put the link from one read of `$STATE/approve.url` into the §2c message.
 - `APPROVAL_READY same` → the sign-in is still waiting on the link you already sent. Don't send it again. If the owner said they're done, run this block again in a few seconds: OpenKey hands the approval over within seconds. If it still says this a minute later, ask the owner whether they approved.
-- `SIGNED_IN … declined []` → continue with §2c (run §2).
+- `SIGNED_IN … declined []` → continue with §2c (run §2). The printed `expires` is the approved session's end time, not the 30-day request; see §6.
 - `SIGNED_IN` with a non-empty `declined` → something wasn't granted. Tell the owner which names stay unreadable and why:
   - an item they unticked;
   - or, if the declined entry is the decrypt permission and everything was ticked, an OpenKey deployment too old to grant agent decryption.
@@ -564,7 +566,8 @@ Branch on `code`, never on the exit status alone: exit 8 means "still pending" o
 
 ## 6. Lifecycle
 
-- **Expiry:** the session lasts for the time shown on the approval screen. `"$TC_BIN" --profile "$PROFILE" context --json` shows `session.expiresAt`. Before it ends, renew by running §3b to §3d with the same names; the owner approves again.
+- **Expiry:** `"$TC_BIN" --profile "$PROFILE" context --json` shows the approved session's end in `session.expiresAt`, one hour by default for this sign-in. Before it ends, or if a read reports `AUTH_REQUIRED` because the session expired, re-run §3b to §3d with the same names so the owner approves again.
+- **Long-running services:** reading secrets again after each window needs fresh owner approval. Tell the owner up front and plan for secret reads to stop until they approve again.
 - **More secrets:** run §2 for the new names, then §3b to §3d with the full list. A request that adds names and lasts at least as long needs no extra flag.
 - **Replace:** only the owner replaces a secret, in Secret Manager. When an existing secret doesn't work, give the owner the page from `"$TC_BIN" secrets manage <NAME> --no-open --json` (its `url`), say what failed, and stop.
 - **Stop reading:** `"$TC_BIN" --profile "$PROFILE" auth logout` clears the local session. The approval stays valid on TinyCloud until it expires, so tell the owner that.
@@ -577,6 +580,8 @@ Send **one** message. Fill in the placeholders, and keep only the paragraphs tha
 >
 > *(add link)* Add the missing ones here: <add link>. You enter each value on that page; names that are already in your vault show "Already in your vault". Never send a value to me.
 >
-> *(approval link)* To let me read them, open <approval link> and sign in with the account that owns those secrets. It lets the `<profile>` profile on this machine read only those named secrets for the time shown on the approval screen. It also lets that profile decrypt with your default TinyCloud encryption network, which is how those secrets are opened. That decrypt permission isn't limited to these names, but this profile can only fetch the secrets named here. OpenKey also shows a required "Check your TinyCloud permissions" item. Leave every item ticked and approve; tell me when you're done. There's no code to send back.
+> *(approval link)* To let me read them, open <approval link> and sign in with the account that owns those secrets. It lets the `<profile>` profile on this machine read only those named secrets for the time shown on the approval screen, one hour by default. It also lets that profile decrypt with your default TinyCloud encryption network, which is how those secrets are opened. That decrypt permission isn't limited to these names, but this profile can only fetch the secrets named here. OpenKey also shows a required "Check your TinyCloud permissions" item. Leave every item ticked and approve; tell me when you're done. There's no code to send back.
+>
+> *(long-running service)* This service needs your approval each time its access ends before it can keep reading secrets. I'll check when access ends and send you a new link. Secret reads stop until you approve.
 >
 > Only you can add or approve this. Only do it if you asked me for this just now.
