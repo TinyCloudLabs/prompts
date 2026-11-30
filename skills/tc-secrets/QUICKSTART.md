@@ -40,7 +40,7 @@ The owner keeps the secrets in Secret Manager (secrets.tinycloud.xyz). The agent
 
    The owner never sends anything back: the CLI collects the approval from OpenKey itself.
 
-   **When access ends:** `context --json` on the same profile shows `session.expiresAt`. Before it ends, or on `AUTH_REQUIRED` for an expired session, re-run §3b to §3d with the same names so the owner approves again. For a long-running service, tell the owner up front: reading secrets again after each window needs fresh owner approval, and secret reads stop until they approve again.
+   **When access ends:** `context --json` on the same profile shows `session.expiresAt`. Before it ends, or on `AUTH_REQUIRED` for an expired session, re-run §3b to §3d with the same names so the owner approves again. For a long-running service, start the sign-in with `LONG_RUNNING=yes` (§6): it asks for 7 days that renew for up to 90 days, only if the owner ticks renewal and confirms on the approval screen. `status --json` then shows `renewsUntil`; when it is `null`, reads stop at `expiresAt` until the owner approves again.
 4. **Use** (§4).
    - Capture the value with `secrets get NAME --raw` inside the one command that needs it, with stdin closed and stderr sent to a private file, so the CLI never stops to wait for a browser approval. Pass the value through the environment or stdin.
    - Read it again in each command instead of caching it on disk, unless the owner asks for a key file or a tool can only read the secret from one (§4 "Key files": 0600, piped straight from `secrets get --raw`, never inside a git work tree unless git-ignored, and the owner is told the path and name).

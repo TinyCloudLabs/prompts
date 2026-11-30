@@ -181,3 +181,16 @@ test("§3d reads the result of a sign-in that ended without writing its exit sta
 test("the §3c start block has no rm, so Claude Code's removal check lets it run", () => {
   assert.doesNotMatch(block("3c"), /\brm\b/);
 });
+
+// TC-3821: a long-running service asks for 7-day windows that renew for up to 90 days; the owner still chooses.
+test("§3c with LONG_RUNNING=yes asks for --expiry 7d --renew 90d", async () => {
+  const w = fresh();
+  sh("3b", w.env);
+  const start = block("3c").replace("LONG_RUNNING=no", "LONG_RUNNING=yes");
+  assert.notEqual(start, block("3c"));
+  assert.equal(spawnSync("bash", ["-c", start], { encoding: "utf8", env: w.env, timeout: 20000 }).stdout.trim(), "LOGIN_STARTED");
+  await until(() => existsSync(join(w.home, "args")));
+  assert.match(readFileSync(join(w.home, "args"), "utf8"), /--owner \S+ --expiry 7d --renew 90d --no-popup\n$/);
+  writeFileSync(join(w.home, "approved"), "");
+  await until(() => rc(w) === "0");
+});
