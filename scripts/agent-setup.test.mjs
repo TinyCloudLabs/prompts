@@ -82,7 +82,10 @@ const minimalClients = new Map([
 const cliOwnerIntro = `Send the owner this message, then the link:
 
 > I'll set up TinyCloud so I can act for you. You'll approve one screen in OpenKey, TinyCloud's sign-in service: sign in, then let me read, change and delete your apps' data, and see which spaces and apps you have, read-only.
-> The approval lasts up to 30 days. You can end it at account.tinycloud.xyz/delegations.`;
+> The approval lasts 7 days, renewing up to 30 if ticked. You can end it at account.tinycloud.xyz/delegations.`;
+const grokOwnerIntro = `Tell the owner:
+
+> Approve one TinyCloud sign-in (OpenKey) so I can read, change and delete app data and list spaces and apps for 7 days, renewing up to 30 if ticked. Revoke at account.tinycloud.xyz/delegations.`;
 const existingClients = ["chatgpt", "claude", "cursor", "gemini", "grok", "muse", "perplexity", "openclaw", "hermes"];
 
 test("/connect is a short router to every named client page", () => {
@@ -124,7 +127,7 @@ test("each new CLI page has a verbatim fenced block and the shared exit table", 
     assert.ok(Buffer.byteLength(text) <= 2_500, `${route}: ${Buffer.byteLength(text)} bytes`);
     assert.ok(text.includes(`# ${expected.title}`), route);
     assert.ok(text.includes(expected.use), route);
-    assert.ok(text.includes(cliOwnerIntro), `${route}: owner intro`);
+    assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
     assert.match(text, /```sh\n[\s\S]*?"\$TC" onboard --timeout 1s\n```/, route);
     assert.match(text, /onboarding\.md#exit-codes-and-owner-lines/, route);
     assert.equal(text.split("@tinycloud/cli@1.11.0").length - 1, 1, `${route}: one pinned version`);
@@ -136,11 +139,10 @@ test("each new CLI page has a verbatim fenced block and the shared exit table", 
 });
 
 test("test-ruling: TC-3249 quickstart route-on", () => {
-  const intro = cliOwnerIntro;
   const destinations = ["apps", "share", "publish", "secrets", "chat", "feed", "courier", "setup"];
   for (const route of minimalClients.keys()) {
     const text = readFileSync(join(root, "_site/connect", `${route}.md`), "utf8");
-    assert.ok(text.includes(intro), `${route}: owner intro`);
+    assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
     for (const destination of destinations) assert.ok(text.includes(`https://agents.tinycloud.xyz/${destination}`), `${route}: ${destination}`);
     assert.match(text, /continue the owner's original task/, route);
     assert.ok(text.includes("https://agents.tinycloud.xyz/apps"), `${route}: apps link`);

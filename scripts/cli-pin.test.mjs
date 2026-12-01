@@ -260,7 +260,7 @@ test("every CLI rule says to run the block first, that only TC_OLDER means opera
       if (blk === "selection") {
         assert.match(rule, /only the selection block checks/);
         assert.match(rule, /Only `TC_OLDER` means an operator-selected older CLI/);
-        assert.match(rule, /tell the owner it is older than required and stop/);
+        assert.ok(rule.includes(`tell the owner in one line that it is older than the required \`${CLI_VERSION}\`, and stop.`));
         assert.match(rule, /For `CLI_OLDER`, stop and tell the owner what it printed/);
         assert.ok(rule.includes(NO_UPGRADE), file);
         continue;

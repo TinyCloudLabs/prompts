@@ -8,7 +8,7 @@ Give any AI agent this page, and it sets you up so it can act for you in your ow
 
 > Fetch https://agents.tinycloud.xyz/onboarding.md with curl and follow it. Set me up with TinyCloud.
 
-- **You approve:** one OpenKey screen. It signs you in, or creates your account, and lets the agent read, change and delete your apps' data and see which spaces and apps you have, read-only. The approval lasts up to 30 days. The screen shows exactly what it grants before you approve. There's no code to send back: tell your agent when you've approved.
+- **You approve:** one OpenKey screen. It signs you in, or creates your account, and lets the agent read, change and delete your apps' data and see which spaces and apps you have, read-only. The approval lasts 7 days, renewing up to 30 if ticked. The screen shows exactly what it grants before you approve. There's no code to send back: tell your agent when you've approved.
 - **Then:** the agent continues with your request. If it needs more, it asks you on another OpenKey screen.
 - **Undo:** see [Undo](#undo).
 
@@ -47,7 +47,7 @@ Follow these on every TinyCloud page.
 
 ## CLI
 
-**1. The CLI.** If this client is not yet selected, read [connect](https://agents.tinycloud.xyz/connect.md). Run this selection block as written. It reuses the process or saved `TC_BIN`, otherwise resolves the pinned CLI to one executable. It saves that path with the shared data-only helper, so later blocks work in separate shell calls without edits or another `npx` resolution.
+**1. The CLI.** If you haven't followed your client's page, read [connect](https://agents.tinycloud.xyz/connect.md) first. Run this selection block as written. It reuses the process or saved `TC_BIN`, otherwise resolves the pinned CLI to one executable. It saves that path with the shared data-only helper, so later blocks work in separate shell calls without edits or another `npx` resolution.
 
 ```sh
 { set +x; } 2>/dev/null; umask 077
@@ -75,7 +75,7 @@ node "$H" set TC_BIN "$TC" || exit 1
 printf 'TC_BIN=%s\nONBOARD_READY\n' "$TC"
 ```
 
-**CLI rule (stable `1.11.0`): only the selection block checks the executable's version and features. Don't run a `tinycloud` or `--version` check of your own. Only `TC_OLDER` means an operator-selected older CLI: tell the owner it is older than required and stop. For `CLI_OLDER`, stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.** No `ONBOARD_READY` means selection failed: report the selected path and stop.
+**CLI rule (stable `1.11.0`): only the selection block checks the executable's version and features. Don't run a `tinycloud` or `--version` check of your own. Only `TC_OLDER` means an operator-selected older CLI: tell the owner in one line that it is older than the required `1.11.0`, and stop. For `CLI_OLDER`, stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.** No `ONBOARD_READY` means selection failed: report the selected path and stop.
 
 **2. Run onboarding.** It asks for one approval. It uses the selected default profile, or `TC_PROFILE` if set. Run this in the foreground, as its own shell call. Each run prints the pending link and exits, unless the owner has approved; a rerun resumes the same link, and a resumed run can spend up to about 10 seconds checking the approval:
 
@@ -108,7 +108,7 @@ Run it exactly as written; don't pipe it through `tail`, `head` or a filter; rea
 
 **Exit 8 is pending only when stdout contains a non-empty `pending.approvalUrl`.** The owner hasn't approved yet. The object has `step` (1), `of` (1), `approvalUrl` (the link) and `expiresAt`; stderr shows the same link on the line after `Approve in OpenKey (open the complete link):`. Send each new link as the **complete URL on its own line** (do not shorten, re-encode, split or strip its fragment), followed by: "Open this link and approve, then tell me." Then end your turn. When the owner next writes to you, run the block again: the command itself sees the approval. Before the first link, say this text word for word:
 
-> I'll set up TinyCloud so I can act for you. OpenKey (openkey.so) is TinyCloud's sign-in service, where you approve my access. Your apps, like a todo list or meal log, keep their data in TinyCloud spaces you control. You'll approve one OpenKey screen: sign in (or create your account) and let me read, change and delete your apps' data, and see which spaces and apps you have, read-only. The approval lasts up to 30 days. It names what it covers, and you can end it any time at account.tinycloud.xyz/delegations.
+> I'll set up TinyCloud so I can act for you. OpenKey (openkey.so) is TinyCloud's sign-in service, where you approve my access. Your apps, like a todo list or meal log, keep their data in TinyCloud spaces you control. You'll approve one OpenKey screen: sign in (or create your account) and let me read, change and delete your apps' data, and see which spaces and apps you have, read-only. The approval lasts 7 days, renewing up to 30 if ticked. It names what it covers, and you can end it any time at account.tinycloud.xyz/delegations.
 
 When a rerun shows a link you already sent, don't send it again; run the block again on the owner's next message. This exit 8 is the normal wait, not a failure: it never counts toward a retry limit.
 
@@ -177,4 +177,4 @@ Don't add `--paste`; it selects the manual code flow.
 
 ## Undo
 
-For the owner. Every approval ends on its own when it expires, at most 30 days after you approve it. To end one sooner, revoke it at https://account.tinycloud.xyz/delegations. `tinycloud auth logout`, run in your own terminal, signs out this computer only.
+For the owner. The onboarding approval lasts 7 days, renewing up to 30 if ticked. Every approval ends on its own when it expires. To end one sooner, revoke it at https://account.tinycloud.xyz/delegations. `tinycloud auth logout`, run in your own terminal, signs out this computer only.

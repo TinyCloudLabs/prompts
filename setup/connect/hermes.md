@@ -14,7 +14,7 @@ Run the following block in Hermes' persistent terminal, preserving the owner's o
 
 {{std:next-step}}
 
-Exit 8 with `pending.approvalUrl`: send the complete link once, end your turn, then rerun the block when the owner next writes. Other exits: [shared table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines).
+Exit 8 with `pending.approvalUrl`: send the complete link once and end your turn. When the owner next writes, rerun the block. Other exits: [shared table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines).
 
 ## Native remote MCP alternative
 
