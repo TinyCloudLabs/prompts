@@ -22,6 +22,8 @@ Keep your personal records, such as weight, workouts, goals and todos, in your o
 
 Use a CLI page only when the actual runtime can run commands in a persistent workspace. A temporary chat sandbox is not that runtime.
 
+{{std:shell-cli}}
+
 ## Chat apps with hosted OAuth MCP
 
 - [ChatGPT](https://agents.tinycloud.xyz/connect/chatgpt.md)

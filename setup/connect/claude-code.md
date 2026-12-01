@@ -8,6 +8,8 @@ Use this page only in Claude Code.
 
 The TinyCloud CLI is TinyCloud's own tool, published on npm as `@tinycloud/cli`.
 
+{{std:shell-cli}}
+
 Send the owner this message, then the link:
 
 > I'll set up TinyCloud so I can act for you. You'll approve one screen in OpenKey, TinyCloud's sign-in service: sign in, then let me read, change and delete your apps' data, and see which spaces and apps you have, read-only.

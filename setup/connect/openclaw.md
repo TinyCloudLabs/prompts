@@ -8,6 +8,8 @@ Use TinyCloud CLI in the OpenClaw execution environment when it has a persistent
 
 Read and follow https://agents.tinycloud.xyz/connect for the current client in the active workspace/node, preserving the owner's request. Run the CLI on that host.
 
+{{std:shell-cli}}
+
 ## Native remote MCP alternative
 
 If the CLI cannot run but the Gateway's native OAuth MCP is available, configure it on the Gateway, preserving existing servers:

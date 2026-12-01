@@ -8,7 +8,7 @@ Give your AI agent abilities that keep your data in your own TinyCloud space. Ag
 
 **New to TinyCloud, or want it set up first?** Start at [/onboarding](onboarding.md). Follow its current OpenKey approval steps; your agent carries on with your request.
 
-The CLI route needs Node.js 20 or later and npm. The hosted MCP has no meeting tools yet; meetings use the CLI route.
+{{std:shell-cli}}
 
 **Agents:** the owner sent you this page, maybe with a request. Start with [/onboarding](onboarding.md), then continue the owner's request. Health Log always asks for its own permission, even after onboarding. Other personal apps reuse your onboarding access when it covers the task, and ask only for what's missing.
 
@@ -23,7 +23,7 @@ The CLI route needs Node.js 20 or later and npm. The hosted MCP has no meeting t
 
 - **What it does:** you connect your agent to your TinyCloud One Feed once; it then posts the cards you asked for there, and reads your answers.
 - **Paste into your agent:** `Fetch https://agents.tinycloud.xyz/feed with curl and follow it. Post the updates I ask for to my TinyCloud One Feed.`
-- **You approve:** after [/onboarding](onboarding.md), one OpenKey link that lets your agent set up your TinyCloud One Feed and connect agents to it for up to 30 days. It uses the CLI selected by [/cli](tinycloud.md), `1.9.1`.
+- **You approve:** after [/onboarding](onboarding.md), one OpenKey link that lets your agent set up your TinyCloud One Feed and connect agents to it for up to 30 days. It uses the CLI selected by [/cli](tinycloud.md), `1.11.0`.
 - **Undo:** ask your agent to disconnect it: that revokes the agent's grant, and can also remove its cards from TinyCloud One ([§8 of the page](https://agents.tinycloud.xyz/feed#8-disconnect)).
 
 ## Meetings: [/chat](../apps/tinychat/setup.md)
