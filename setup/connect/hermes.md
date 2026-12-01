@@ -6,9 +6,15 @@ Use TinyCloud CLI when Hermes has a persistent terminal backend that can run it.
 
 ## Preferred CLI route
 
-Read and follow https://agents.tinycloud.xyz/connect for the current client without asking the owner to repeat the task.
+Run the following block in Hermes' persistent terminal, preserving the owner's original task.
 
 {{std:shell-cli}}
+
+{{std:quickstart-run}}
+
+{{std:next-step}}
+
+Exit 8 with `pending.approvalUrl`: send the complete link once, end your turn, then rerun the block when the owner next writes. Other exits: [shared table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines).
 
 ## Native remote MCP alternative
 

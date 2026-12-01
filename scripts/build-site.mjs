@@ -88,9 +88,10 @@ function expandStd(text, file) {
 // fails without it. The html pages' rendered HTML, which owners see, leaves it out.
 const banner = (path, base = SITE, browserFetch = false) => browserFetch
   ? `> **Agents: read this page in full, not summarized.** If your fetch tool returned a summary, open the raw page at ${base}/${path} and follow that text.\n\n`
-  : `> **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with \`curl -fsSL ${base}/${path}\` and follow that text. Summaries drop the shell blocks you must run.\n\n`;
+  : `> **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with \`curl -fsSL -H 'Accept: text/markdown' ${base}/${path}\` and follow that text. Summaries drop the shell blocks you must run.\n\n`;
 const frontMatter = (text) => text.match(/^---\n[\s\S]*?\n---\n\n*/)?.[0] ?? "";
 const opensWithBanner = (text, path, browserFetch) => text.slice(frontMatter(text).length).startsWith(banner(path, BASE, browserFetch));
+const rawFetch = (text) => text.replaceAll("fetch it again with `curl -fsSL https://", "fetch it again with `curl -fsSL -H 'Accept: text/markdown' https://");
 
 // Guides, by public URL. `redirectFrom` names other URLs that 301 to the page.
 // `html` adds a rendered page and a Markdown alternate, both from the same text.
@@ -176,8 +177,16 @@ const SKILLS = [
     changes: {
       "SKILL.md": [
         [
+          /^Use the installed `@tinycloud\/cli` executable[^\n]*\n\n```bash\ntinycloud --version\n```/m,
+          "Reuse the process or saved `TC_BIN` through the resolver in each block, including a private install. If none is selected, follow https://agents.tinycloud.xyz/connect. Only the onboarding or quickstart selection block checks the version; don't run your own `--version` check. Never invoke bare `tc` (it can be iproute2).\n\n" + STD.get("next-step"),
+        ],
+        [
+          /^To set up a new owner[^\n]*$/m,
+          "To set up a new owner (no profile or account yet), follow [onboarding](https://agents.tinycloud.xyz/onboarding.md) and run `tinycloud onboard --timeout 1s` in the foreground. It asks for one OpenKey approval: sign-in or account creation, read/write access to the applications space, and read-only account space listings for spaces and applications. The grant lasts 7 days, renewing for up to 30 days unless the owner approves without renewal. `tinycloud onboard --with feed --timeout 1s` asks for the Feed only, without account listings; `--with apps,feed` asks for both in one approval. `--expiry <number><m|h|d|w>` sets the lifetime, at most 30 days (no renewal at 30 days). With exit 8 and a non-empty `pending.approvalUrl`, send the complete link once, keep `pending.expiresAt`, and end your turn. When the owner next writes, rerun the identical command with the same profile to resume the saved approval. Do not keep polling or start a background watcher. Exit 0 with `\"onboarded\": true` means continue the original task using the returned owner, profile and host. A resumed run may spend about 10 seconds checking OpenKey, and collection can continue up to 30 seconds beyond the timeout after approval. `SPACE_SETUP_PENDING` resumes the storage check without a new approval; `PROFILE_LOCK_TIMEOUT` needs a 30-second wait before rerunning. Do not combine `--timeout` with `--code`. Use the [shared exit-code table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines) for expiry, network errors and owner lines. Every later task reuses this profile.",
+        ],
+        [
           /^Need more than onboarding grants\? Ask once[^\n]*$/m,
-          "Need more than onboarding grants? Keep the selected owner, profile and host. Ask once with `tinycloud auth request --cap SPEC --grant --timeout 60s --no-popup --expiry 30d`. Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `\"changed\": true` means the grant is saved; `\"changed\": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid. See [AUTH.md](AUTH.md).",
+          "Need more than onboarding grants? Keep the selected owner, profile and host. Ask once with `tinycloud auth request --cap SPEC --grant --timeout 1s --no-popup --expiry 30d`. Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `\"changed\": true` means the grant is saved; `\"changed\": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid. See [AUTH.md](AUTH.md).",
         ],
         [
           "Install a catalog app on the onboarding profile:\n\n1. `tinycloud apps install xyz.tinycloud.sample.healthlog` installs",
@@ -196,7 +205,7 @@ const SKILLS = [
       "AUTH.md": [
         [
           /^Keep the user's existing profiles:[^\n]*$/m,
-          "Keep the user's existing profiles and onboarding grant. Request only missing permissions with `tinycloud auth request --cap SPEC --grant --timeout 60s --no-popup --expiry 30d` (or `--manifest FILE --grant --timeout 60s --no-popup`). Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `\"changed\": true` means the grant is saved; `\"changed\": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid. The explicit `--paste` fallback described below is only for an approval that waits on a card, an inbox or a ticket.",
+          "Keep the user's existing profiles and onboarding grant. Request only missing permissions with `tinycloud auth request --cap SPEC --grant --timeout 1s --no-popup --expiry 30d` (or `--manifest FILE --grant --timeout 1s --no-popup`). Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `\"changed\": true` means the grant is saved; `\"changed\": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid. The explicit `--paste` fallback described below is only for an approval that waits on a card, an inbox or a ticket.",
         ],
         [
           "The owner approves a scoped paste login whose manifest names the secrets.",
@@ -229,6 +238,26 @@ const SKILLS = [
       ],
       "REFERENCE.md": [
         [
+          "Run the installed CLI as `tinycloud`. On Linux, `tc` is iproute2 traffic control at `/usr/sbin/tc`.\n\n```bash\ntinycloud --version\n```",
+          "Reuse the process or saved `TC_BIN` through each block's resolver. Only the onboarding or quickstart selection block checks the version; don't run your own `--version` check.\n\n" + STD.get("next-step"),
+        ],
+        [
+          /^tinycloud onboard[^\n]*\ntinycloud onboard --timeout 60s[^\n]*$/m,
+          "tinycloud onboard --timeout 1s           # foreground: exit 0 done; exit 8 with pending.approvalUrl: send once, end your turn; rerun when the owner next writes",
+        ],
+        [
+          "tinycloud onboard --with feed             #",
+          "tinycloud onboard --with feed --timeout 1s #",
+        ],
+        [
+          "tinycloud auth request --cap SPEC --grant --no-popup --timeout 60s",
+          "tinycloud auth request --cap SPEC --grant --no-popup --timeout 1s",
+        ],
+        [
+          /^`onboard --timeout <Ns\|Nm>`[^\n]*$/m,
+          "`onboard --timeout 1s`, `auth grant --timeout 1s` and `auth request --grant --timeout 1s` run in the foreground. With exit 8 and a non-empty `pending.approvalUrl`, send each new complete URL once, keep `pending.expiresAt`, and end your turn. When the owner next writes, rerun the identical command with the same profile: it resumes the saved approval, not a new request. An initial run returns the link at once; a resumed run can spend about 10 seconds checking OpenKey, and collection after approval can take up to 30 seconds beyond the timeout. New-account storage can take another short bounded wait; `SPACE_SETUP_PENDING` resumes without another approval. Exit 8 without a pending link is not approval pending. Use the [shared exit-code table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines) for errors, expiry, network retry and owner lines. Do not poll, run a background approval watcher or rerun merely because a link was printed; wait for the owner's next message.",
+        ],
+        [
           /^## Automatic Updates\n[\s\S]*?(?=^## DID Formats)/m,
           "## Automatic updates\n\nSelf-update runs only for verified global npm and Bun installs. The guides' pinned npx invocation, resolved executable and launcher never update themselves. Keep the selected TC_BIN. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.\n\n",
         ],
@@ -238,7 +267,7 @@ const SKILLS = [
         ],
         [
           "tinycloud auth request --cap SPEC --grant --no-popup   # more access: ask once, send the owner the link\n",
-          "tinycloud auth request --cap SPEC --grant --no-popup --expiry 30d > request.out 2> request.err < /dev/null &   # more access: ask once, in the background\n",
+          "tinycloud auth request --cap SPEC --grant --no-popup --timeout 1s --expiry 30d   # foreground: send each new pending link once, end your turn; rerun when the owner next writes\n",
         ],
         [
           "`tinycloud auth request --manifest FILE --grant --paste` adds another space to the onboarding profile: send the owner the link and pass their code to the CLI exactly as sent (",
@@ -494,7 +523,7 @@ async function loadSkill(skill) {
     files = files.map(([path, body]) => {
       if (!path.endsWith(".md") || !isUtf8(body)) return [path, body];
       const text = body.toString("utf8");
-      const out = expandStd(text, `${skill.dir}/${path}`);
+      const out = rawFetch(expandStd(text, `${skill.dir}/${path}`));
       if (out === text) return [path, body];
       changed.add(path);
       return [path, Buffer.from(out)];
@@ -532,7 +561,7 @@ async function loadSkill(skill) {
       return [path, Buffer.from(`${prompt.trimEnd()}\n\n${COURIER_SETUP}\n`)];
     });
   }
-  if (skill.short === "courier") {
+  if (skill.short === "courier" || skill.short === "cli") {
     let routeMatches = 0;
     files = files.map(([path, body]) => {
       if (!path.endsWith(".md")) return [path, body];
@@ -551,7 +580,7 @@ async function loadSkill(skill) {
       if (text !== body.toString("utf8")) changed.add(path);
       return [path, Buffer.from(text)];
     });
-    if (routeMatches !== 1) {
+    if (skill.short === "courier" && routeMatches !== 1) {
       throw new Error(`courier: served Markdown must contain the missing-CLI /connect route exactly once; found ${routeMatches}`);
     }
   }
@@ -594,7 +623,7 @@ for (const s of skills) if (!s.tarball) for (const f of s.files) route.set(`${s.
 // A guide as published: standard blocks expand, relative links become absolute public URLs,
 // {{CLI_VERSION}} becomes install-cli.mjs's pin, and on a preview every production URL points at the preview.
 function render(src) {
-  return expandStd(readFileSync(join(ROOT, src), "utf8"), src)
+  return rawFetch(expandStd(readFileSync(join(ROOT, src), "utf8"), src))
     .replace(/\]\((?!https?:|mailto:|#)([^)\s#]+)(#[^)\s]*)?\)/g, (_, target, hash = "") => {
       const to = route.get(posix.normalize(posix.join(posix.dirname(src), target)));
       if (!to) throw new Error(`${src}: links to ${target}, which is not published`);

@@ -4,7 +4,7 @@
 **Send links exactly as printed.** Send the owner every link exactly as the CLI printed it, copied from the output: never retype, shorten or rebuild it.
 
 <!-- std:relay -->
-> **Agents: send each link, then stop and wait for the owner.** After any command prints an OpenKey approval link, write that complete link in your reply to the owner, using this guide's line for it, then stop and wait for the owner. When the owner next writes to you, run the next command the guide gives (for a pending approval, the same command again: it picks up their approval). Don't rely on the owner seeing command output. If you already wrote that exact link in an earlier reply, don't write it again. An invitation link is different: send it, then serve the invitation as the guide's serve step says. For an approval command (`onboard`, `auth login`, `auth grant`, `courier init`): if the command's stderr has `Next:` lines, do every one in order, exactly as written. Run the command the `Next:` line names, using your selected `"$TC"` in place of `tinycloud`. Exit 6 prints no `Next:` line: it is a network error, so run the same command again once, with no new link and no failure report to the owner (the request is saved, and the rerun shows the same link). If it exits 6 again, tell the owner "I can't set up TinyCloud right now. Please ask me again later.", then the error code from stderr on its own line, and stop. For invitations, follow the invitation steps below, not the `Next:` lines.
+> **Agents: send each link, then stop and wait for the owner.** After any command prints an OpenKey approval link, write that complete link in your reply to the owner, using this guide's line for it, then stop and wait for the owner. When the owner next writes to you, run the next command the guide gives (for a pending approval, the same command again: it picks up their approval). Don't rely on the owner seeing command output. If you already wrote that exact link in an earlier reply, don't write it again. An invitation link is different: send it, then serve the invitation as the guide's serve step says. A block's `NEXT:` lines replace the CLI's `Next:` lines; without block `NEXT:` lines, follow the CLI's `Next:` lines in order. Run the command the chosen line names, using your selected `"$TC"` in place of `tinycloud`. Exit 6 prints no CLI `Next:` line: run the same command again once, with no new link and no failure report to the owner. If it exits 6 again, tell the owner "I can't set up TinyCloud right now. Please ask me again later.", then the error code from stderr on its own line, and stop. For invitations, follow the invitation steps below, not the `Next:` lines.
 <!-- std:errors -->
 **Exit codes and owner lines.** This table applies to the CLI approval commands `onboard`, `auth grant`, `auth login` without `--paste`, and `auth request --grant`. Codes named by a guide itself, such as `SPACE_SETUP_PENDING`, follow that guide. Commands under **Exceptions** have their own codes.
 
@@ -34,7 +34,7 @@
 - Data commands (`kv`, `sql`, `share`, `secrets get`, `feed`): exit 3 is `AUTH_REQUIRED`, a missing or expired session, so sign in again as the guide says; there is no link to resend. Exit 5 is `PERMISSION_DENIED` or `KV_ALREADY_EXISTS`, not the owner declining. Branch on the code.
 - `secrets wait`: exit 8 means a named secret was still missing when the wait ended.
 - Courier (`tinycloud courier …`): Courier 0.8.2 exits only 0, 1, 2 or 8; exit 6 is not a Courier code. Codes are command-specific; follow the Courier guide. For `init --request`, exit 0 may still create and print an approval link; follow every stderr `Next:` line by the shared relay rule, regardless of the exit code. For `init --wait`, exit 8 is pending only when stdout contains a non-empty `pending.approvalUrl`.
-- Link-based CLI `auth request --grant` (without `--paste`) runs with `--timeout 60s`.
+- Link-based CLI `auth request --grant` (without `--paste`) runs in the foreground with `--timeout 1s`, like onboarding.
 
 Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `"changed": true` means the grant is saved; `"changed": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid.
 
@@ -92,4 +92,25 @@ Help the next agent avoid the same problem: [report it](https://feedback.tinyclo
 <!-- std:shell-cli -->
 **Shell agents:** the CLI needs Node.js 20 or later and npm. If the shell cannot find `node`, use an existing local Node of that version or ask the owner to install Node from https://nodejs.org/; stop until it is available. Choose hosted MCP only if the owner prefers it, not because Node is missing.
 
-Keep the selected `$TC_BIN` and pinned CLI version; never plain `npx @tinycloud/cli` or npm latest. Never check or run bare `tc` (it may be iproute2). Use the selected TinyCloud executable's version/feature checks.
+Keep the selected `$TC_BIN` and pinned CLI version; never plain `npx @tinycloud/cli` or npm latest. Never check or run bare `tc` (it may be iproute2). Only the onboarding or quickstart selection block checks the executable's version and features; don't run your own `--version` check.
+
+<!-- std:next-step -->
+A block's `NEXT:` lines replace the CLI's `Next:` lines; without block `NEXT:` lines, follow the CLI's `Next:` lines in order.
+
+<!-- std:quickstart-run -->
+```sh
+set +x; umask 077
+TC=${TC_BIN:-}; H="$HOME/.config/tinycloud/agent-env.mjs"
+if [ -z "$TC" ] && [ -r "$H" ]; then
+  TC=$(node "$H" get TC_BIN) || { S=$?; [ "$S" = 1 ] || exit "$S"; TC=; }
+fi
+[ -n "$TC" ] || TC=$(npx --prefix "$HOME" -y -p @tinycloud/cli@{{CLI_VERSION}} -c 'command -v tinycloud') || exit 1
+V=$("$TC" --version) || exit 1
+if printf '%s\n' "$V" | awk -F. '{if($1!=1)exit($1>1);if($2!=11)exit($2>11);exit($3!~/^0-/)}'; then
+  echo "CLI_OLDER $V $TC" >&2; exit 1
+fi
+mkdir -p "${H%/*}" || exit 1
+[ -r "$H" ] || curl -fsSL https://agents.tinycloud.xyz/agent-env.mjs -o "$H" || exit 1
+node "$H" set TC_BIN "$TC" || exit 1
+"$TC" onboard --timeout 1s
+```

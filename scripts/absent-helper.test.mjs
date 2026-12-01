@@ -105,10 +105,10 @@ test("Courier preamble uses process TC_BIN without agent.env and falls back to t
 
 test("onboarding uses its selected command without agent.env", () => {
   const fixture = fresh();
-  const script = block("setup/onboarding.md", "**2. Run onboarding.**").replaceAll("<TC_BIN>", fixture.cli);
-  const result = run(script, fixture);
+  const script = block("setup/onboarding.md", "**2. Run onboarding.**");
+  const result = run(script, fixture, { TC_BIN: fixture.cli });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(calls(fixture), "--version\nonboard --timeout 1s\n");
+  assert.equal(calls(fixture), "onboard --timeout 1s\n");
   assert.match(result.stdout, /NEXT: onboarding is done/);
 });
 

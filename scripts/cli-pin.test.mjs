@@ -36,7 +36,7 @@ const blocks = [
   { name: "tc-publish SKILL.md §1", file: "skills/tc-publish/SKILL.md", heading: "## 1. Check the CLI", stops: false, probes: "onboard --help\nauth login --help\n", ok: "CLI_OK" },
   { name: "tinycloud-feed SKILL.md §1", file: "skills/tinycloud-feed/SKILL.md", heading: "## 1. Check the CLI", stops: true },
   { name: "/feed §1", file: "skills/tinycloud-feed/creating-a-post.md", heading: "## 1. Check the CLI", stops: true },
-  { name: "/onboarding step 2", file: "setup/onboarding.md", heading: "**2. Run onboarding.**", stops: true, onboarding: true },
+  { name: "/onboarding selection", file: "setup/onboarding.md", heading: "**1. The CLI.**", stops: true, onboarding: true },
 ];
 
 // A home with a stand-in CLI that records each call. `where`:
@@ -62,6 +62,7 @@ case "$*" in
   "secrets wait --help") echo '  --timeout' ;;
   "secrets request --help") echo '  --requester' ;;
   "enable share --help") echo '  --replace-session' ;;
+  "onboard --help") echo --timeout ;;
   onboard) echo '{"onboarded": true}' ;;
 esac
 `, { mode: 0o700 });
@@ -77,7 +78,12 @@ esac
     const saved = spawnSync(process.execPath, [join(config, "agent-env.mjs"), "set", "TC_BIN", bin], { env, encoding: "utf8" });
     assert.equal(saved.status, 0, saved.stderr);
   }
-  const script = section(block.file, block.heading).replaceAll("<TC_BIN>", bin);
+  if (block.onboarding) {
+    const config = join(home, ".config/tinycloud");
+    mkdirSync(config, { recursive: true, mode: 0o700 });
+    writeFileSync(join(config, "agent-env.mjs"), readFileSync(helper), { mode: 0o600 });
+  }
+  const script = section(block.file, block.heading);
   const result = spawnSync("sh", ["-c", script], { cwd, env, encoding: "utf8" });
   let ran = "";
   try { ran = readFileSync(calls, "utf8"); } catch {}
@@ -106,7 +112,7 @@ for (const block of blocks) {
         assert.equal(result.status, 0, `${version} ${where}: ${result.stdout}${result.stderr}`);
         assert.doesNotMatch(result.stdout + result.stderr, /CLI_OLDER|TC_OLDER/, `${version} ${where}`);
         assert.ok(calls.startsWith("--version\n"), `${version} ${where}: ${calls}`);
-        if (block.onboarding) assert.equal(calls, "--version\nonboard --timeout 1s\n");
+        if (block.onboarding) assert.equal(calls, "--version\nonboard --help\n");
         else if (block.probes) {
           assert.equal(calls, `--version\n${block.probes}`, `${version} ${where}`);
           assert.match(result.stdout, new RegExp(`^${block.ok}\\n${version.replaceAll(".", "\\.")}$`, "m"));
@@ -203,10 +209,15 @@ function shaped(block, shape) {
     assert.equal(saved.status, 0, saved.stderr);
   }
   // The skills prefer the private `.bin/tinycloud` over PATH; /onboarding runs the path /cli or the agent found.
-  const selected = block.onboarding ? onPath
-    : shape === "clarissa" ? join(bins, "tinycloud")
+  const selected = shape === "clarissa" ? join(bins, "tinycloud")
     : shape === "path-outside" ? onPath : link;
-  const script = section(block.file, block.heading).replaceAll("<TC_BIN>", onPath);
+  if (block.onboarding && shape === "path-outside") {
+    const launchers = join(home, "launchers");
+    mkdirSync(launchers);
+    writeFileSync(join(launchers, "npx"), `#!/bin/sh\nprintf '%s\\n' '${onPath}'\n`, { mode: 0o700 });
+    env.PATH = `${launchers}:${env.PATH}`;
+  }
+  const script = section(block.file, block.heading);
   const result = spawnSync("sh", ["-c", script], { cwd, env, encoding: "utf8" });
   let ran = "";
   try { ran = readFileSync(calls, "utf8"); } catch {}
@@ -236,7 +247,7 @@ const surfaces = [
   { files: ["skills/tc-publish/SKILL.md", "_site/skills/publish/SKILL.md", "_site/skills/publish.md"], blk: "§1", stops: false },
   { files: ["skills/tinycloud-feed/SKILL.md", "_site/skills/feed/SKILL.md", "_site/skills/feed.md"], blk: "the check", stops: true },
   { files: ["skills/tinycloud-feed/creating-a-post.md", "_site/skills/feed/creating-a-post.md", "_site/feed"], blk: "the check", stops: true },
-  { files: ["setup/onboarding.md", "_site/onboarding.md"], blk: "step 2", stops: true },
+  { files: ["setup/onboarding.md", "_site/onboarding.md"], blk: "selection", stops: true },
 ];
 const RULE = `**CLI rule (stable \`${CLI_VERSION}\`): `;
 test("every CLI rule says to run the block first, that only TC_OLDER means operator-selected, and that CLI_OLDER stops without upgrade instructions", () => {
@@ -246,6 +257,14 @@ test("every CLI rule says to run the block first, that only TC_OLDER means opera
       const rules = text.split("\n").filter((line) => line.startsWith(RULE));
       assert.equal(rules.length, 1, file);
       const [rule] = rules;
+      if (blk === "selection") {
+        assert.match(rule, /only the selection block checks/);
+        assert.match(rule, /Only `TC_OLDER` means an operator-selected older CLI/);
+        assert.match(rule, /tell the owner it is older than required and stop/);
+        assert.match(rule, /For `CLI_OLDER`, stop and tell the owner what it printed/);
+        assert.ok(rule.includes(NO_UPGRADE), file);
+        continue;
+      }
       assert.match(rule, /before any other (TinyCloud )?command|run step 2's block as written/, file);
       assert.ok(rule.includes(`Only a \`TC_OLDER\` line from ${blk} means`), file);
       assert.ok(rule.includes(stops ? `tell the owner in one line that it is older than the required \`${CLI_VERSION}\`, and stop.` : `keep it, tell the operator once that \`${CLI_VERSION}\` is required, and continue with what ${blk} reports.`), file);

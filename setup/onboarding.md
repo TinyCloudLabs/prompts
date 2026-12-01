@@ -47,33 +47,42 @@ Follow these on every TinyCloud page.
 
 ## CLI
 
-**1. The CLI.** Read and follow https://agents.tinycloud.xyz/connect for the current client, then return here. Run this block once to select an executable path, keeping a `TC_BIN` that is set or saved; otherwise it resolves the pinned CLI through `npx`. Copy the path after `TC_BIN=` into `<TC_BIN>` in every block after this one, not the multi-word `npx` command. The resolved executable handles these calls directly, without rerunning `npx`; separate tool calls don't need to share shell variables.
+**1. The CLI.** If this client is not yet selected, read [connect](https://agents.tinycloud.xyz/connect.md). Run this selection block as written. It reuses the process or saved `TC_BIN`, otherwise resolves the pinned CLI to one executable. It saves that path with the shared data-only helper, so later blocks work in separate shell calls without edits or another `npx` resolution.
 
 ```sh
+{ set +x; } 2>/dev/null; umask 077
 TC=${TC_BIN:-}; H="$HOME/.config/tinycloud/agent-env.mjs"
-if [ -z "$TC" ] && [ -r "$H" ]; then TC=$(node "$H" get TC_BIN) || TC=; fi
+if [ -z "$TC" ] && [ -r "$H" ]; then
+  TC=$(node "$H" get TC_BIN) || { S=$?; [ "$S" = 1 ] || exit "$S"; TC=; }
+fi
+[ -n "$TC" ] || { P="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ ! -x "$P" ] || TC=$P; }
 [ -n "$TC" ] || TC=$(npx --prefix "$HOME" -y -p @tinycloud/cli@1.11.0 -c 'command -v tinycloud') || exit 1
 [ -x "$TC" ] || { echo "TC_NOT_FOUND: $TC is not executable; set TC_BIN to an executable path" >&2; exit 1; }
-"$TC" onboard --help | grep -qF -- --timeout || exit 1
-printf 'TC_BIN=%s\nONBOARD_READY\n' "$TC"
-```
-
-**CLI rule (stable `1.11.0`): run step 2's block as written; its check runs before `onboard` and decides. Don't run a `tinycloud` or `--version` check of your own, and don't judge who installed the CLI yourself. Only a `TC_OLDER` line from step 2 means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.11.0`, and stop. Any other older CLI: step 2 prints `CLI_OLDER`; stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.** No `ONBOARD_READY` means the selected CLI can't onboard: report the selected path and stop.
-
-**2. Run onboarding.** It asks for one approval. It uses the selected default profile, or `TC_PROFILE` if set. Run this in the foreground, as its own shell call. Each run prints the pending link and exits, unless the owner has approved; a rerun resumes the same link, and a resumed run can spend up to about 10 seconds checking the approval:
-
-```sh
-TC='<TC_BIN>'
 V=$("$TC" --version) || V=
 [ -n "$V" ] || { echo "TC_NOT_FOUND: $TC doesn't run; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
 if printf '%s\n' "$V" | awk -F. -v p=1.11.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
-  O=${TC_BIN:-}; H="$HOME/.config/tinycloud/agent-env.mjs"
+  O=${TC_BIN:-}
   if [ -z "$O" ] && [ -r "$H" ]; then O=$(node "$H" get TC_BIN) || O=; fi
   [ -z "$O" ] || ! node -e 'const{realpathSync:r}=require("fs"),[f,d]=process.argv.slice(1),i=(a,b)=>a.startsWith(b+"/");let x=i(f,d);try{x=x||i(r(f),r(d))}catch{}process.exit(x?0:1)' "$O" "$HOME/.local/share/tinycloud/cli" || O=
   if [ "$TC" = "$O" ]; then M="TC_OLDER $V $TC is older than the pinned 1.11.0; keeping this operator-selected CLI"
   else M="CLI_OLDER $V $TC: this CLI is older than this skill needs. Stop and tell the owner what it printed."; fi
   echo "$M" >&2; exit 1
 fi
+"$TC" onboard --help | grep -qF -- --timeout || exit 1
+mkdir -p "${H%/*}" || exit 1
+[ -r "$H" ] || curl -fsSL https://agents.tinycloud.xyz/agent-env.mjs -o "$H" || exit 1
+node "$H" set TC_BIN "$TC" || exit 1
+printf 'TC_BIN=%s\nONBOARD_READY\n' "$TC"
+```
+
+**CLI rule (stable `1.11.0`): only the selection block checks the executable's version and features. Don't run a `tinycloud` or `--version` check of your own. Only `TC_OLDER` means an operator-selected older CLI: tell the owner it is older than required and stop. For `CLI_OLDER`, stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.** No `ONBOARD_READY` means selection failed: report the selected path and stop.
+
+**2. Run onboarding.** It asks for one approval. It uses the selected default profile, or `TC_PROFILE` if set. Run this in the foreground, as its own shell call. Each run prints the pending link and exits, unless the owner has approved; a rerun resumes the same link, and a resumed run can spend up to about 10 seconds checking the approval:
+
+```sh
+H="$HOME/.config/tinycloud/agent-env.mjs"
+TC=${TC_BIN:-}
+[ -n "$TC" ] || TC=$(node "$H" get TC_BIN) || exit 1
 set +x
 RC=0
 OUT=$("$TC" onboard --timeout 1s) || RC=$?
@@ -91,7 +100,11 @@ else echo "ONBOARD_EXIT $RC"; fi
 exit "$RC"
 ```
 
-Run it exactly as written; don't pipe it through `tail`, `head` or a filter; read the whole output. The CLI's own output shows in full; then the block prints its final status lines. Do what a `NEXT:` line says. `ONBOARD_EXIT <code>` means: use "If something goes wrong" below and the [shared table](#exit-codes-and-owner-lines). Run the block again until it exits 0, and go by its exit code each time.
+Run it exactly as written; don't pipe it through `tail`, `head` or a filter; read the whole output. The CLI's own output shows in full; then the block prints its final status lines.
+
+{{std:next-step}}
+
+`ONBOARD_EXIT <code>` means: use "If something goes wrong" below and the [shared table](#exit-codes-and-owner-lines). Run the block again until it exits 0, and go by its exit code each time.
 
 **Exit 8 is pending only when stdout contains a non-empty `pending.approvalUrl`.** The owner hasn't approved yet. The object has `step` (1), `of` (1), `approvalUrl` (the link) and `expiresAt`; stderr shows the same link on the line after `Approve in OpenKey (open the complete link):`. Send each new link as the **complete URL on its own line** (do not shorten, re-encode, split or strip its fragment), followed by: "Open this link and approve, then tell me." Then end your turn. When the owner next writes to you, run the block again: the command itself sees the approval. Before the first link, say this text word for word:
 
@@ -146,8 +159,10 @@ For meetings, or anything else the connected tools don't cover, tell the owner i
 When the task needs a permission not already granted, keep the same profile, host and owner and request only that missing access:
 
 ```sh
-TC='<TC_BIN>'
-"$TC" auth request --cap 'tinycloud.kv:<space>:<path>:<actions>' --grant --timeout 60s --no-popup --expiry 30d
+H="$HOME/.config/tinycloud/agent-env.mjs"
+TC=${TC_BIN:-}
+[ -n "$TC" ] || TC=$(node "$H" get TC_BIN) || exit 1
+"$TC" auth request --cap 'tinycloud.kv:<space>:<path>:<actions>' --grant --timeout 1s --no-popup --expiry 30d
 ```
 
 For this link-based `auth request --grant`, send every URL complete, including everything after `#` (never retype or shorten it), with one line on what it allows and this line: "Open this link and approve; tell me when you're done." There's no code; never ask the owner for one. A request that covers more than one space prints one link per space; send each the same way.

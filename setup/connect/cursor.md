@@ -6,9 +6,15 @@ Use the TinyCloud CLI from Cursor Agent when it can run commands in a persistent
 
 ## Cursor Agent: preferred CLI route
 
-Read and follow https://agents.tinycloud.xyz/connect for the current client with the owner's original task. Cursor's terminal/workspace must permit persistent command execution and network access. A temporary code runner without persistent command execution does not meet that requirement.
+Run the following block in Cursor's persistent terminal with network access; keep the owner's original task.
 
 {{std:shell-cli}}
+
+{{std:quickstart-run}}
+
+{{std:next-step}}
+
+Exit 8 with `pending.approvalUrl`: send the complete link once, end your turn, then rerun the block when the owner next writes. Other exits: [shared table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines).
 
 ## Remote MCP alternative
 

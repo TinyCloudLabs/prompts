@@ -202,13 +202,14 @@ if [ "$*" = "onboard --timeout 1s" ]; then
 fi
 exit 90
 `, { mode: 0o700 });
-  const script = command.replaceAll("'<TC_BIN>'", JSON.stringify(cli));
+  const script = command;
   for (const expiresAt of ["2099-01-01T00:00:00.000Z", "2000-01-01T00:00:00.000Z"]) {
     const result = spawnSync("sh", ["-c", script], {
       encoding: "utf8",
       env: {
         ...process.env,
         HOME: home,
+        TC_BIN: cli,
         PENDING_JSON: JSON.stringify({ pending: { step: 1, of: 1, approvalUrl: "https://openkey.example/link", expiresAt } }),
       },
     });
@@ -238,6 +239,11 @@ test("no exit-code rule for 3, 5 or 8 is left outside the shared table, except t
   const found = new Set();
   for (const path of AUTHORED.filter((p) => p.endsWith(".md"))) {
     for (const line of prose(read(path)).split("\n")) {
+      if (path.startsWith("setup/connect/") && line.includes("pending.approvalUrl")) {
+        assert.match(line, /https:\/\/agents\.tinycloud\.xyz\/onboarding\.md#exit-codes-and-owner-lines/, path);
+        assert.doesNotMatch(line, /exit [356]/i, path);
+        continue;
+      }
       if (!EXIT_MENTION.test(line)) continue;
       assert.ok(EXIT_EXCEPTIONS[path], `${path}: ${line.slice(0, 160)}`);
       found.add(path);
