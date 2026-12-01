@@ -194,3 +194,10 @@ test("§3c with LONG_RUNNING=yes asks for --expiry 7d --renew 90d", async () => 
   writeFileSync(join(w.home, "approved"), "");
   await until(() => rc(w) === "0");
 });
+
+test("renewal guidance does not ask the owner to confirm a removed dialog", () => {
+  const quickstart = readFileSync(join(root, "skills/tc-secrets/QUICKSTART.md"), "utf8");
+  for (const guidance of [skill, quickstart]) {
+    assert.doesNotMatch(guidance, /Renew sensitive access\?|renewal[^\n.]*\bconfirms?\b/i);
+  }
+});
