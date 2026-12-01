@@ -108,6 +108,6 @@ test("bundled onboarding uses the one-second foreground wait and owner-message r
 test("hosted MCP connection states its read-only duration and opt-in renewal", () => {
   for (const path of ["onboarding.md", "llms-full.txt"]) {
     const mcp = served(path).split("\n## MCP\n")[1]?.split("\n## ")[0] ?? "";
-    assert.match(mcp, /read-only[^.]*\b30 days\b[^.]*\b90\b[^.]*\bif you tick renewal\b/, `${path}: 30-day read-only access, renewing to 90 only by owner choice`);
+    assert.match(mcp, /read-only[^.]*\b30 days\b[^.]*\b90\b[^.]*\bif the owner ticks the renewal box\b/, `${path}: 30-day read-only access, renewing to 90 only by owner choice`);
   }
 });
