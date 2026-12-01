@@ -88,3 +88,8 @@ The hosted server at `https://mcp.tinycloud.xyz/mcp` is a separate remote OAuth 
 ## If something went wrong
 
 Help the next agent avoid the same problem: [report it](https://feedback.tinycloud.xyz) using the [agent reporting instructions](https://feedback.tinycloud.xyz/agents.md). Ask the owner first, with a short summary of what happened and any attachments you'd send; send nothing without their OK, and never include personal data or secrets.
+
+<!-- std:shell-cli -->
+**Shell agents:** the CLI needs Node.js 20 or later and npm. If the shell cannot find `node`, use an existing local Node of that version or ask the owner to install Node from https://nodejs.org/; stop until it is available. Choose hosted MCP only if the owner prefers it, not because Node is missing.
+
+Keep the selected `$TC_BIN` and pinned CLI version; never plain `npx @tinycloud/cli` or npm latest. Never check or run bare `tc` (it may be iproute2). Use the selected TinyCloud executable's version/feature checks.

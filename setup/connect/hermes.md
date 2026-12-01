@@ -8,6 +8,8 @@ Use TinyCloud CLI when Hermes has a persistent terminal backend that can run it.
 
 Read and follow https://agents.tinycloud.xyz/connect for the current client without asking the owner to repeat the task.
 
+{{std:shell-cli}}
+
 ## Native remote MCP alternative
 
 When the CLI cannot run but Hermes native HTTP OAuth is supported, merge the following into the active `~/.hermes/config.yaml`:

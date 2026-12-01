@@ -8,6 +8,8 @@ Use the TinyCloud CLI from Cursor Agent when it can run commands in a persistent
 
 Read and follow https://agents.tinycloud.xyz/connect for the current client with the owner's original task. Cursor's terminal/workspace must permit persistent command execution and network access. A temporary code runner without persistent command execution does not meet that requirement.
 
+{{std:shell-cli}}
+
 ## Remote MCP alternative
 
 Only if this runtime cannot use the CLI and supports remote OAuth MCP, merge this entry into `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global), preserving existing servers:

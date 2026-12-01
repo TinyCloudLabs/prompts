@@ -19,6 +19,8 @@ Keep the user's original task, the current client and the calling guide's exact 
 
 ## Set up
 
+{{std:shell-cli}}
+
 Read and follow https://agents.tinycloud.xyz/connect for the current client. Use its direct client page when one is listed. Follow what the TinyCloud CLI prints, then return to the recorded heading and continue the original task without asking the owner to paste it again.
 
 ## Exit codes and owner lines
