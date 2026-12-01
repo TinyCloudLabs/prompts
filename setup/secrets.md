@@ -15,7 +15,7 @@ Your agent uses API keys and other secrets you keep in TinyCloud Secrets (secret
 
 {{std:read-raw}}
 
-Keep the owner's request, read [setup/agent.md](agent.md), select **Secrets** and follow its steps. Choose a role-and-purpose-specific `TC_SECRETS_PROFILE` rather than silently sharing `api-keys`. Read and follow https://agents.tinycloud.xyz/skills/secrets.md, then continue the original task in this conversation. Missing CLI or owner DID is `NEEDS_SETUP`, not a reason to request a value in chat or a broad grant.
+Keep the owner's request, read [setup/agent.md](agent.md), select **Secrets** and follow its steps. Choose a role-and-purpose-specific `TC_SECRETS_PROFILE` rather than silently sharing `api-keys`. Read the [Secrets quickstart](https://agents.tinycloud.xyz/skills/secrets/QUICKSTART.md) first; use the [full skill for details](https://agents.tinycloud.xyz/skills/secrets.md) and its runnable blocks, then continue the original task in this conversation. Missing CLI or owner DID is `NEEDS_SETUP`, not a reason to request a value in chat or a broad grant.
 
 ## Exit codes and owner lines
 

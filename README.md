@@ -94,6 +94,8 @@ For TC-4508, shell entrypoints share `std:shell-cli`: missing Node preserves the
 
 The 1.11.0 pin does not auto-update under npx or the one-path launcher. The [1.11.0 self-updater](https://github.com/TinyCloudLabs/js-sdk/blob/%40tinycloud%2Fcli%401.11.0/packages/cli/src/lib/self-update.ts#L658-L667) requires a verified global installation; [install-kind.ts](https://github.com/TinyCloudLabs/js-sdk/blob/%40tinycloud%2Fcli%401.11.0/packages/cli/src/lib/install-kind.ts#L29-L35) compares real package paths with npm/Bun global roots. Private prefix installs and npx caches do not qualify. The CLI skill's reference overlay makes that scope explicit.
 
+For TC-3249, onboarding's goal table, direct skill handoffs and the skill discovery lists link to the existing Apps, Publish and Secrets `QUICKSTART.md` first, with each full skill linked for details and runnable blocks. The served URLs are `/skills/apps/QUICKSTART.md`, `/skills/publish/QUICKSTART.md` and `/skills/secrets/QUICKSTART.md`; no skill files are shortened or rewritten. `scripts/quickstart-routing.test.mjs` verifies onboarding's first handoffs and their built targets.
+
 The setup owner prompt says only `Fetch <site>/connect.md with curl and follow it. Set me up with TinyCloud.` The client page supplies one no-sudo onboarding command; the CLI supplies its own approval, waiting and next-step instructions.
 
 The front page's first card, `llms.txt`'s first ability and `/connect` guide entry carry `/connect`'s own prompt: `Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it. Set me up with TinyCloud.`
