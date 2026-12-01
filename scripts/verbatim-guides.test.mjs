@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
@@ -8,7 +8,7 @@ import { after, before, test } from "node:test";
 // TC-3249: exercise the served instructions, not template markers or substituted commands.
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // Other suites rebuild the workspace's _site concurrently. Own the build we read.
-const work = mkdtempSync("/var/tmp/tc-3249-site-");
+const work = realpathSync(mkdtempSync("/var/tmp/tc-3249-site-"));
 const repo = join(work, "repo");
 before(() => {
   cpSync(root, repo, { recursive: true, filter: (src) => src === root || dirname(src) !== root || ![".git", "_site", "node_modules"].includes(basename(src)) });
@@ -23,7 +23,7 @@ const clients = ["claude-code", "codex", "opencode", "gemini-cli", "grok-bot", "
 const pages = ["connect.md", "cli", "onboarding.md", ...clients.map((client) => `connect/${client}.md`)];
 const blocks = (text) => [...text.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((match) => match[1]);
 const fixture = (fn) => {
-  const home = mkdtempSync("/var/tmp/tc-3249-");
+  const home = realpathSync(mkdtempSync("/var/tmp/tc-3249-"));
   try {
     const config = join(home, ".config/tinycloud");
     mkdirSync(config, { recursive: true, mode: 0o700 });

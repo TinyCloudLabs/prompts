@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
@@ -13,7 +13,7 @@ const guide = readFileSync(join(root, "setup/onboarding.md"), "utf8");
 const run = guide.split("**2. Run onboarding.**")[1]?.split("\n## MCP\n")[0];
 const blocks = (text) => [...text.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((match) => match[1]);
 const once = (text, needle) => assert.equal(text.split(needle).length - 1, 1, `exactly once: ${needle}`);
-const base = mkdtempSync(join("/var/tmp", "TC-2238."));
+const base = realpathSync(mkdtempSync(join("/var/tmp", "TC-2238.")));
 after(() => rmSync(base, { recursive: true, force: true }));
 
 test("onboarding runs one bounded foreground command, with no background run, file reads or sleep loop", () => {
