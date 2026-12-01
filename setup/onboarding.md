@@ -126,12 +126,14 @@ Never run `onboard --code` in place of the link: onboarding's automatic links do
 
 Fetch the guide for what the owner asked for yourself and follow it from the start, in this conversation. Most guides reuse this profile and sign-in; publishing and Secrets each have their own single approval. If the task needs more than the starting grant, ask once with one OpenKey link (see [Asking for more later](#asking-for-more-later)) and say in one line what it's for.
 
+For CLI tasks below, read the quickstart first; use the full skill for details and runnable blocks, and keep the task guide's instructions.
+
 | The owner wants to | Guide |
 | --- | --- |
-| Keep records or build a small app: meals, weight, workouts, todos | [/apps](tc-apps.md) |
-| Share a document or page | [/share](share.md) |
-| Publish a page with a link | [/publish](publish.md) |
-| Use an API key or other secret | [/secrets](secrets.md) |
+| Keep records or build a small app: meals, weight, workouts, todos | [Apps quickstart](https://agents.tinycloud.xyz/skills/apps/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/apps.md); [/apps](tc-apps.md) |
+| Share a document or page | [Publish quickstart](https://agents.tinycloud.xyz/skills/publish/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/publish.md); [/share](share.md) |
+| Publish a page with a link | [Publish quickstart](https://agents.tinycloud.xyz/skills/publish/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/publish.md); [/publish](publish.md) |
+| Use an API key or other secret | [Secrets quickstart](https://agents.tinycloud.xyz/skills/secrets/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/secrets.md); [/secrets](secrets.md) |
 | Ask about their meetings (CLI route only) | [/chat](../apps/tinychat/setup.md) |
 | Post to their TinyCloud One Feed | [/feed](https://agents.tinycloud.xyz/feed) |
 | Let you work with another person's agent | [/courier](courier.md) |

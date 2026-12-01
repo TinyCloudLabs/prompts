@@ -42,7 +42,7 @@ If `TC_BIN` is unset and no CLI is found, skip the shared CLI setup: skill §1 w
 
 ## 2. Carry on with the skill
 
-Read and follow https://agents.tinycloud.xyz/skills/apps.md for the owner's request. Follow its linked references in order and keep `TC_APPS_STATE` unchanged.
+Read the [Apps quickstart](https://agents.tinycloud.xyz/skills/apps/QUICKSTART.md) first; use the [full skill for details](https://agents.tinycloud.xyz/skills/apps.md) and its runnable blocks for the owner's request. Follow its linked references in order and keep `TC_APPS_STATE` unchanged.
 
 Run the skill's blocks as written. When a file is not on this computer, the skill's blocks fetch it from `https://agents.tinycloud.xyz/skills/apps/`; that is part of the skill, not another source. Fetch `SQL.md` the same way (`curl -fsSL https://agents.tinycloud.xyz/skills/apps/SQL.md`). Stop and tell the owner which file is unavailable only if it is not local and cannot be fetched from there. Do not download an installer, run a global `npm install` or switch to any other source.
 

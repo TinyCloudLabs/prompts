@@ -19,7 +19,7 @@ Your agent publishes a document or web page from your computer to your own TinyC
 
 **Send links exactly as printed.** Send the owner every link exactly as the CLI printed it, copied from the output: never retype, shorten or rebuild it.
 
-Keep the owner's request, then read [setup/agent.md](agent.md), select **publish/share** and follow its steps. Read and follow https://agents.tinycloud.xyz/skills/publish.md, then continue in this conversation: its §1 checks the CLI, §2 gets the owner's approval, and §3-§6 publish, verify and report. Never make a link without asking (step 1).
+Keep the owner's request, then read [setup/agent.md](agent.md), select **publish/share** and follow its steps. Read the [Publish quickstart](https://agents.tinycloud.xyz/skills/publish/QUICKSTART.md) first; use the [full skill for details](https://agents.tinycloud.xyz/skills/publish.md) and its runnable blocks, then continue in this conversation: its §1 checks the CLI, §2 gets the owner's approval, and §3-§6 publish, verify and report. Never make a link without asking (step 1).
 
 Use the skill's shell preamble and `TC_BIN` for every command. Don't call a bare `tc` (on Linux it is often the system traffic-control tool).
 

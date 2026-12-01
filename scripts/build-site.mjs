@@ -855,7 +855,11 @@ const llms = [
   "",
   "## Skills",
   "",
-  ...skills.map((s) => `- [${s.name}](${url(`skills/${s.short}.md`)}): ${s.desc}`),
+  ...skills.map((s) => {
+    const quickstart = s.files.find((f) => f.path === "QUICKSTART.md");
+    const first = quickstart ? quickstart.url.slice(1) : `skills/${s.short}.md`;
+    return `- [${s.name}](${url(first)}): ${s.desc}${quickstart ? ` Read the quickstart first; [full skill for details](${url(`skills/${s.short}.md`)}).` : ""}`;
+  }),
   "",
   "## Optional",
   "",
@@ -1015,9 +1019,13 @@ ${listedPages.map((p) => `      <li><a href="/${p.url}">${esc(p.title)}</a> (<co
     </ul>
 
     <h2>Skills</h2>
-    <p>Each links to its <code>SKILL.md</code>.</p>
+    <p>Read the quickstart first where available; the full skill is linked for details.</p>
     <ul>
-${skills.map((s) => `      <li><a href="/skills/${s.short}.md">${esc(s.label ? `${s.label} (${s.name})` : s.name)}</a> ${esc(s.version)}</li>`).join("\n")}
+${skills.map((s) => {
+  const quickstart = s.files.find((f) => f.path === "QUICKSTART.md");
+  const first = quickstart ? quickstart.url : `/skills/${s.short}.md`;
+  return `      <li><a href="${first}">${esc(s.label ? `${s.label} (${s.name})` : s.name)}</a> ${esc(s.version)}${quickstart ? ` (quickstart first; <a href="/skills/${s.short}.md">full skill for details</a>)` : ""}</li>`;
+}).join("\n")}
     </ul>
   </main>
   <footer>Agents: start at <a href="/onboarding">/onboarding</a>, or <a href="/llms.txt">/llms.txt</a> for a plain-text index of every guide and skill on this site.</footer>
