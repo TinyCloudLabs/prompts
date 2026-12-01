@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
@@ -13,7 +13,7 @@ const guide = readFileSync(join(root, "setup/onboarding.md"), "utf8");
 const run = guide.split("**2. Run onboarding.**")[1]?.split("\n## MCP\n")[0];
 const blocks = (text) => [...text.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((match) => match[1]);
 const once = (text, needle) => assert.equal(text.split(needle).length - 1, 1, `exactly once: ${needle}`);
-const base = mkdtempSync(join("/var/tmp", "TC-2238."));
+const base = realpathSync(mkdtempSync(join("/var/tmp", "TC-2238.")));
 after(() => rmSync(base, { recursive: true, force: true }));
 
 test("onboarding runs one bounded foreground command, with no background run, file reads or sleep loop", () => {
@@ -68,9 +68,12 @@ test("the owner sees the same words as before the loop", () => {
 
 test("the readiness check passes for the pinned CLI and only for a CLI whose onboard takes --timeout", () => {
   const check = blocks(guide.split("**1. The CLI.**")[1])[0];
+  const config = join(base, ".config/tinycloud");
+  mkdirSync(config, { recursive: true, mode: 0o700 });
+  writeFileSync(join(config, "agent-env.mjs"), readFileSync(join(root, "scripts/agent-env.mjs")));
   const fakes = [["  --timeout <duration>  Wait at most this long", true], ["  --code <code>  Manual fallback", false]].map(([help, ready]) => {
     const cli = join(base, `tinycloud-${ready}`);
-    writeFileSync(cli, `#!/bin/sh\n[ "$*" = "onboard --help" ] && printf '%s\\n' 'Usage: tinycloud onboard [options]' '${help}'\n`, { mode: 0o700 });
+    writeFileSync(cli, `#!/bin/sh\ncase "$*" in --version) echo 1.11.0 ;; "onboard --help") printf '%s\\n' 'Usage: tinycloud onboard [options]' '${help}' ;; esac\n`, { mode: 0o700 });
     return [cli, ready];
   });
   for (const [cli, ready] of [[CLI, true], ...fakes]) {
@@ -127,8 +130,8 @@ const sandbox = (answer) => {
     TC_OPENKEY_HOST: OPENKEY, TC_OPENKEY_API_HOST: OPENKEY, TC_LINKS_API_ORIGIN: LINKS_API,
   };
   // The guide's run block for the selected CLI, as written: the owner never approves.
-  const script = blocks(run)[0].replace("<TC_BIN>", CLI);
-  const onboard = () => spawnSync("sh", ["-c", script], { env, encoding: "utf8", timeout: 20000 });
+  const script = blocks(run)[0];
+  const onboard = () => spawnSync("sh", ["-c", script], { env: { ...env, TC_BIN: CLI }, encoding: "utf8", timeout: 20000 });
   const untouched = () => assert.equal(existsSync(forbidden), false, existsSync(forbidden) ? readFileSync(forbidden, "utf8") : "");
   return { onboard, polled: () => readFileSync(polls, "utf8").trim().split("\n"), untouched };
 };
@@ -219,7 +222,7 @@ test("the run block prints done on exit 0, a bounded same-block retry on exit 6,
     writeFileSync(join(dir, ".agents/skills/tinycloud-cli/SKILL.md"), "skill");
     const cli = join(dir, "tinycloud");
     writeFileSync(cli, `#!/bin/sh\ncase "$*" in --version) echo 9.9.9 ;; "onboard --timeout 1s") printf '%s\\n' '${stdout}' | sed '/^$/d'; echo 'cli stderr' >&2; exit ${exit} ;; esac\n`, { mode: 0o700 });
-    const result = spawnSync("sh", ["-c", blocks(run)[0].replace("<TC_BIN>", cli)], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir }, encoding: "utf8" });
+    const result = spawnSync("sh", ["-c", blocks(run)[0]], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, TC_BIN: cli }, encoding: "utf8" });
     assert.equal(result.status, exit, result.stderr);
     assert.equal(result.stderr, "cli stderr\n");
     assert.equal(result.stdout, `${stdout ? `${stdout}\n` : ""}${last}\n`);

@@ -79,12 +79,13 @@ const minimalClients = new Map([
   ["grok-bot", { title: "Set up TinyCloud in Grok Bot", use: "Use this page only in Grok Bot with a persistent terminal." }],
   ["cli", { title: "Set up TinyCloud in another CLI agent", use: "Use this page only in a CLI-capable agent without a named TinyCloud page." }],
 ]);
-const cliRawText = "Read this page as raw text, not a summary; if your fetch tool summarizes it, fetch this page's `.md` URL itself.";
 const cliOwnerIntro = `Send the owner this message, then the link:
 
 > I'll set up TinyCloud so I can act for you. You'll approve one screen in OpenKey, TinyCloud's sign-in service: sign in, then let me read, change and delete your apps' data, and see which spaces and apps you have, read-only.
-> The approval lasts up to 30 days. You can end it at account.tinycloud.xyz/delegations.`;
-const cliRouteOn = "When it prints `\"onboarded\": true` or `Onboarded:`, fetch the guide for the owner's request and follow it: records, meals, weight, workouts or todos, https://agents.tinycloud.xyz/apps; sharing, https://agents.tinycloud.xyz/share; publishing, https://agents.tinycloud.xyz/publish; API keys or secrets, https://agents.tinycloud.xyz/secrets; meetings, https://agents.tinycloud.xyz/chat; the Feed, https://agents.tinycloud.xyz/feed; another person's agent, https://agents.tinycloud.xyz/courier; anything else, https://agents.tinycloud.xyz/setup (skip its /onboarding step: that's done).";
+> The approval lasts 7 days, renewing up to 30 if ticked. You can end it at account.tinycloud.xyz/delegations.`;
+const grokOwnerIntro = `Tell the owner:
+
+> Approve one TinyCloud sign-in (OpenKey) so I can read, change and delete app data and list spaces and apps for 7 days, renewing up to 30 if ticked. Revoke at account.tinycloud.xyz/delegations.`;
 const existingClients = ["chatgpt", "claude", "cursor", "gemini", "grok", "muse", "perplexity", "openclaw", "hermes"];
 
 test("/connect is a short router to every named client page", () => {
@@ -120,39 +121,30 @@ test("root and /connect client links resolve to matching HTML and Markdown guide
   }
 });
 
-test("each new CLI page is a minimal progressive entry with validated literal commands", () => {
+test("each new CLI page has a verbatim fenced block and the shared exit table", () => {
   for (const [route, expected] of minimalClients) {
     const text = readFileSync(join(root, "_site/connect", `${route}.md`), "utf8");
-    const nonblank = text.split("\n").filter((line) => line.trim());
-    assert.ok(nonblank.length <= 15, `${route}: ${nonblank.length} nonblank lines`);
     assert.ok(Buffer.byteLength(text) <= 2_500, `${route}: ${Buffer.byteLength(text)} bytes`);
-    for (const line of [
-      cliRawText,
-      `# ${expected.title}`,
-      expected.use,
-      "The TinyCloud CLI is TinyCloud's own tool, published on npm as `@tinycloud/cli`.",
-      cliOwnerIntro,
-      "`npx --prefix \"$HOME\" -y -p @tinycloud/cli@1.11.0 tinycloud onboard --timeout 1s`",
-      "Follow what it prints.",
-      "Wherever it says `tinycloud`, run `npx --prefix \"$HOME\" -y -p @tinycloud/cli@1.11.0 tinycloud` instead.",
-      cliRouteOn,
-    ]) assert.ok(text.includes(`\n${line}\n`) || text.endsWith(`\n${line}\n`), `${route}: ${line}`);
-    assert.ok(text.includes(`${cliOwnerIntro}\n\n\`npx --prefix "$HOME" -y -p @tinycloud/cli@1.11.0 tinycloud onboard --timeout 1s\``), `${route}: owner intro directly above onboard`);
-    const source = readFileSync(join(root, "setup/connect", `${route}.md`), "utf8");
-    assert.equal(source.split("@{{CLI_VERSION}}").length - 1, 2, `${route}: version token`);
-    assert.doesNotMatch(text.split("\n").slice(1).join("\n"), /\b(?:curl|sudo)\b|install\.js/, `${route}: install mechanics`);
+    assert.ok(text.includes(`# ${expected.title}`), route);
+    assert.ok(text.includes(expected.use), route);
+    assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
+    assert.match(text, /```sh\n[\s\S]*?"\$TC" onboard --timeout 1s\n```/, route);
+    assert.match(text, /onboarding\.md#exit-codes-and-owner-lines/, route);
+    assert.equal(text.split("@tinycloud/cli@1.11.0").length - 1, 1, `${route}: one pinned version`);
+    const prose = text.replace(/```sh\n[\s\S]*?\n```/g, "");
+    assert.doesNotMatch(text, /\bPATH\b/, route);
+    assert.doesNotMatch(prose, /install\.js|install-cli|needs-install|--version|--check/, route);
     if (route === "grok-bot") assert.ok(text.includes("Before you run anything, tell the owner that [Grok Bot shares command-line credentials across their Bots](https://docs.x.ai/grok-bot/computer-and-apps#one-computer-shared-by-all-your-bots)."));
-    assert.doesNotMatch(text, /\bPATH\b|\bpermissions?\b|--version|TC_ACTION|--check|install-cli|needs-install|blocked|retry/i, route);
   }
 });
 
 test("test-ruling: TC-3249 quickstart route-on", () => {
-  const intro = cliOwnerIntro;
-  const routeOn = cliRouteOn;
+  const destinations = ["apps", "share", "publish", "secrets", "chat", "feed", "courier", "setup"];
   for (const route of minimalClients.keys()) {
     const text = readFileSync(join(root, "_site/connect", `${route}.md`), "utf8");
-    assert.ok(text.includes(intro), `${route}: owner intro`);
-    assert.ok(text.includes(routeOn), `${route}: route-on guides`);
+    assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
+    for (const destination of destinations) assert.ok(text.includes(`https://agents.tinycloud.xyz/${destination}`), `${route}: ${destination}`);
+    assert.match(text, /continue the owner's original task/, route);
     assert.ok(text.includes("https://agents.tinycloud.xyz/apps"), `${route}: apps link`);
     assert.ok(!text.trimEnd().endsWith("Then continue the owner's request."), `${route}: bare ending`);
   }
@@ -225,11 +217,11 @@ test("every home-page hero route supplies the local files its shell blocks read"
   const loadSkill = "async function loadSkill(skill) {\n";
   const loadFiles = "  let files;\n  if (skill.tarball) {";
   const expandLocal = "  if (!skill.tarball) {\n    // Repo-authored skills";
-  const transformCourier = '  if (skill.short === "courier") {';
+  const transformCourier = /  if \((skill\.short === "courier"(?: \|\| skill\.short === "cli")?)\) \{/g;
   assert.equal(builder.split(loadSkill).length, 2, "loadSkill insertion point");
   assert.equal(builder.split(loadFiles).length, 2, "tarball load insertion point");
   assert.equal(builder.split(expandLocal).length, 2, "local skill expansion insertion point");
-  assert.equal(builder.split(transformCourier).length, 3, "Courier transform insertion points");
+  assert.equal([...builder.matchAll(transformCourier)].length, 2, "Courier/CLI transform insertion points");
   builder = builder.replace(
     loadSkill,
     `${loadSkill}  if (skill.tarball) {\n` +
@@ -243,7 +235,7 @@ test("every home-page hero route supplies the local files its shell blocks read"
       "  let files;\n  if (skill.offlineExpanded) {\n    files = walk(skill.dir).map((path) => [path.slice(skill.dir.length + 1), readFileSync(join(ROOT, path))]);\n  } else if (skill.tarball) {",
     )
     .replace(expandLocal, "  if (!skill.tarball && !skill.offlineExpanded) {\n    // Repo-authored skills")
-    .replaceAll(transformCourier, '  if (skill.short === "courier" && !skill.offlineExpanded) {');
+    .replace(transformCourier, '  if (($1) && !skill.offlineExpanded) {');
   writeFileSync(builderPath, builder);
   const built = spawnSync(process.execPath, [builderPath], {
     cwd: copy,

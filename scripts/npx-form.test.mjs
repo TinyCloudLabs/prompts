@@ -108,14 +108,17 @@ esac
 printf '%s\\n' "$*" >> "${join(dirname(home), "npx.log")}"
 printf '%s\\n' "${cli}"
 `);
+  const config = join(home, ".config/tinycloud");
+  mkdirSync(config, { recursive: true, mode: 0o700 });
+  cpSync(join(root, "scripts/agent-env.mjs"), join(config, "agent-env.mjs"));
   const page = served("onboarding.md");
-  const check = firstBlock(page, "## CLI").replaceAll("<TC_BIN>", PINNED);
+  const check = firstBlock(page, "## CLI");
   const ready = run(check);
   assert.equal(ready.status, 0, ready.stderr);
   assert.match(ready.stdout, /ONBOARD_READY/);
   const selected = ready.stdout.split("\n").find((line) => line.startsWith("TC_BIN="))?.slice(7);
   assert.equal(selected, cli, "the readiness check prints a single executable path");
-  const onboard = run(firstBlock(page, "**2. Run onboarding.**").replaceAll("<TC_BIN>", selected));
+  const onboard = run(firstBlock(page, "**2. Run onboarding.**"));
   assert.equal(onboard.status, 0, onboard.stderr);
   assert.match(onboard.stdout, /NEXT: onboarding is done/);
   assert.equal(calls().length, 1, "help, version and onboarding reuse the resolved executable");
@@ -135,7 +138,7 @@ test("onboarding preserves saved and broken explicit executable selections", () 
   const check = firstBlock(served("onboarding.md"), "## CLI");
   const { home, run, calls } = sandbox();
   const cli = join(home, "saved CLI");
-  writeFileSync(cli, '#!/bin/sh\necho "--timeout"\n', { mode: 0o700 });
+  writeFileSync(cli, '#!/bin/sh\ncase "$*" in --version) echo 1.11.0 ;; *) echo "--timeout" ;; esac\n', { mode: 0o700 });
   const config = join(home, ".config/tinycloud");
   mkdirSync(config, { recursive: true });
   writeFileSync(join(config, "agent-env.mjs"), `console.log(${JSON.stringify(cli)});\n`);

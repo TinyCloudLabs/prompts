@@ -11,6 +11,11 @@ const pages = ["onboarding.md", "connect.md", "setup", "cli", ...["claude-code",
 test("shell entrypoints keep the owner's CLI preference when Node is missing", () => {
   for (const page of pages) {
     const text = read(`_site/${page}`);
+    if (text.includes("[Shell rules](https://agents.tinycloud.xyz/connect.md)")) {
+      assert.match(text, /Ask the owner to install \[Node\.js 20\+\]\(https:\/\/nodejs\.org\/\)/, page);
+      assert.match(text, /hosted MCP only if they prefer it/, page);
+      continue;
+    }
     assert.match(text, /Node\.js 20 or later/, page);
     assert.match(text, /https:\/\/nodejs\.org\//, page);
     assert.match(text, /existing local Node/, page);
