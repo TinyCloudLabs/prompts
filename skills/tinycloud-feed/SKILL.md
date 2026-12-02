@@ -351,7 +351,7 @@ tinycloud --profile 'feed-<TOKEN>' feed watch --agent '<TOKEN>' --recipient '<TO
 - Its lines carry the owner's own words. Keep them in `responses.jsonl` in your working folder; never pipe them into a shared log or anywhere other people or agents can read.
 - TinyCloud One saves an answer, comment or card action only after the owner's 5-second undo window has closed, so every line the watcher prints is final: act on it straight away. If the owner changes their mind later, that comes as a new response: a `followup` or a comment.
 - If it stops without printing a line, for example at your tool's time limit, start it again. If it prints an `error` object, read all of it.
-- If your tool shows a running command's output line by line, you can leave out `--once` and handle each line as it comes. If you can't keep a process waiting at all, `--runner '["node","handler.js"]'` instead of `--once` runs your program once per response with the JSON on stdin; it must exit 0 only once it has saved the response.
+- If your tool shows a running command's output line by line, you can leave out `--once` and handle each line as it comes. For a webhook-triggered routine, use the hosted-agent relay below; `--runner` still needs a running watcher on a host.
 
 The watcher needs Node.js 22.13+ or Bun. Each line has `responseId`, the card's `cardId`, `revision` and `issuanceId`, `kind`, `createdAt` and `sequence`, plus `choiceId` and/or `text`. `kind` is one of:
 
@@ -379,6 +379,31 @@ Handle every response, in `sequence` order:
 5. When you've finished something worth telling the owner, post a new `update` card about it, one card per piece of finished work. Don't change the old card.
 
 To read every response again, `feed responses --agent '<TOKEN>' --after 0` prints them as a JSON array, up to 100 per page (`--limit` up to 1000); pass the last `sequence` as `--after` for the next page.
+
+### Hosted agents
+
+For an agent woken by a webhook routine, run the existing CLI `1.11.0` relay on a persistent host the operator controls, with Node.js 22.13+ or Bun. Finish §§3–4 first on that host: reuse the owner's feed approval and the imported `feed-<TOKEN>` grant, including response read and hook subscribe access. The relay needs no additional TinyCloud approval. Use the owner's intended routine: its provider receives the owner's response text.
+
+Replace `<ROUTINE_URL>` with that routine's HTTPS endpoint and configure any authentication it requires in the operator's runner, not in chat. If the endpoint durably queues each POST before returning HTTP success, this runner sends each response JSON from stdin:
+
+```sh
+tinycloud --profile 'feed-<TOKEN>' feed watch --agent '<TOKEN>' --recipient '<TOKEN>' --runner '["curl","--fail-with-body","--silent","--show-error","--request","POST","--header","Content-Type: application/json","--data-binary","@-","<ROUTINE_URL>"]'
+```
+
+`--runner` is a JSON argv array, not shell code. Exit 0 means durable acceptance, not that the agent acted; if the routine's HTTP success doesn't guarantee that, use an operator runner that waits for durable acceptance before exiting 0. Keep responses out of shared logs. This is a local relay, not server-side delivery: process exit stops wake-ups. Have the host's process supervisor restart this same command.
+
+Keep the same profile, token, `--recipient` and local SQLite handoff ledger (default: `feed-<TOKEN>.sqlite` in the profile directory; `--handoff <path>` selects another). On restart the watcher scans stored responses from sequence 0 after its subscription is ready, including replies received while offline; the ledger dedupes by `(responseId, recipient)`. It records `unconfirmed` before calling the runner, then `delivered` only on exit 0. A failed or interrupted handoff stays `unconfirmed` and is **not automatically retried**: reconcile it against the routine's durable inbox and `feed responses` before acting, deduping by `responseId`.
+
+For host replacement, stop the old watcher, then have the operator securely move the existing profile and closed handoff database to the replacement host; never put key or session files in chat. Reuse the same recipient and ledger path. Losing the ledger or changing recipient can redeliver old responses; the routine must persist its own `responseId` dedupe and work state.
+
+When woken, read the POST body as one response and save it privately as a line in `responses.jsonl` for the handling blocks below. If the routine only delivers a wake signal, retrieve the stored replies:
+
+```sh
+tinycloud --profile 'feed-<TOKEN>' feed responses --agent '<TOKEN>' --after 0 > responses.json
+node -e 'for (const r of JSON.parse(require("fs").readFileSync("responses.json","utf8"))) console.log(JSON.stringify(r))' > responses.jsonl
+```
+
+Page with the last `sequence` as `--after` until exhausted; dedupe by `responseId`. Read `feed show '<cardId>' --agent '<TOKEN>'` to reconcile an answer's existing handling before repeating work. The runner must not acknowledge for you: when the acting agent reads a response, acknowledge it and handle it as above.
 
 ### Record handling
 
