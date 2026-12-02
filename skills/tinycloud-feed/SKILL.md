@@ -32,13 +32,13 @@ V=$("$B" --version) || V=
 printf '%s\n%s\n' "$B" "$V"
 if printf '%s\n' "$V" | awk -F. -v p=1.11.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
   if [ "$B" = "$O" ]; then echo "TC_OLDER $V $B is older than the pinned 1.11.0; keeping this operator-selected CLI"
-  else echo "CLI_OLDER $V $B: this CLI is older than this skill needs. Stop and tell the owner what it printed."; fi
+  else echo "CLI_OLDER $V $B: this CLI is older than this skill needs. Stop and tell the owner what it printed. Existing-agent update: https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding"; fi
   exit 1
 fi
 ```
 
 - If no CLI is found, the check writes `~/.local/share/tinycloud/npx/tinycloud`, which runs the pinned CLI with `npx`, and uses it as `TC_BIN`.
-- `CLI_OLDER <version> <path>` → the check stopped before any other TinyCloud command: stop and tell the owner what it printed.
+- `CLI_OLDER <version> <path>` → the check stopped before any other TinyCloud command: stop and tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding), keeping the current profile, and rerun this check.
 - `TC_OLDER <version> <path>` → the operator selected that older CLI: tell the owner in one line that it is older than the required `1.11.0`, and stop.
 
 ## 2. Choose a token and a label
