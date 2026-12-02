@@ -80,6 +80,7 @@ test("/onboarding selection (built): older than the pin prints CLI_OLDER and sto
     if (older) {
       assert.notEqual(result.status, 0, version);
       assert.equal(c.ran(), "--version\n", version);
+      assert.match(result.stderr, new RegExp(`^CLI_OLDER ${version.replaceAll(".", "\\.")} \\S+: `), version);
     } else {
       assert.equal(result.status, 0, `${version}: ${result.stderr}`);
       const onboard = run(gate("onboarding.md", "**2. Run onboarding.**"), c);

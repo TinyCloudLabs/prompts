@@ -96,6 +96,8 @@ for (const block of blocks) {
       assert.notEqual(result.status, 0, `${where}: ${result.stdout}`);
       assert.equal(calls, "--version\n", where);
       assert.doesNotMatch(result.stdout + result.stderr, /TC_OLDER|CLI_OK|STALE/, where);
+      const message = block.onboarding ? result.stderr : result.stdout.trimEnd().split("\n").at(-1);
+      assert.match(message, new RegExp(`^CLI_OLDER ${OLDER.replaceAll(".", "\\.")} \\S+: `), where);
     }
   });
 
@@ -225,6 +227,8 @@ for (const block of blocks) {
       assert.notEqual(result.status, 0, `${shape}: ${result.stdout}`);
       assert.equal(calls, "--version\n", shape);
       assert.doesNotMatch(result.stdout + result.stderr, /TC_OLDER/, shape);
+      const message = block.onboarding ? result.stderr : result.stdout.trimEnd().split("\n").at(-1);
+      assert.match(message, new RegExp(`^CLI_OLDER ${OLDER.replaceAll(".", "\\.")} \\S+: `), shape);
     }
   });
 }

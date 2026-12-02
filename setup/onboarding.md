@@ -65,7 +65,7 @@ if printf '%s\n' "$V" | awk -F. -v p=1.11.0 '{split(p,q,".");for(i=1;i<4;i++){n=
   if [ -z "$O" ] && [ -r "$H" ]; then O=$(node "$H" get TC_BIN) || O=; fi
   [ -z "$O" ] || ! node -e 'const{realpathSync:r}=require("fs"),[f,d]=process.argv.slice(1),i=(a,b)=>a.startsWith(b+"/");let x=i(f,d);try{x=x||i(r(f),r(d))}catch{}process.exit(x?0:1)' "$O" "$HOME/.local/share/tinycloud/cli" || O=
   if [ "$TC" = "$O" ]; then M="TC_OLDER $V $TC is older than the pinned 1.11.0; keeping this operator-selected CLI"
-  else M="CLI_OLDER $V $TC: this CLI is older than this skill needs. Tell the owner what it printed, then update: https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding"; fi
+  else M="CLI_OLDER $V $TC: this CLI is older than this guide needs. Tell the owner what it printed, then update: https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding"; fi
   echo "$M" >&2; exit 1
 fi
 "$TC" onboard --help | grep -qF -- --timeout || exit 1

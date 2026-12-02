@@ -394,7 +394,7 @@ tinycloud --profile 'feed-<TOKEN>' feed watch --agent '<TOKEN>' --recipient '<TO
 
 Keep the same profile, token, `--recipient` and local SQLite handoff ledger (default: `feed-<TOKEN>.sqlite` in the profile directory; `--handoff <path>` selects another). On restart the watcher scans stored responses from sequence 0 after its subscription is ready, including replies received while offline; the ledger dedupes by `(responseId, recipient)`. It records `unconfirmed` before calling the runner, then `delivered` only on exit 0. A failed or interrupted handoff stays `unconfirmed` and is **not automatically retried**: reconcile it against the routine's durable inbox and `feed responses` before acting, deduping by `responseId`.
 
-For host replacement, stop the old watcher, then have the operator securely move the existing profile and the handoff database, after the watcher has stopped, to the replacement host; never put key or session files in chat. Reuse the same recipient and ledger path. Losing the ledger or changing recipient can redeliver old responses; the routine must persist its own `responseId` dedupe and work state.
+For host replacement, stop the old watcher, then have the operator securely move the existing profile and the handoff database to the replacement host; never put key or session files in chat. Reuse the same recipient and ledger path. Losing the ledger or changing recipient can redeliver old responses; the routine must persist its own `responseId` dedupe and work state.
 
 When woken, read the POST body as one response and save it privately as a line in `responses.jsonl` for the handling blocks below. If the routine only delivers a wake signal, retrieve the stored replies:
 
