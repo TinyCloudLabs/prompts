@@ -89,6 +89,14 @@ The hosted server at `https://mcp.tinycloud.xyz/mcp` is a separate remote OAuth 
 
 Help the next agent avoid the same problem: [report it](https://feedback.tinycloud.xyz) using the [agent reporting instructions](https://feedback.tinycloud.xyz/agents.md). Ask the owner first, with a short summary of what happened and any attachments you'd send; send nothing without their OK, and never include personal data or secrets.
 
+After approval, prepare `report.json` using those instructions, then submit with `curl`:
+
+```sh
+curl -sS -X POST https://feedback.tinycloud.xyz/reports -H 'Content-Type: application/json' --data-binary @report.json
+```
+
+Use curl: other HTTP libraries can be blocked by the site's bot protection (error 1010).
+
 <!-- std:shell-cli -->
 **Shell agents:** the CLI needs Node.js 20 or later and npm. If the shell cannot find `node`, use an existing local Node of that version or ask the owner to install Node from https://nodejs.org/; stop until it is available. Choose hosted MCP only if the owner prefers it, not because Node is missing.
 
