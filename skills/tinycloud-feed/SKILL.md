@@ -382,9 +382,9 @@ To read every response again, `feed responses --agent '<TOKEN>' --after 0` print
 
 ### Hosted agents
 
-For an agent woken by a webhook routine, run the existing CLI `1.11.0` relay on a persistent host the operator controls, with Node.js 22.13+ or Bun. Finish §§3–4 first on that host: reuse the owner's feed approval and the imported `feed-<TOKEN>` grant, including response read and hook subscribe access. The relay needs no additional TinyCloud approval. Send responses only to a routine the owner chose. The service that runs the routine sees the owner's answers.
+For an agent woken by a webhook routine, run the existing CLI `1.11.0` relay on a persistent host the operator controls, with Node.js 22.13+ or Bun. Finish §§3–4 first on that host: reuse the owner's feed approval and the imported `feed-<TOKEN>` grant, including response read and hook subscribe access. The relay needs no additional TinyCloud approval. Send responses only to a routine the owner chose. The service that runs the routine receives each response's IDs, the chosen option and any text the owner typed; payload data is not sent.
 
-Replace `<ROUTINE_URL>` with that routine's HTTPS endpoint and configure any authentication it requires in the operator's runner, not in chat. If the endpoint durably queues each POST before returning HTTP success, this runner sends each response JSON from stdin:
+Replace `<ROUTINE_URL>` with that routine's HTTPS endpoint and configure any authentication it requires in the operator's runner, not in chat. The endpoint must answer the POST itself with 2xx, not a redirect. If the endpoint durably queues each POST before returning HTTP success, this runner sends each response JSON from stdin:
 
 ```sh
 tinycloud --profile 'feed-<TOKEN>' feed watch --agent '<TOKEN>' --recipient '<TOKEN>' --runner '["curl","--fail-with-body","--silent","--show-error","--request","POST","--header","Content-Type: application/json","--data-binary","@-","<ROUTINE_URL>"]'
