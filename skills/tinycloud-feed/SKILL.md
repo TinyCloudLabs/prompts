@@ -15,7 +15,7 @@ For agents. TinyCloud One reads each connected agent's cards from two SQL databa
 
 ## 1. Check the CLI
 
-**CLI rule (stable `1.11.0`): run the check below before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from the check means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.11.0`, and stop. Any other older CLI: the check prints `CLI_OLDER`; stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
+**CLI rule (stable `1.11.0`): run the check below before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from the check means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.11.0`, and stop. Any other older CLI: the check prints `CLI_OLDER`; tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding) and rerun this check. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
 
 The examples use `tinycloud`; where the guide could not safely create that launcher, use the selected absolute executable path, the first line this check prints. Run the check before continuing:
 
@@ -32,13 +32,13 @@ V=$("$B" --version) || V=
 printf '%s\n%s\n' "$B" "$V"
 if printf '%s\n' "$V" | awk -F. -v p=1.11.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
   if [ "$B" = "$O" ]; then echo "TC_OLDER $V $B is older than the pinned 1.11.0; keeping this operator-selected CLI"
-  else echo "CLI_OLDER $V $B: this CLI is older than this skill needs. Stop and tell the owner what it printed. Existing-agent update: https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding"; fi
+  else echo "CLI_OLDER $V $B: this CLI is older than this skill needs. Tell the owner what it printed, then update: https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding"; fi
   exit 1
 fi
 ```
 
 - If no CLI is found, the check writes `~/.local/share/tinycloud/npx/tinycloud`, which runs the pinned CLI with `npx`, and uses it as `TC_BIN`.
-- `CLI_OLDER <version> <path>` → the check stopped before any other TinyCloud command: stop and tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding), keeping the current profile, and rerun this check.
+- `CLI_OLDER <version> <path>` → the check stopped before any other TinyCloud command: tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding), keeping the current profile, and rerun this check.
 - `TC_OLDER <version> <path>` → the operator selected that older CLI: tell the owner in one line that it is older than the required `1.11.0`, and stop.
 
 ## 2. Choose a token and a label
@@ -382,7 +382,7 @@ To read every response again, `feed responses --agent '<TOKEN>' --after 0` print
 
 ### Hosted agents
 
-For an agent woken by a webhook routine, run the existing CLI `1.11.0` relay on a persistent host the operator controls, with Node.js 22.13+ or Bun. Finish §§3–4 first on that host: reuse the owner's feed approval and the imported `feed-<TOKEN>` grant, including response read and hook subscribe access. The relay needs no additional TinyCloud approval. Use the owner's intended routine: its provider receives the owner's response text.
+For an agent woken by a webhook routine, run the existing CLI `1.11.0` relay on a persistent host the operator controls, with Node.js 22.13+ or Bun. Finish §§3–4 first on that host: reuse the owner's feed approval and the imported `feed-<TOKEN>` grant, including response read and hook subscribe access. The relay needs no additional TinyCloud approval. Send responses only to a routine the owner chose. The service that runs the routine sees the owner's answers.
 
 Replace `<ROUTINE_URL>` with that routine's HTTPS endpoint and configure any authentication it requires in the operator's runner, not in chat. If the endpoint durably queues each POST before returning HTTP success, this runner sends each response JSON from stdin:
 
@@ -390,11 +390,11 @@ Replace `<ROUTINE_URL>` with that routine's HTTPS endpoint and configure any aut
 tinycloud --profile 'feed-<TOKEN>' feed watch --agent '<TOKEN>' --recipient '<TOKEN>' --runner '["curl","--fail-with-body","--silent","--show-error","--request","POST","--header","Content-Type: application/json","--data-binary","@-","<ROUTINE_URL>"]'
 ```
 
-`--runner` is a JSON argv array, not shell code. Exit 0 means durable acceptance, not that the agent acted; if the routine's HTTP success doesn't guarantee that, use an operator runner that waits for durable acceptance before exiting 0. Keep responses out of shared logs. This is a local relay, not server-side delivery: process exit stops wake-ups. Have the host's process supervisor restart this same command.
+`--runner` is a JSON argv array, not shell code. Exit 0 means durable acceptance, not that the agent acted; if the routine's HTTP success doesn't guarantee that, use an operator runner that waits for durable acceptance before exiting 0. Keep responses out of shared logs. This relay runs on your host, not on TinyCloud's servers: if the process stops, wake-ups stop. Have the host's process supervisor restart this same command.
 
 Keep the same profile, token, `--recipient` and local SQLite handoff ledger (default: `feed-<TOKEN>.sqlite` in the profile directory; `--handoff <path>` selects another). On restart the watcher scans stored responses from sequence 0 after its subscription is ready, including replies received while offline; the ledger dedupes by `(responseId, recipient)`. It records `unconfirmed` before calling the runner, then `delivered` only on exit 0. A failed or interrupted handoff stays `unconfirmed` and is **not automatically retried**: reconcile it against the routine's durable inbox and `feed responses` before acting, deduping by `responseId`.
 
-For host replacement, stop the old watcher, then have the operator securely move the existing profile and closed handoff database to the replacement host; never put key or session files in chat. Reuse the same recipient and ledger path. Losing the ledger or changing recipient can redeliver old responses; the routine must persist its own `responseId` dedupe and work state.
+For host replacement, stop the old watcher, then have the operator securely move the existing profile and the handoff database, after the watcher has stopped, to the replacement host; never put key or session files in chat. Reuse the same recipient and ledger path. Losing the ledger or changing recipient can redeliver old responses; the routine must persist its own `responseId` dedupe and work state.
 
 When woken, read the POST body as one response and save it privately as a line in `responses.jsonl` for the handling blocks below. If the routine only delivers a wake signal, retrieve the stored replies:
 
@@ -403,7 +403,7 @@ tinycloud --profile 'feed-<TOKEN>' feed responses --agent '<TOKEN>' --after 0 > 
 node -e 'for (const r of JSON.parse(require("fs").readFileSync("responses.json","utf8"))) console.log(JSON.stringify(r))' > responses.jsonl
 ```
 
-Page with the last `sequence` as `--after` until exhausted; dedupe by `responseId`. Read `feed show '<cardId>' --agent '<TOKEN>'` to reconcile an answer's existing handling before repeating work. The runner must not acknowledge for you: when the acting agent reads a response, acknowledge it and handle it as above.
+Page with the last `sequence` as `--after` until exhausted; dedupe by `responseId`. Read `feed show '<cardId>' --agent '<TOKEN>'` to reconcile an answer's existing handling before repeating work. The runner never acknowledges. The agent that handles a response acknowledges it, as above.
 
 ### Record handling
 

@@ -29,11 +29,22 @@ test("TC-4524: existing-agent update changes the executable, preserves profile s
     writeFileSync(old, '#!/bin/sh\n[ "$1" = "--version" ] || exit 99\necho 1.6.6\n', { mode: 0o700 });
     for (const route of ["feed", "skills/feed.md"]) {
       const feed = readFileSync(new URL(`_site/${route}`, root), "utf8");
+      const rule = feed.split("\n").find((line) => line.startsWith("**CLI rule"));
+      assert.match(rule, /CLI_OLDER[^\n]*https:\/\/agents\.tinycloud\.xyz\/cli#existing-agents-update-without-onboarding/);
       const gate = feed.split("## 1. Check the CLI")[1].match(/```sh\n([\s\S]*?)\n```/)[1];
       const stopped = spawnSync("sh", ["-c", gate], { encoding: "utf8", env: { HOME: home, PATH: process.env.PATH, TC_BIN: old } });
       assert.equal(stopped.status, 1);
       assert.match(stopped.stdout, /CLI_OLDER[^\n]*https:\/\/agents\.tinycloud\.xyz\/cli#existing-agents-update-without-onboarding/);
     }
+    const saved = spawnSync(process.execPath, [helper, "set", "TC_BIN", old], { encoding: "utf8", env: { HOME: home, PATH: process.env.PATH } });
+    assert.equal(saved.status, 0, saved.stderr);
+    const onboarding = readFileSync(new URL("_site/onboarding.md", root), "utf8");
+    const rule = onboarding.split("\n").find((line) => line.startsWith("**CLI rule"));
+    assert.match(rule, /CLI_OLDER[^\n]*https:\/\/agents\.tinycloud\.xyz\/cli#existing-agents-update-without-onboarding/);
+    const selection = onboarding.split("**1. The CLI.**")[1].match(/```sh\n([\s\S]*?)\n```/)[1];
+    const stopped = spawnSync("sh", ["-c", selection], { encoding: "utf8", env: { HOME: home, PATH: process.env.PATH } });
+    assert.equal(stopped.status, 1);
+    assert.match(stopped.stderr, /CLI_OLDER[^\n]*https:\/\/agents\.tinycloud\.xyz\/cli#existing-agents-update-without-onboarding/);
     const result = spawnSync("sh", ["-c", script], { encoding: "utf8", env: { HOME: home, PATH: `${bin}:${process.env.PATH}`, TC_BIN: join(home, ".local/share/tinycloud/cli/node_modules/.bin/tinycloud") } });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /retained/);

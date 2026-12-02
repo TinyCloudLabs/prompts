@@ -19,11 +19,11 @@ Keep the user's original task, the current client and the calling guide's exact 
 
 ## Existing agents: update without onboarding
 
-After `CLI_OLDER`, stop and tell the owner what it printed, then use this path to update the agent-installed CLI. For `TC_OLDER`, keep the operator-selected executable and stop; only the operator may change that selection. Never run `tinycloud upgrade` or a global npm install.
+After `CLI_OLDER`, tell the owner in one line what it printed and that you're updating the CLI you installed, then use this path. It asks for no new permissions. For `TC_OLDER`, keep the operator-selected executable, tell the owner and stop; only the operator may change that selection. Never run `tinycloud upgrade` or a global npm install.
 
 Keep the same `HOME`, `TC_HOME` (if set), `TC_PROFILE`, profile name and host. CLI `1.11.0` reads the existing `1.6.x` profile store: `.tinycloud/config.json` and `.tinycloud/profiles/<name>/` under `TC_HOME`, otherwise `HOME`. Keep its `profile.json`, JWK `key.json`, `session.json` and grants untouched; don't copy their contents into chat.
 
-Use the same pinned `npx` resolver as onboarding, selecting and saving its executable instead of reusing the old private binary:
+Use the same pinned `npx` resolver as onboarding, selecting and saving its executable, not the old private binary:
 
 ```sh
 { set +x; } 2>/dev/null; umask 077
