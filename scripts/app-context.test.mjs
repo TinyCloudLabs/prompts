@@ -46,6 +46,15 @@ test("a new app write never requests catalog-wide access for other apps", () => 
   ]);
 });
 
+test("the generic flow refuses the Ledger's tasks app, so it can never ask for the whole Tasks prefix", () => {
+  for (const options of [{}, { write: true }, { remove: true }, { catalog: true }]) {
+    const w = world([profile()]);
+    assert.throws(() => appContext("/cli", "tasks", { env: {}, run: w.run, ...options }), /APP_NAME_INVALID/);
+    assert.deepEqual(w.reads, []);
+    assert.deepEqual(w.writes, []);
+  }
+});
+
 test("context reuses the onboarding profile when no dedicated context profile exists", () => {
   const w = world([profile()]);
   const context = appContext("/cli", "context", { env: {}, run: w.run });

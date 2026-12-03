@@ -14,7 +14,7 @@ set -u
 slug=${1:-}
 case "$slug" in [a-z]*) ;; *) echo 'usage: sh layout.sh <app>' >&2; exit 2 ;; esac
 case "$slug" in *[!a-z0-9-]*) echo 'usage: sh layout.sh <app>' >&2; exit 2 ;; esac
-case "$slug" in catalog|index-stale|healthlog|recipes) echo "'$slug' is a reserved name and cannot be a generic app." >&2; exit 2 ;; esac
+case "$slug" in catalog|index-stale|healthlog|recipes|tasks) echo "'$slug' is a reserved name and cannot be a generic app." >&2; exit 2 ;; esac
 command -v jq > /dev/null 2>&1 || { echo 'jq is needed. Install it, then run this again.' >&2; exit 3; }
 # The same CLI as every TinyCloud skill: process TC_BIN, then an existing helper's saved value, then the shared private install, then `tinycloud` on PATH.
 if [ -z "${TC_BIN:-}" ]; then
