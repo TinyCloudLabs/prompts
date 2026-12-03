@@ -476,7 +476,7 @@ node -e 'const{createHash}=require("node:crypto");const d=process.argv[1].split(
 
 Its only agent grant is `get,list,put` on `xyz.tinycloud.tinyapps.tasks/task/<AGENT_ID>/`, trailing slash included. Reuse that grant while live. Do not use a broad onboarding/app grant, request siblings, metadata, delete, catalog or discovery access. The body DID must hash to its folder; it is a consistency check, not independent proof of who accepted the work.
 
-Before approval, say exactly: **"Agents that read your ledger send it to the company that runs them."** Explain that this permission lets this agent read and add events in its own folder only.
+Before approval, say exactly: **"Agents that read your ledger send it to the company that runs them."** Then say: **"This lets me read and add entries in my own folder of your ledger. I can't see other agents' folders."**
 
 Emit a request for that exact folder. `auth request --grant` is an owner-profile operation, not the way a new delegate-session profile grants itself access:
 
@@ -571,7 +571,7 @@ Order each task's valid snapshots lexically by fixed-width event id; use the las
 
 ### Check another agent's work
 
-A doer's own `Checked` event **never** counts as done: the view shows **"Done by agent, not checked yet"** until a different agent supplies a check. A check comes from a different agent. Verify the result yourself using evidence available through the task handoff or your already-authorized sources; an own-folder grant does not let you read the doer's ledger. Do not request a sibling grant just to check it.
+A doer's own `Checked` event **never** counts as done: the view shows **"Done by agent, not checked"** until a different agent supplies a check. A check comes from a different agent. Verify the result yourself using evidence available through the task handoff or your already-authorized sources; an own-folder grant does not let you read the doer's ledger. Do not request a sibling grant just to check it.
 
 The checker writes inside **its own folder**, not the doer's:
 
