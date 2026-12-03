@@ -27,7 +27,7 @@ case "$DEST" in *[!A-Za-z0-9._-]*) usage ;; esac
 if [ -n "$SLUG" ]; then
   case "$SLUG" in [a-z]*) ;; *) usage ;; esac
   case "$SLUG" in *[!a-z0-9-]*) usage ;; esac
-  case "$SLUG" in catalog|index-stale|healthlog|recipes) echo "'$SLUG' is a reserved name and cannot be a generic app." >&2; exit 2 ;; esac
+  case "$SLUG" in catalog|index-stale|healthlog|recipes|tasks) echo "'$SLUG' is a reserved name and cannot be a generic app." >&2; exit 2 ;; esac
 fi
 command -v jq > /dev/null 2>&1 || { echo 'jq is needed. Install it, then run this again.' >&2; exit 3; }
 if command -v sha256sum > /dev/null 2>&1; then sha() { sha256sum | cut -d' ' -f1; }; else sha() { shasum -a 256 | cut -d' ' -f1; }; fi

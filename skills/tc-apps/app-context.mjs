@@ -76,7 +76,7 @@ export function missingPermissions(profile, space, required, now = Date.now()) {
 }
 
 export function appContext(cli, app, { write = false, remove = false, sql = false, schema = false, catalog = false, removeEntry = false, env = process.env, run = spawnSync } = {}) {
-  if (!/^[a-z][a-z0-9-]*$/.test(app) || (catalog ? !["healthlog", "recipes"].includes(app) : ["catalog", "index-stale", "healthlog", "recipes"].includes(app))) {
+  if (!/^[a-z][a-z0-9-]*$/.test(app) || (catalog ? !["healthlog", "recipes"].includes(app) : ["catalog", "index-stale", "healthlog", "recipes", "tasks"].includes(app))) {
     throw new Error("APP_NAME_INVALID: select a generic app or a known catalog app with --catalog.");
   }
   const call = (args) => {

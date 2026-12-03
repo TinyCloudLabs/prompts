@@ -370,7 +370,7 @@ test("migrate.sh with no old records for the app records nothing and switches no
 
 test("migrate.sh rejects app names that are not a plain slug or are reserved, before any CLI call", () => {
   const h = world();
-  for (const slug of ["Fitness", "../x", "a b", "-x", "1x", "catalog", "index-stale", "healthlog", "recipes"]) {
+  for (const slug of ["Fitness", "../x", "a b", "-x", "1x", "catalog", "index-stale", "healthlog", "recipes", "tasks"]) {
     const out = runMigrate(h, [slug]);
     assert.equal(out.status, 2, `${slug}: ${out.stderr}`);
   }
@@ -686,7 +686,7 @@ test("tc-apps (TC-2431): no guide or script tells the agent to ask the owner abo
 
 test("layout.sh rejects a name that is not a plain slug or is reserved, before any CLI call", () => {
   const h = world();
-  for (const slug of ["Fitness", "../x", "-x", "healthlog", "catalog", ""]) assert.equal(runLayout(h, slug).status, 2, slug);
+  for (const slug of ["Fitness", "../x", "-x", "healthlog", "catalog", "tasks", ""]) assert.equal(runLayout(h, slug).status, 2, slug);
   assert.equal(cliCalls(h).length, 0);
 });
 
