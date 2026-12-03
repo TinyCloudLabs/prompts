@@ -483,21 +483,21 @@ Emit a request for that exact folder. `auth request --grant` is an owner-profile
 ```sh
 TC_BIN='<TC_BIN>'; STATE='<STATE>'; umask 077
 mkdir -p "$STATE"
-"$TC_BIN" --profile '<TASK_PROFILE>' --host '<TASK_HOST>' auth request --cap 'tinycloud.kv:<TASK_SPACE>:xyz.tinycloud.tinyapps.tasks/task/<AGENT_ID>/:get,list,put' --expiry 30d --emit "$STATE/tasks-request.json" --json
+"$TC_BIN" --profile '<TASK_PROFILE>' --host '<TASK_HOST>' auth request --cap 'tinycloud.kv:<TASK_SPACE>:xyz.tinycloud.tinyapps.tasks/task/<AGENT_ID>/:get,list,put' --expiry 30d --emit "$STATE/tasks-<AGENT_ID>-request.json" --json
 ```
 
 The owner/installer, with explicit authority, grants the emitted request using its established owner profile on the same host. If an owner connection is missing, follow the onboarding guide first; never create a local owner key to stand in for a production owner.
 
 ```sh
 TC_BIN='<TC_BIN>'; STATE='<STATE>'; umask 077
-"$TC_BIN" --profile '<OWNER_PROFILE>' --host '<TASK_HOST>' auth grant "$STATE/tasks-request.json" --timeout 60s --json > "$STATE/tasks-grant.json"
+"$TC_BIN" --profile '<OWNER_PROFILE>' --host '<TASK_HOST>' auth grant "$STATE/tasks-<AGENT_ID>-request.json" --timeout 60s --json > "$STATE/tasks-<AGENT_ID>-grant.json"
 ```
 
 Use §10's approval-link and exit rules; import only after exit 0, never an exit-8 pending object. On exit 8, read the pending approval URL from that output, send it only to the owner and rerun the same command after approval. Never publish approval links on shared tickets or approve as the owner without explicit authority. The request and grant files are shareable permission slips, not private keys.
 
 ```sh
 TC_BIN='<TC_BIN>'; STATE='<STATE>'; umask 077
-"$TC_BIN" --profile '<TASK_PROFILE>' --host '<TASK_HOST>' auth import "$STATE/tasks-grant.json" --json
+"$TC_BIN" --profile '<TASK_PROFILE>' --host '<TASK_HOST>' auth import "$STATE/tasks-<AGENT_ID>-grant.json" --json
 "$TC_BIN" --profile '<TASK_PROFILE>' --host '<TASK_HOST>' auth whoami --json
 ```
 
@@ -506,6 +506,13 @@ After import, compare `spaceId` with the expected full owner applications URI an
 ### Catalog setup (owner or installer only)
 
 Before the first task, the owner/installer creates these three records with its own existing permission, in this order. `<OWNER_PROFILE>` must be explicitly established as the owner/installer; never borrow it for agent events. `<DATE>` is the fresh UTC date and `<CLIENT>` the installing client. This does **not** add catalog access to the agent's grant.
+
+First the owner/installer needs write access to exactly these three keys (a permission slip it requests, like §4; never part of an agent's grant). Skip it when the owner profile can already `kv put` them. Use §10's approval-link and exit rules: on exit 8, send the pending approval URL only to the owner and rerun the same command after approval.
+
+```sh
+TC_BIN='<TC_BIN>'; umask 077
+"$TC_BIN" --profile '<OWNER_PROFILE>' --host '<TASK_HOST>' auth request --cap 'tinycloud.kv:<TASK_SPACE>:xyz.tinycloud.tinyapps.tasks/catalog:get,put' --cap 'tinycloud.kv:<TASK_SPACE>:xyz.tinycloud.tinyapps.tasks/catalog/task:get,put' --cap 'tinycloud.kv:<TASK_SPACE>:xyz.tinycloud.tinyapps.catalog/tasks/entry:get,put' --grant --timeout 60s --no-popup --expiry 1d --json
+```
 
 ```sh
 TC_BIN='<TC_BIN>'; umask 077
@@ -517,7 +524,7 @@ EOF
 ```sh
 TC_BIN='<TC_BIN>'; umask 077
 "$TC_BIN" --profile '<OWNER_PROFILE>' --host '<TASK_HOST>' kv put 'xyz.tinycloud.tinyapps.tasks/catalog/task' --space '<TASK_SPACE>' --stdin --if-none-match '*' --json <<'EOF'
-{"app":"tasks","kind":"task","about":"Append-only agent task snapshots and independent check events.","shape":"log","per":"time","v":1,"fields":{"taskId":"text: stable task slug, e.g. prepare-report","title":"text: plain text, at most 200 characters","stage":"text: Asked, Planned, Building, Merged, Released, Turned on, Checked or Dropped","stageSince":"text: UTC ISO stage transition time","agent":"text: DID without fragment whose SHA-256 starts with the 16-hex folder id","agentName":"text: optional agent display name, at most 60 characters","condition":"text: optional Waiting on you, Blocked: <what>, or Off on purpose: <reason; turn on by>","note":"text: optional plain text, at most 500 characters","blockedBy":"array: optional, at most 20 agent-id/task-id references","blocks":"array: optional, at most 20 agent-id/task-id references"},"notes":"Dedicated Tasks format: raw JSON snapshots, not v/at/data/by. Keys: task/<agent-id>/<task-id>/<event-id>.json. Checks: task/<checker-id>/checks/<doer-id>/<task-id>/<event-id>.json, body {checkedBy,evidence,at}; evidence plain text at most 200. Follow SKILL.md section 11.","created":"<DATE>","by":"<CLIENT>"}
+{"app":"tasks","kind":"task","about":"Append-only agent task snapshots and independent check events.","shape":"log","per":"time","v":1,"fields":{"taskId":"text: stable task slug, e.g. prepare-report","title":"text: plain text, at most 200 characters","stage":"text: Asked, Planned, Building, Merged, Released, Turned on, Checked or Dropped","stageSince":"text: UTC ISO stage transition time","agent":"text: DID without fragment whose SHA-256 starts with the 16-hex folder id","condition":"text: optional Waiting on you, Blocked: <what>, or Off on purpose: <reason; turn on by>","note":"text: optional plain text, at most 500 characters","blockedBy":"array: optional, at most 20 agent-id/task-id references","blocks":"array: optional, at most 20 agent-id/task-id references"},"notes":"Dedicated Tasks format: raw JSON snapshots, not v/at/data/by. Keys: task/<agent-id>/<task-id>/<event-id>.json. Checks: task/<checker-id>/checks/<doer-id>/<task-id>/<event-id>.json, body {checkedBy,evidence,at}; evidence plain text at most 200. Follow SKILL.md section 11.","created":"<DATE>","by":"<CLIENT>"}
 EOF
 ```
 
@@ -538,7 +545,7 @@ Key: `xyz.tinycloud.tinyapps.tasks/task/<AGENT_ID>/<TASK_ID>/<EVENT_ID>.json`. A
 node -e 'const{randomBytes}=require("node:crypto");console.log(new Date().toISOString().replace(/(\.\d{3})Z$/,"$1000000Z").replace(/[-:.]/g,"")+"-"+randomBytes(4).toString("hex"))'
 ```
 
-Every event is a complete snapshot: required `taskId`, `title` (≤200 characters), `stage`, `stageSince` (UTC time ending in `Z`, in the form of `<UTC>`, e.g. `2026-11-23T14:00:00Z`; never `+00:00`), and `agent` (DID without fragment). Optional `agentName` is the agent's own display name (≤60). Optional `condition` (≤500) is exactly `Waiting on you`, `Blocked: <what>`, or `Off on purpose: <reason; turn on by>`; explain what blocks it, or why it is off and how/by whom to turn it on. Optional `note` is ≤500. Optional `blockedBy` and `blocks` are arrays of at most 20 task references each, in the form `<agent-id>/<task-id>` (16 lowercase hex digits, slash, stable task slug). Omit unknown dependencies; do not invent a count. Unknown fields are dropped, not added to the schema.
+Every event is a complete snapshot: required `taskId`, `title` (≤200 characters), `stage`, `stageSince` (UTC time ending in `Z`, in the form of `<UTC>`, e.g. `2026-11-23T14:00:00Z`; never `+00:00`), and `agent` (DID without fragment). Optional `condition` (≤500) is exactly `Waiting on you`, `Blocked: <what>`, or `Off on purpose: <reason; turn on by>`; explain what blocks it, or why it is off and how/by whom to turn it on. Optional `note` is ≤500. Optional `blockedBy` and `blocks` are arrays of at most 20 task references each, in the form `<agent-id>/<task-id>` (16 lowercase hex digits, slash, stable task slug). Omit unknown dependencies; do not invent a count. Do not write an agent name: One labels each agent with the name the owner gave it, or "Agent" and its id. Unknown fields are dropped, not added to the schema.
 
 Stages: **Asked → Planned → Building → Merged → Released → Turned on → Checked**; **Dropped** ends abandoned work. Record only milestones that actually happened; stages can go backwards when work reopens. For non-code work: planned work → `Planned`, doing → `Building`, delivered by the agent → `Released`, in use → `Turned on`. Skip inapplicable code milestones such as Merged. Neither delivery nor activation means independently checked.
 
@@ -547,7 +554,7 @@ On a stage change, `stageSince` is the actual transition time from the clock or 
 ```sh
 TC_BIN='<TC_BIN>'; umask 077
 "$TC_BIN" --profile '<TASK_PROFILE>' --host '<TASK_HOST>' kv put 'xyz.tinycloud.tinyapps.tasks/task/<AGENT_ID>/<TASK_ID>/<EVENT_ID>.json' --space '<TASK_SPACE>' --stdin --if-none-match '*' --json <<'EOF'
-{"taskId":"<TASK_ID>","title":"<TITLE>","stage":"<STAGE>","stageSince":"<STAGE_SINCE>","agent":"<AGENT_DID>","agentName":"<AGENT_NAME>","note":"<NOTE>"}
+{"taskId":"<TASK_ID>","title":"<TITLE>","stage":"<STAGE>","stageSince":"<STAGE_SINCE>","agent":"<AGENT_DID>","note":"<NOTE>"}
 EOF
 ```
 
