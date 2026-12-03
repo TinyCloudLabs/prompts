@@ -4,7 +4,7 @@
 **Send links exactly as printed.** Send the owner every link exactly as the CLI printed it, copied from the output: never retype, shorten or rebuild it.
 
 <!-- std:relay -->
-> **Agents: send each link, then stop and wait for the owner.** After any command prints an OpenKey approval link, write that complete link in your reply to the owner, using this guide's line for it, then stop and wait for the owner. When the owner next writes to you, run the next command the guide gives (for a pending approval, the same command again: it picks up their approval). Don't rely on the owner seeing command output. If you already wrote that exact link in an earlier reply, don't write it again. An invitation link is different: send it, then serve the invitation as the guide's serve step says. For an approval command (`onboard`, `auth login`, `auth grant`, `courier init`): if the command's stderr has `Next:` lines, do every one in order, exactly as written. Run the command the `Next:` line names, using your selected `"$TC"` in place of `tinycloud`. Exit 6 prints no `Next:` line: it is a network error, so run the same command again once, with no new link and no failure report to the owner (the request is saved, and the rerun shows the same link). If it exits 6 again, tell the owner "I can't set up TinyCloud right now. Please ask me again later.", then the error code from stderr on its own line, and stop. For invitations, follow the invitation steps below, not the `Next:` lines.
+> **Agents: send each link, then stop and wait for the owner.** After any command prints an OpenKey approval link, write that complete link in your reply to the owner, using this guide's line for it, then stop and wait for the owner. When the owner next writes to you, run the next command the guide gives (for a pending approval, the same command again: it picks up their approval). Don't rely on the owner seeing command output. If you already wrote that exact link in an earlier reply, don't write it again. An invitation link is different: send it, then serve the invitation as the guide's serve step says. A block's `NEXT:` lines replace the CLI's `Next:` lines; without block `NEXT:` lines, follow the CLI's `Next:` lines in order. Run the command the chosen line names, using your selected `"$TC"` in place of `tinycloud`. Exit 6 prints no CLI `Next:` line: run the same command again once, with no new link and no failure report to the owner. If it exits 6 again, tell the owner "I can't set up TinyCloud right now. Please ask me again later.", then the error code from stderr on its own line, and stop. For invitations, follow the invitation steps below, not the `Next:` lines.
 <!-- std:errors -->
 **Exit codes and owner lines.** This table applies to the CLI approval commands `onboard`, `auth grant`, `auth login` without `--paste`, and `auth request --grant`. Codes named by a guide itself, such as `SPACE_SETUP_PENDING`, follow that guide. Commands under **Exceptions** have their own codes.
 
@@ -33,8 +33,8 @@
 - `auth login --device` (the older apps sign-in): 3 is `DEVICE_AUTH_EXPIRED` and 5 is `DEVICE_AUTH_DENIED`, as above. Each new run counts toward OpenKey's limit of 5 device sign-ins per 10 minutes; over it, exit 1 `DEVICE_AUTH_RATE_LIMITED`.
 - Data commands (`kv`, `sql`, `share`, `secrets get`, `feed`): exit 3 is `AUTH_REQUIRED`, a missing or expired session, so sign in again as the guide says; there is no link to resend. Exit 5 is `PERMISSION_DENIED` or `KV_ALREADY_EXISTS`, not the owner declining. Branch on the code.
 - `secrets wait`: exit 8 means a named secret was still missing when the wait ended.
-- Courier (`tinycloud courier …`): Courier 0.7.0 exits only 0, 1, 2 or 8; exit 6 is not a Courier code. Codes are command-specific; follow the Courier guide. For `init --request`, exit 0 may still create and print an approval link; follow every stderr `Next:` line by the shared relay rule, regardless of the exit code. For `init --wait`, exit 8 is pending only when stdout contains a non-empty `pending.approvalUrl`.
-- Link-based CLI `auth request --grant` (without `--paste`) runs with `--timeout 60s`.
+- Courier (`tinycloud courier …`): Courier 0.8.2 exits only 0, 1, 2 or 8; exit 6 is not a Courier code. Codes are command-specific; follow the Courier guide. For `init --request`, exit 0 may still create and print an approval link; follow every stderr `Next:` line by the shared relay rule, regardless of the exit code. For `init --wait`, exit 8 is pending only when stdout contains a non-empty `pending.approvalUrl`.
+- Link-based CLI `auth request --grant` (without `--paste`) runs in the foreground with `--timeout 1s`, like onboarding.
 
 Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `"changed": true` means the grant is saved; `"changed": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid.
 
@@ -60,7 +60,7 @@ Use the tools this connection actually exposes. The [MCP reference skill](https:
 | Original request | Hosted route and relevant guide |
 | --- | --- |
 | Read or write KV data | Inspect the available `tinycloud_kv_list`, `tinycloud_kv_get` and `tinycloud_kv_put` schemas; use the exact non-secrets space and path authorized for the task. The [MCP skill](https://agents.tinycloud.xyz/skills/mcp.md) covers scoped reads, pagination and conditional writes. Read before replacing data; do not broaden scope or overwrite a concurrent change. |
-| Personal records or apps | Use `tinycloud_apps_context`, then its returned rules and the live tool schemas. [Apps](https://agents.tinycloud.xyz/apps) and the [apps skill](https://agents.tinycloud.xyz/skills/apps.md) describe the CLI workflow; their layout detection, `LEGACY.md`, migration and shell installation steps are not hosted-tool instructions. |
+| Personal records or apps | Use `tinycloud_apps_context`, then its returned rules and the live tool schemas. [Apps](https://agents.tinycloud.xyz/apps), the [Apps quickstart](https://agents.tinycloud.xyz/skills/apps/QUICKSTART.md) first and the [full skill for details](https://agents.tinycloud.xyz/skills/apps.md) describe the CLI workflow; their layout detection, `LEGACY.md`, migration and shell installation steps are not hosted-tool instructions. |
 | A named secret | Use `tinycloud_secrets_get` only for the owner's requested task and follow its approval instructions. [Secrets](https://agents.tinycloud.xyz/secrets) is the CLI workflow; the [MCP skill](https://agents.tinycloud.xyz/skills/mcp.md) distinguishes hosted access. Never display the value or put it in prompts, memory or reports. The client may retain tool results; do not promise that a secret never reaches the host. |
 | Publish or share | The hosted MCP has **no publishing or sharing tools yet**. Keep the request and use a persistent CLI-capable agent with [publish](https://agents.tinycloud.xyz/publish) or [share](https://agents.tinycloud.xyz/share). A chat prompt link does not create a share or publish anything. |
 | Meetings | The hosted MCP has **no meeting tools yet**. Use a CLI-capable agent with [TinyCloud One meetings](https://agents.tinycloud.xyz/chat) and its retrieval skill. |
@@ -77,9 +77,9 @@ For `SPACE_NOT_HOSTED`, follow the [new-account guidance](https://agents.tinyclo
 | Original request | Guide and skill |
 | --- | --- |
 | KV read/write or other data work | [All abilities](https://agents.tinycloud.xyz/setup) and the [CLI skill](https://agents.tinycloud.xyz/skills/cli.md). Inspect the selected CLI's command help; use the authorized space/key and read back writes before claiming success. |
-| Personal records, context or a small app | [Apps](https://agents.tinycloud.xyz/apps), with `tc-apps` (`apps`). |
-| A named API key or other secret | [Secrets](https://agents.tinycloud.xyz/secrets), with `tc-secrets` (`secrets`). Use it for the requested operation without displaying or copying the value into chat, memory or reports. |
-| Publish or share a document/page | [Publish](https://agents.tinycloud.xyz/publish) or [share](https://agents.tinycloud.xyz/share), with `tc-publish` (`publish`). Make the link only with the owner's permission. |
+| Personal records, context or a small app | [Apps quickstart](https://agents.tinycloud.xyz/skills/apps/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/apps.md); [Apps guide](https://agents.tinycloud.xyz/apps), with `tc-apps` (`apps`). |
+| A named API key or other secret | [Secrets quickstart](https://agents.tinycloud.xyz/skills/secrets/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/secrets.md); [Secrets guide](https://agents.tinycloud.xyz/secrets), with `tc-secrets` (`secrets`). Use it for the requested operation without displaying or copying the value into chat, memory or reports. |
+| Publish or share a document/page | [Publish quickstart](https://agents.tinycloud.xyz/skills/publish/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/publish.md); [Publish](https://agents.tinycloud.xyz/publish) or [share](https://agents.tinycloud.xyz/share), with `tc-publish` (`publish`). Make the link only with the owner's permission. |
 | Meeting recap, follow-ups or transcript search | [TinyCloud One meetings](https://agents.tinycloud.xyz/chat), with `tinychat-retrieval` (`chat`). |
 
 The hosted server at `https://mcp.tinycloud.xyz/mcp` is a separate remote OAuth surface. Unlike the CLI route, it has **no publishing, sharing or meeting tools yet**. A locally installed stdio MCP process is not that hosted connection; neither a vendor directory listing nor a prompt link establishes either one.
@@ -88,3 +88,37 @@ The hosted server at `https://mcp.tinycloud.xyz/mcp` is a separate remote OAuth 
 ## If something went wrong
 
 Help the next agent avoid the same problem: [report it](https://feedback.tinycloud.xyz) using the [agent reporting instructions](https://feedback.tinycloud.xyz/agents.md). Ask the owner first, with a short summary of what happened and any attachments you'd send; send nothing without their OK, and never include personal data or secrets.
+
+After approval, prepare `report.json` using those instructions, then submit with `curl`:
+
+```sh
+curl -sS -X POST https://feedback.tinycloud.xyz/reports -H 'Content-Type: application/json' --data-binary @report.json
+```
+
+Use curl: other HTTP libraries can be blocked by the site's bot protection (error 1010).
+
+<!-- std:shell-cli -->
+**Shell agents:** the CLI needs Node.js 20 or later and npm. If the shell cannot find `node`, use an existing local Node of that version or ask the owner to install Node from https://nodejs.org/; stop until it is available. Choose hosted MCP only if the owner prefers it, not because Node is missing.
+
+Keep the selected `$TC_BIN` and pinned CLI version; never plain `npx @tinycloud/cli` or npm latest. Never check or run bare `tc` (it may be iproute2). Only the onboarding or quickstart selection block checks the executable's version and features; don't run your own `--version` check.
+
+<!-- std:next-step -->
+A block's `NEXT:` lines replace the CLI's `Next:` lines; without block `NEXT:` lines, follow the CLI's `Next:` lines in order.
+
+<!-- std:quickstart-run -->
+```sh
+set +x; umask 077
+TC=${TC_BIN:-}; H="$HOME/.config/tinycloud/agent-env.mjs"
+if [ -z "$TC" ] && [ -r "$H" ]; then
+  TC=$(node "$H" get TC_BIN) || { S=$?; [ "$S" = 1 ] || exit "$S"; TC=; }
+fi
+[ -n "$TC" ] || TC=$(npx --prefix "$HOME" -y -p @tinycloud/cli@{{CLI_VERSION}} -c 'command -v tinycloud') || exit 1
+V=$("$TC" --version) || exit 1
+if printf '%s\n' "$V" | awk -F. '{if($1!=1)exit($1>1);if($2!=11)exit($2>11);exit($3!~/^0-/)}'; then
+  echo "CLI_OLDER $V $TC" >&2; exit 1
+fi
+mkdir -p "${H%/*}" || exit 1
+[ -r "$H" ] || curl -fsSL https://agents.tinycloud.xyz/agent-env.mjs -o "$H" || exit 1
+node "$H" set TC_BIN "$TC" || exit 1
+"$TC" onboard --timeout 1s
+```

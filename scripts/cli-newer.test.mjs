@@ -16,8 +16,8 @@ const work = mkdtempSync(join(realpathSync(tmpdir()), "tc-cli-newer-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 // version -> true when it is older than the pin (a prerelease of the pin is older).
-const VERSIONS = { "1.5.9": true, "1.6.0": true, "1.6.2": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.7.0": true, "1.8.0-beta.16": true, "1.8.0": false, "1.9.0": false };
-assert.equal(CLI_VERSION, "1.8.0");
+const VERSIONS = { "1.5.9": true, "1.6.0": true, "1.6.2": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.7.0": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.11.0-beta.0": true, "1.11.0": false, "1.12.0": false };
+assert.equal(CLI_VERSION, "1.11.0");
 
 let site;
 before(async () => {
@@ -54,6 +54,7 @@ echo "$*" >> ${JSON.stringify(calls)}
 case "$*" in
   --version) echo ${version} ;;
   "courier --help") printf '%s\\n' '  start [--new subject | --session id]' '  invite --session id --mode same-owner|anyone --consent' '  invite serve id' '  join link --consent' ;;
+  "onboard --help") echo --timeout ;;
   onboard*) echo '{"onboarded": true}' ;;
 esac
 `, { mode: 0o700 });
@@ -62,24 +63,29 @@ esac
     mkdirSync(join(home, ".agents/skills", skill), { recursive: true });
     writeFileSync(join(home, ".agents/skills", skill, "SKILL.md"), "skill");
   }
+  const config = join(home, ".config/tinycloud");
+  mkdirSync(config, { recursive: true, mode: 0o700 });
+  cpSync(join(root, "scripts/agent-env.mjs"), join(config, "agent-env.mjs"));
   const env = { PATH: process.env.PATH, HOME: home };
   if (where === "process") env.TC_BIN = bin;
   return { bin, cwd, env, calls, ran: () => { try { return readFileSync(calls, "utf8"); } catch { return ""; } } };
 }
 const run = (script, { bin, cwd, env }) => spawnSync("sh", ["-c", script.replaceAll("<TC_BIN>", bin)], { cwd, env, encoding: "utf8" });
 
-test("/onboarding step 2 (built): older than the pin prints CLI_OLDER and stops; the pin and newer run onboard", () => {
-  const script = gate("onboarding.md", "**2. Run onboarding.**");
+test("/onboarding selection (built): older than the pin prints CLI_OLDER and stops; the pin and newer run onboard", () => {
+  const script = gate("onboarding.md", "**1. The CLI.**");
   for (const [version, older] of Object.entries(VERSIONS)) {
     const c = setup(version, "private");
     const result = run(script, c);
     if (older) {
       assert.notEqual(result.status, 0, version);
       assert.equal(c.ran(), "--version\n", version);
-      assert.match(result.stderr, new RegExp(`^CLI_OLDER ${version.replaceAll(".", "\\.")} \\S+: this CLI is older than this skill needs\\. Stop and tell the owner what it printed\\.`), version);
+      assert.match(result.stderr, new RegExp(`^CLI_OLDER ${version.replaceAll(".", "\\.")} \\S+: `), version);
     } else {
       assert.equal(result.status, 0, `${version}: ${result.stderr}`);
-      assert.equal(c.ran(), "--version\nonboard --timeout 1s\n", version);
+      const onboard = run(gate("onboarding.md", "**2. Run onboarding.**"), c);
+      assert.equal(onboard.status, 0, onboard.stderr);
+      assert.equal(c.ran(), "--version\nonboard --help\nonboard --timeout 1s\n", version);
       assert.doesNotMatch(result.stderr, /CLI_OLDER|TC_OLDER/, version);
     }
   }

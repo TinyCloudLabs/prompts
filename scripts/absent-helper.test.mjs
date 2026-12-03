@@ -32,7 +32,7 @@ const fresh = () => {
   writeFileSync(cli, `#!/bin/sh
 echo "$*" >> ${JSON.stringify(calls)}
 case "$*" in
-  --version) echo 1.8.0 ;;
+  --version) echo 1.11.0 ;;
   "courier --help") printf '%s\\n' '  start ' '  invite --session ' '  invite serve ' '  join ' ;;
   "onboard --timeout 1s") echo '{"onboarded":true}' ;;
   "onboard --help") exit 0 ;;
@@ -63,7 +63,7 @@ const addNpx = (fixture) => {
 echo "$*" >> ${JSON.stringify(fixture.calls)}
 shift 6
 case "$*" in
-  --version) echo 1.8.0 ;;
+  --version) echo 1.11.0 ;;
   "courier --help") printf '%s\\n' '  start ' '  invite --session ' '  invite serve ' '  join ' ;;
   "onboard --help") exit 0 ;;
   "auth login --help") echo '--owner --expiry' ;;
@@ -85,7 +85,7 @@ test("publish preamble uses process variables without agent.env and falls back t
   const used = run(script, fallback, { PATH: addNpx(fallback) });
   assert.equal(used.status, 0, used.stderr);
   assert.match(used.stdout, /^CLI_OK$/m);
-  const prefix = `--prefix ${fallback.home} -y -p @tinycloud/cli@1.8.0 tinycloud`;
+  const prefix = `--prefix ${fallback.home} -y -p @tinycloud/cli@1.11.0 tinycloud`;
   assert.equal(calls(fallback), `${prefix} --version\n${prefix} onboard --help\n${prefix} auth login --help\n`);
 });
 
@@ -99,16 +99,16 @@ test("Courier preamble uses process TC_BIN without agent.env and falls back to t
   const fallback = fresh();
   const used = run(script, fallback, { PATH: addNpx(fallback) });
   assert.equal(used.status, 0, used.stderr);
-  const prefix = `--prefix ${fallback.home} -y -p @tinycloud/cli@1.8.0 tinycloud`;
+  const prefix = `--prefix ${fallback.home} -y -p @tinycloud/cli@1.11.0 tinycloud`;
   assert.equal(calls(fallback), `${prefix} --version\n${prefix} courier --help\n`);
 });
 
 test("onboarding uses its selected command without agent.env", () => {
   const fixture = fresh();
-  const script = block("setup/onboarding.md", "**2. Run onboarding.**").replaceAll("<TC_BIN>", fixture.cli);
-  const result = run(script, fixture);
+  const script = block("setup/onboarding.md", "**2. Run onboarding.**");
+  const result = run(script, fixture, { TC_BIN: fixture.cli });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(calls(fixture), "--version\nonboard --timeout 1s\n");
+  assert.equal(calls(fixture), "onboard --timeout 1s\n");
   assert.match(result.stdout, /NEXT: onboarding is done/);
 });
 
@@ -123,7 +123,7 @@ test("apps preamble uses process TC_BIN without agent.env and falls back to the 
   const fallback = fresh();
   const used = run(script, fallback, { PATH: addNpx(fallback) });
   assert.equal(used.status, 0, used.stderr);
-  const prefix = `--prefix ${fallback.home} -y -p @tinycloud/cli@1.8.0 tinycloud`;
+  const prefix = `--prefix ${fallback.home} -y -p @tinycloud/cli@1.11.0 tinycloud`;
   assert.match(used.stdout, new RegExp(join(fallback.home, ".local/share/tinycloud/npx/tinycloud").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.equal(calls(fallback), `${prefix} --version\n`);
 });

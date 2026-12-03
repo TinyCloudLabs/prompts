@@ -27,7 +27,7 @@ function fresh() {
   writeFileSync(tc, `#!/bin/sh
 echo "$*" >> ${JSON.stringify(join(dir, "calls"))}
 case "$*" in
-  --version) echo 1.8.0 ;;
+  --version) echo 1.11.0 ;;
   "courier --help") printf '%s\\n' '  start [--new subject | --session id]' '  invite --session id --mode same-owner|anyone --consent' '  invite serve id' '  join link --consent' ;;
   "onboard --timeout 1s") echo '{"onboarded": true}' ;;
 esac
@@ -44,9 +44,9 @@ after(() => rmSync(work, { recursive: true, force: true }));
 
 test("/onboarding runs with the selected CLI when the optional core skill is absent", async () => {
   const run = fresh();
-  const result = await exec("sh", ["-c", onboardingBlock.replaceAll("<TC_BIN>", run.tc)], { cwd: run.cwd, env: envFor(run) });
+  const result = await exec("sh", ["-c", onboardingBlock], { cwd: run.cwd, env: { ...envFor(run), TC_BIN: run.tc } });
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(callsOf(run), "--version\nonboard --timeout 1s\n");
+  assert.equal(callsOf(run), "onboard --timeout 1s\n");
   assert.equal(result.stdout, '{"onboarded": true}\nNEXT: onboarding is done; continue with the owner\'s goal.\n');
   assert.equal(result.stderr, "");
 });

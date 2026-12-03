@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 
-// tc-secrets §3b-§3d, run as written against a stand-in CLI that prints CLI 1.8.0's approval banner (the link on its
+// tc-secrets §3b-§3d, run as written against a stand-in CLI that prints CLI 1.11.0's approval banner (the link on its
 // own line, after "Approve this request in OpenKey (open the complete link):"): no code is read, the sign-in runs in the
 // background with its output in files, and only a sealed openkey.so/a/ link is accepted.
 const base = mkdtempSync(join("/var/tmp", "tc-secrets-signin."));
@@ -180,4 +180,24 @@ test("§3d reads the result of a sign-in that ended without writing its exit sta
 // ("This shell -c script runs rm and could not be checked"). The §3c start block must contain no rm at all.
 test("the §3c start block has no rm, so Claude Code's removal check lets it run", () => {
   assert.doesNotMatch(block("3c"), /\brm\b/);
+});
+
+// TC-3821: a long-running service asks for 7-day windows that renew for up to 90 days; the owner still chooses.
+test("§3c with LONG_RUNNING=yes asks for --expiry 7d --renew 90d", async () => {
+  const w = fresh();
+  sh("3b", w.env);
+  const start = block("3c").replace("LONG_RUNNING=no", "LONG_RUNNING=yes");
+  assert.notEqual(start, block("3c"));
+  assert.equal(spawnSync("bash", ["-c", start], { encoding: "utf8", env: w.env, timeout: 20000 }).stdout.trim(), "LOGIN_STARTED");
+  await until(() => existsSync(join(w.home, "args")));
+  assert.match(readFileSync(join(w.home, "args"), "utf8"), /--owner \S+ --expiry 7d --renew 90d --no-popup\n$/);
+  writeFileSync(join(w.home, "approved"), "");
+  await until(() => rc(w) === "0");
+});
+
+test("renewal guidance does not ask the owner to confirm a removed dialog", () => {
+  const quickstart = readFileSync(join(root, "skills/tc-secrets/QUICKSTART.md"), "utf8");
+  for (const guidance of [skill, quickstart]) {
+    assert.doesNotMatch(guidance, /Renew sensitive access\?|renewal[^\n.]*\bconfirms?\b/i);
+  }
 });

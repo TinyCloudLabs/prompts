@@ -2,7 +2,7 @@
 
 Background and walkthrough for the `tc-secrets` skill. The runnable blocks live in `SKILL.md`; run them from there, in order, one block per tool call.
 
-Works in Codex, Claude Code, OpenCode, or OMP. Requires Node **20 or later** and `@tinycloud/cli` `1.8.0`; https://agents.tinycloud.xyz/connect sets it up for the current client. An older CLI the operator selected is kept, and the skill's feature checks decide: a CLI without `secrets request` and `secrets wait` is `STALE`.
+Works in Codex, Claude Code, OpenCode, or OMP. Requires Node **20 or later** and `@tinycloud/cli` `1.11.0`; https://agents.tinycloud.xyz/connect sets it up for the current client. An older CLI the operator selected is kept, and the skill's feature checks decide: a CLI without `secrets request` and `secrets wait` is `STALE`.
 
 ## 0. Operator setup (once, not run by the agent)
 
@@ -34,9 +34,13 @@ The owner keeps the secrets in Secret Manager (secrets.tinycloud.xyz). The agent
    1. Create the key-only profile if it's missing.
    2. **Build and check the request.** Write a manifest naming exactly the listed secrets, then read it back. It must ask for exactly `kv/get` on each named secret in the owner's `secrets` space, decrypt on the owner's default network, and the capability read. The CLI's approval link is sealed, so the request is checked here, before the CLI runs.
    3. **Start the sign-in in the background.** The block starts `auth login --method openkey --manifest … --owner … --expiry 30d --no-popup` detached (a subshell that ignores hangup), with stdin from `/dev/null` and its output, PID and exit status in files in the state directory, and returns at once with `LOGIN_STARTED`, so it never holds a tool call open. The CLI prints `Approve this request in OpenKey (open the complete link):` and, on the next line, `https://openkey.so/a/…`, then keeps running until the owner approves; it binds the request to this profile's key and node.
+
+      `--expiry 30d` is the most the request asks for, not a promise of 30 days. The session lasts one hour by default for this sign-in.
    4. **Read the sign-in.** A quick block reads those files. It treats the sign-in as running only while the recorded PID is still the `auth login` command (`ps -p <pid> -o args=`). It accepts the link only as a complete line of its own, exactly as printed, and only if it starts with `https://openkey.so/a/<id>#`; then the agent sends the approval message. After the owner approves, the same block reads the result from the CLI's JSON: `SIGNED_IN`, or `LOGIN_FAILED <code>` (for an expired link: the shared decline question, then start the sign-in again and send only the new link). If the sign-in stopped (a restart), starting it again resumes the same link.
 
    The owner never sends anything back: the CLI collects the approval from OpenKey itself.
+
+   **When access ends:** `context --json` on the same profile shows `session.expiresAt`. Before it ends, or on `AUTH_REQUIRED` for an expired session, re-run §3b to §3d with the same names so the owner approves again. For a long-running service, start the sign-in with `LONG_RUNNING=yes` (§6): it asks for 7 days that renew for up to 90 days, only if the owner ticks renewal on the approval screen. `status --json` then shows `renewsUntil`; when it is `null`, reads stop at `expiresAt` until the owner approves again.
 4. **Use** (§4).
    - Capture the value with `secrets get NAME --raw` inside the one command that needs it, with stdin closed and stderr sent to a private file, so the CLI never stops to wait for a browser approval. Pass the value through the environment or stdin.
    - Read it again in each command instead of caching it on disk, unless the owner asks for a key file or a tool can only read the secret from one (§4 "Key files": 0600, piped straight from `secrets get --raw`, never inside a git work tree unless git-ignored, and the owner is told the path and name).

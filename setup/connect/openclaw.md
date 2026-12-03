@@ -6,7 +6,15 @@ Use TinyCloud CLI in the OpenClaw execution environment when it has a persistent
 
 ## Preferred CLI route
 
-Read and follow https://agents.tinycloud.xyz/connect for the current client in the active workspace/node, preserving the owner's request. Run the CLI on that host.
+Run the following block in the active persistent workspace/node, preserving the owner's original task.
+
+{{std:shell-cli}}
+
+{{std:quickstart-run}}
+
+{{std:next-step}}
+
+Exit 8 with `pending.approvalUrl`: send the complete link once and end your turn. When the owner next writes, rerun the block. Other exits: [shared table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines).
 
 ## Native remote MCP alternative
 

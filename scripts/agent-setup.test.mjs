@@ -36,7 +36,7 @@ test("CLI setup respects an operator binary without replacing a conflicting tc",
   const result = spawnSync("sh", [join(root, "_site/skills/install-cli.sh")], { encoding: "utf8", env: { HOME: dir, TC_BIN: selected, PATH: `${bin}:${process.env.PATH}` } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /TC_CONFLICT tc other/);
-  assert.match(result.stdout, /^TC_OLDER 1\.5\.0 \S+custom-cli is older than the pinned 1\.8\.0; keeping this operator-selected CLI$/m);
+  assert.match(result.stdout, /^TC_OLDER 1\.5\.0 \S+custom-cli is older than the pinned 1\.11\.0; keeping this operator-selected CLI$/m);
   assert.deepEqual(readFileSync(conflicting), original);
   assert.equal(existsSync(join(dir, ".local/share/tinycloud/cli")), false);
 });
@@ -79,14 +79,13 @@ const minimalClients = new Map([
   ["grok-bot", { title: "Set up TinyCloud in Grok Bot", use: "Use this page only in Grok Bot with a persistent terminal." }],
   ["cli", { title: "Set up TinyCloud in another CLI agent", use: "Use this page only in a CLI-capable agent without a named TinyCloud page." }],
 ]);
-const cliRawText = "Read this page as raw text, not a summary; if your fetch tool summarizes it, fetch this page's `.md` URL itself.";
 const cliOwnerIntro = `Send the owner this message, then the link:
 
-> I'll set up TinyCloud so I can act for you. You'll approve two screens in OpenKey, TinyCloud's sign-in service:
-> 1. Sign in, then let me read, change and delete your apps' data.
-> 2. Let me see which spaces and apps you have, read-only.
-> On each screen you choose how long the approval lasts, up to 30 days. You can end either approval at account.tinycloud.xyz/delegations.`;
-const cliRouteOn = "When it prints `\"onboarded\": true` or `Onboarded:`, fetch the guide for the owner's request and follow it: records, meals, weight, workouts or todos, https://agents.tinycloud.xyz/apps; sharing, https://agents.tinycloud.xyz/share; publishing, https://agents.tinycloud.xyz/publish; API keys or secrets, https://agents.tinycloud.xyz/secrets; meetings, https://agents.tinycloud.xyz/chat; the Feed, https://agents.tinycloud.xyz/feed; another person's agent, https://agents.tinycloud.xyz/courier; anything else, https://agents.tinycloud.xyz/setup (skip its /onboarding step: that's done).";
+> I'll set up TinyCloud so I can act for you. You'll approve one screen in OpenKey, TinyCloud's sign-in service: sign in, then let me read, change and delete your apps' data, and see which spaces and apps you have, read-only.
+> The approval lasts 7 days, renewing up to 30 if ticked. You can end it at account.tinycloud.xyz/delegations.`;
+const grokOwnerIntro = `Tell the owner:
+
+> Approve one TinyCloud sign-in (OpenKey) so I can read, change and delete app data and list spaces and apps for 7 days, renewing up to 30 if ticked. Revoke at account.tinycloud.xyz/delegations.`;
 const existingClients = ["chatgpt", "claude", "cursor", "gemini", "grok", "muse", "perplexity", "openclaw", "hermes"];
 
 test("/connect is a short router to every named client page", () => {
@@ -122,39 +121,30 @@ test("root and /connect client links resolve to matching HTML and Markdown guide
   }
 });
 
-test("each new CLI page is a minimal progressive entry with validated literal commands", () => {
+test("each new CLI page has a verbatim fenced block and the shared exit table", () => {
   for (const [route, expected] of minimalClients) {
     const text = readFileSync(join(root, "_site/connect", `${route}.md`), "utf8");
-    const nonblank = text.split("\n").filter((line) => line.trim());
-    assert.ok(nonblank.length <= 15, `${route}: ${nonblank.length} nonblank lines`);
     assert.ok(Buffer.byteLength(text) <= 2_500, `${route}: ${Buffer.byteLength(text)} bytes`);
-    for (const line of [
-      cliRawText,
-      `# ${expected.title}`,
-      expected.use,
-      "The TinyCloud CLI is TinyCloud's own tool, published on npm as `@tinycloud/cli`.",
-      cliOwnerIntro,
-      "`npx --prefix \"$HOME\" -y -p @tinycloud/cli@1.8.0 tinycloud onboard --timeout 1s`",
-      "Follow what it prints.",
-      "Wherever it says `tinycloud`, run `npx --prefix \"$HOME\" -y -p @tinycloud/cli@1.8.0 tinycloud` instead.",
-      cliRouteOn,
-    ]) assert.ok(text.includes(`\n${line}\n`) || text.endsWith(`\n${line}\n`), `${route}: ${line}`);
-    assert.ok(text.includes(`${cliOwnerIntro}\n\n\`npx --prefix "$HOME" -y -p @tinycloud/cli@1.8.0 tinycloud onboard --timeout 1s\``), `${route}: owner intro directly above onboard`);
-    const source = readFileSync(join(root, "setup/connect", `${route}.md`), "utf8");
-    assert.equal(source.split("@{{CLI_VERSION}}").length - 1, 2, `${route}: version token`);
-    assert.doesNotMatch(text.split("\n").slice(1).join("\n"), /\b(?:curl|sudo)\b|install\.js/, `${route}: install mechanics`);
+    assert.ok(text.includes(`# ${expected.title}`), route);
+    assert.ok(text.includes(expected.use), route);
+    assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
+    assert.match(text, /```sh\n[\s\S]*?"\$TC" onboard --timeout 1s\n```/, route);
+    assert.match(text, /onboarding\.md#exit-codes-and-owner-lines/, route);
+    assert.equal(text.split("@tinycloud/cli@1.11.0").length - 1, 1, `${route}: one pinned version`);
+    const prose = text.replace(/```sh\n[\s\S]*?\n```/g, "");
+    assert.doesNotMatch(text, /\bPATH\b/, route);
+    assert.doesNotMatch(prose, /install\.js|install-cli|needs-install|--version|--check/, route);
     if (route === "grok-bot") assert.ok(text.includes("Before you run anything, tell the owner that [Grok Bot shares command-line credentials across their Bots](https://docs.x.ai/grok-bot/computer-and-apps#one-computer-shared-by-all-your-bots)."));
-    assert.doesNotMatch(text, /\bPATH\b|\bpermissions?\b|--version|TC_ACTION|--check|install-cli|needs-install|blocked|retry/i, route);
   }
 });
 
 test("test-ruling: TC-3249 quickstart route-on", () => {
-  const intro = cliOwnerIntro;
-  const routeOn = cliRouteOn;
+  const destinations = ["apps", "share", "publish", "secrets", "chat", "feed", "courier", "setup"];
   for (const route of minimalClients.keys()) {
     const text = readFileSync(join(root, "_site/connect", `${route}.md`), "utf8");
-    assert.ok(text.includes(intro), `${route}: owner intro`);
-    assert.ok(text.includes(routeOn), `${route}: route-on guides`);
+    assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
+    for (const destination of destinations) assert.ok(text.includes(`https://agents.tinycloud.xyz/${destination}`), `${route}: ${destination}`);
+    assert.match(text, /continue the owner's original task/, route);
     assert.ok(text.includes("https://agents.tinycloud.xyz/apps"), `${route}: apps link`);
     assert.ok(!text.trimEnd().endsWith("Then continue the owner's request."), `${route}: bare ending`);
   }
@@ -198,8 +188,8 @@ test("tc-apps onboards generic apps first and keeps Health Log on its dedicated 
 //   a client-selection list, or a shell fallback; inline `FILE.md` references resolve inside a skill;
 // - shell inputs are literal .md/.sh/.mjs/.js/.json names on local-path probe/read/run lines;
 // - an input is available when an earlier block on its page creates it or its block has a built same-origin fallback.
-// Conditional undo/migration branches are allow-listed below with one-line reasons. TC-3559's existing
-// fresh-machine gaps have their own list, so any newly unmatched input still fails this test.
+// Conditional undo/migration branches are allow-listed below with one-line reasons. Known fresh-machine gaps
+// go in their own list (empty since TC-3559), so any newly unmatched input still fails this test.
 test("every home-page hero route supplies the local files its shell blocks read", () => {
   const origin = "https://agents.tinycloud.xyz";
   const work = home();
@@ -227,11 +217,11 @@ test("every home-page hero route supplies the local files its shell blocks read"
   const loadSkill = "async function loadSkill(skill) {\n";
   const loadFiles = "  let files;\n  if (skill.tarball) {";
   const expandLocal = "  if (!skill.tarball) {\n    // Repo-authored skills";
-  const transformCourier = '  if (skill.short === "courier") {';
+  const transformCourier = /  if \((skill\.short === "courier"(?: \|\| skill\.short === "cli")?)\) \{/g;
   assert.equal(builder.split(loadSkill).length, 2, "loadSkill insertion point");
   assert.equal(builder.split(loadFiles).length, 2, "tarball load insertion point");
   assert.equal(builder.split(expandLocal).length, 2, "local skill expansion insertion point");
-  assert.equal(builder.split(transformCourier).length, 3, "Courier transform insertion points");
+  assert.equal([...builder.matchAll(transformCourier)].length, 2, "Courier/CLI transform insertion points");
   builder = builder.replace(
     loadSkill,
     `${loadSkill}  if (skill.tarball) {\n` +
@@ -245,7 +235,7 @@ test("every home-page hero route supplies the local files its shell blocks read"
       "  let files;\n  if (skill.offlineExpanded) {\n    files = walk(skill.dir).map((path) => [path.slice(skill.dir.length + 1), readFileSync(join(ROOT, path))]);\n  } else if (skill.tarball) {",
     )
     .replace(expandLocal, "  if (!skill.tarball && !skill.offlineExpanded) {\n    // Repo-authored skills")
-    .replaceAll(transformCourier, '  if (skill.short === "courier" && !skill.offlineExpanded) {');
+    .replace(transformCourier, '  if (($1) && !skill.offlineExpanded) {');
   writeFileSync(builderPath, builder);
   const built = spawnSync(process.execPath, [builderPath], {
     cwd: copy,
@@ -359,15 +349,7 @@ test("every home-page hero route supplies the local files its shell blocks read"
     }
     return false;
   };
-  const knownGaps = [
-    { page: "skills/apps/TINY-APPS.md", file: "app-context.mjs", block: "recipes --catalog --write", reason: "TC-3559: Recipes has no served app-context.mjs fallback." },
-    { page: "skills/apps/CONTEXT.md", file: "app-context.mjs", block: "context --sql", reason: "TC-3559: context SQL check has no served app-context.mjs fallback." },
-    { page: "skills/apps/CONTEXT.md", file: "session-check.sh", block: "session-check.sh\" remove", reason: "TC-3559: context cleanup has no served session-check.sh fallback." },
-    { page: "skills/apps/SQL.md", file: "app-context.mjs", block: "'<APP>' --sql --write", reason: "TC-3559: SQL setup has no served app-context.mjs fallback." },
-    { page: "skills/apps.md", file: "app-context.mjs", block: "'<APP>' --write", reason: "TC-3559: generic app setup has no served app-context.mjs fallback." },
-    { page: "skills/apps.md", file: "CONTEXT.md", block: "cat \"$d/CONTEXT.md\"", reason: "TC-3559: context dispatch has no served CONTEXT.md fallback." },
-    { page: "skills/apps.md", file: "layout.sh", block: "layout.sh\" '<APP>'", reason: "TC-3559: layout detection has no served layout.sh fallback." },
-  ];
+  const knownGaps = [];
   const optional = [
     { page: "apps", file: "owner-undo.sh", block: "OWNER_UNDO_PID", reason: "Undo is best-effort when the optional local helper is installed." },
     { page: "apps", file: "session-check.sh", block: "session-check.sh\" remove", reason: "Undo removes optional local session instructions only when installed." },
@@ -476,6 +458,73 @@ test("apps route reaches every file needed for a first meal without a local skil
   assert.deepEqual(referencedHelpers, new Set(["announce.sh", "app-context.mjs", "healthlog-context.mjs", "owner-grant.sh"]));
 });
 
+test("apps paths without a local skill read CONTEXT.md and run layout.sh, app-context.mjs and session-check.sh from the served files", () => {
+  const site = join(root, "_site");
+  const remote = "https://agents.tinycloud.xyz/skills/apps";
+  const pages = Object.fromEntries(["skills/apps.md", "skills/apps/CONTEXT.md", "skills/apps/SQL.md", "skills/apps/TINY-APPS.md"]
+    .map((page) => [page, readFileSync(join(site, page), "utf8")]));
+  const servedBlock = (page, needle) => {
+    const found = [...pages[page].matchAll(/^ {0,3}```sh\n([\s\S]*?)\n {0,3}```/gm)].map((match) => match[1]).filter((body) => body.includes(needle));
+    assert.equal(found.length, 1, `${page}: ${needle}`);
+    return found[0];
+  };
+  const missingCli = "/nonexistent/tinycloud";
+  // layout.sh takes its CLI from TC_BIN, so give it a stand-in that has no profile (CI has no `tinycloud` on PATH).
+  const noProfileCli = join(home(), "tinycloud");
+  executable(noProfileCli, "echo 'PROFILE_NOT_FOUND: no profile' >&2\nexit 1");
+  const layoutWord = /^(?:new|legacy|ask|check-failed)\n$/;
+  const run = (script, base, dir = home()) => {
+    const state = join(dir, "state");
+    const filled = script.replaceAll("<STATE>", state).replaceAll("<TC_BIN>", missingCli).replaceAll("<APP>", "notes").replaceAll(remote, base);
+    return { state, result: shell(filled, { HOME: dir, TC_BIN: noProfileCli }) };
+  };
+  const local = `file://${join(site, "skills/apps")}`;
+  const helpers = [
+    { page: "skills/apps.md", needle: "'<APP>' --write", dir: "served-app-context", files: ["app-context.mjs"] },
+    { page: "skills/apps.md", needle: "layout.sh\" '<APP>'", dir: "served-layout", files: ["layout.sh", "app-context.mjs"], stdout: layoutWord },
+    { page: "skills/apps/CONTEXT.md", needle: "context --sql", dir: "served-app-context", files: ["app-context.mjs"] },
+    { page: "skills/apps/CONTEXT.md", needle: "session-check.sh\" remove", dir: "served-session-check", files: ["session-check.sh"], stdout: /^$/ },
+    { page: "skills/apps/SQL.md", needle: "'<APP>' --sql --write", dir: "served-app-context", files: ["app-context.mjs"] },
+    { page: "skills/apps/TINY-APPS.md", needle: "recipes --catalog --write", dir: "served-app-context", files: ["app-context.mjs"] },
+  ];
+  for (const { page, needle, dir, files, stdout } of helpers) {
+    const script = servedBlock(page, needle);
+    const { state, result } = run(script, local);
+    for (const file of files) assert.deepEqual(readFileSync(join(state, dir, file)), readFileSync(join(site, "skills/apps", file)), `${page} ${needle}: ${file}`);
+    if (stdout === undefined) {
+      // app-context.mjs ran: the stand-in CLI path doesn't exist, so the served helper reports that.
+      assert.notEqual(result.status, 0, `${page} ${needle}`);
+      assert.match(result.stderr, /^APP_CONTEXT_FAILED: ENOENT$/m, `${page} ${needle}`);
+    } else {
+      assert.equal(result.status, 0, `${page} ${needle}: ${result.stderr}`);
+      assert.match(result.stdout, stdout, `${page} ${needle}`);
+    }
+    assert.deepEqual(readdirSync(state).filter((name) => name.startsWith(`${dir}.`)), [], `${page} ${needle}: temp dir left`);
+
+    // A failed fetch stops before running anything and leaves no helper folder.
+    const failed = run(script, `file://${join(home(), "missing")}`);
+    assert.notEqual(failed.result.status, 0, `${page} ${needle}`);
+    assert.doesNotMatch(failed.result.stdout + failed.result.stderr, /APP_CONTEXT_FAILED|^(?:new|legacy|ask|check-failed)$/m, `${page} ${needle}`);
+    assert.deepEqual(readdirSync(failed.state), [], `${page} ${needle}`);
+
+    // A local skill folder still wins, and nothing is fetched.
+    const withSkill = home();
+    const skill = join(withSkill, ".agents/skills/tc-apps");
+    mkdirSync(skill, { recursive: true });
+    for (const file of files) writeFileSync(join(skill, file), file.endsWith(".mjs") ? "console.log('local');\n" : "echo local\n");
+    const localRun = run(script, `file://${join(withSkill, "missing")}`, withSkill);
+    assert.equal(localRun.result.status, 0, `${page} ${needle}: ${localRun.result.stderr}`);
+    assert.equal(localRun.result.stdout, "local\n", `${page} ${needle}`);
+    assert.equal(existsSync(localRun.state), false, `${page} ${needle}`);
+  }
+
+  const context = servedBlock("skills/apps.md", "cat \"$d/CONTEXT.md\"");
+  const read = run(context, local);
+  assert.equal(read.result.status, 0, read.result.stderr);
+  assert.equal(read.result.stdout, readFileSync(join(site, "skills/apps/CONTEXT.md"), "utf8"));
+  assert.notEqual(run(context, `file://${join(home(), "missing")}`).result.status, 0);
+});
+
 
 test("served setup pages keep code fences balanced", () => {
   const pages = ["cli", "onboarding.md", "setup", "agent", "apps", "connect.md", "chat", "feed", "publish", "share", "secrets", "courier", "openkey"];
@@ -533,9 +582,9 @@ test("Courier selection resolves saved TC_BIN before approval and preserves proc
     const saved = scenario === "private" ? join(dir, ".local/share/tinycloud/cli/node_modules/.bin/tinycloud") : join(bin, "saved-cli");
     const override = join(bin, "process-cli");
     mkdirSync(dirname(saved), { recursive: true });
-    executable(saved, `case "$*" in --version) echo ${scenario === "old" || scenario === "private" ? "1.5.2" : "1.8.0"} ;; esac`);
-    executable(override, 'case "$*" in --version) echo 1.8.0 ;; esac');
-    executable(join(bin, "npx"), `case "$*" in "--prefix ${dir} -y -p @tinycloud/cli@1.8.0 tinycloud --version") echo 1.8.0 ;; *) exit 90 ;; esac`);
+    executable(saved, `case "$*" in --version) echo ${scenario === "old" || scenario === "private" ? "1.5.2" : "1.11.0"} ;; esac`);
+    executable(override, 'case "$*" in --version) echo 1.11.0 ;; esac');
+    executable(join(bin, "npx"), `case "$*" in "--prefix ${dir} -y -p @tinycloud/cli@1.11.0 tinycloud --version") echo 1.11.0 ;; *) exit 90 ;; esac`);
     const envFile = join(dir, "owner/agent.env");
     const config = join(dir, ".config/tinycloud");
     mkdirSync(config, { recursive: true, mode: 0o700 });
@@ -572,7 +621,7 @@ test("Courier preview resolver preserves an explicitly selected binary and check
     mkdirSync(join(dir, ".agents/skills/courier"), { recursive: true });
     writeFileSync(join(dir, ".agents/skills/courier/SKILL.md"), "");
     const body = `case "$*" in
-      --version) ${scenario === "broken" ? "exit 23" : `echo ${scenario === "old" ? "1.5.2" : "1.8.0"}`} ;;
+      --version) ${scenario === "broken" ? "exit 23" : `echo ${scenario === "old" ? "1.5.2" : "1.11.0"}`} ;;
       "courier --help") printf '%s\\n' '  start [--new subject | --session id]' '  invite --session id --mode same-owner|anyone --consent' '  invite serve id' ${scenario === "no-join" ? "" : "'  join link --consent'"} ;;
       *) exit 90 ;;
     esac`;
@@ -602,7 +651,7 @@ test("Courier without TC_BIN uses the pinned home-prefix CLI for probes and setu
 printf '%s\\n' "$*" >> ${JSON.stringify(calls)}
 shift 6
 case "$*" in
-  --version) echo 1.8.0 ;;
+  --version) echo 1.11.0 ;;
   "courier --help") printf '%s\\n' '  start ' '  invite --session ' '  invite serve ' '  join ' ;;
   "courier init --request") echo '{"openkeyUrl":"https://openkey.so/a/test"}' ;;
   *) exit 90 ;;
@@ -612,7 +661,7 @@ ${beforeApproval}
 ${cliCheck}
 ${setup}`, { HOME: dir, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin` });
   assert.equal(result.status, 0, result.stderr);
-  const prefix = `--prefix ${dir} -y -p @tinycloud/cli@1.8.0 tinycloud`;
+  const prefix = `--prefix ${dir} -y -p @tinycloud/cli@1.11.0 tinycloud`;
   assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), [
     `${prefix} --version`,
     `${prefix} --version`,
@@ -849,7 +898,7 @@ test("Courier invite block prints INVITATION_ID and a send-the-link NEXT line on
 test("the pinned CLI's Courier ends an unclaimed invite wait with exit 1 [invite-pending], and --wait is 1–604800 s", () => {
   const bundle = readFileSync(join(root, "node_modules/@tinycloud/cli/dist/courier-entry.js"), "utf8");
   assert.ok(bundle.includes('throw new CourierError("invite-pending", `No claim received. Resume with courier invite serve ${body.id}; the same invitation and winner reservation are preserved.`);'));
-  assert.ok(bundle.includes('throw new CourierError("invite-expired", "Invitation expired; no session was created or substituted.");'));
+  assert.ok(bundle.includes('throw new CourierError("invite-expired", `Invitation expired; no session was created or substituted.${hint}`);'));
   assert.ok(bundle.includes('throw new CourierError("invite-pending", "Issuer has not completed pairing yet. Ask them to resume invite serve, then join the same link; no different session was created.");'));
   assert.ok(bundle.includes('if (!Number.isInteger(value2) || value2 < 1 || value2 > 604800)'));
   assert.match(bundle, /console\.error\(`\$\{programName\(\)\}: \$\{info\.code \? `\[\$\{info\.code\}\] ` : ""\}\$\{info\.message\}`\);\n\s*return 1;/);
@@ -877,7 +926,7 @@ const requested = (issued, courierHome, surface) => {
 };
 // The real-CLI tests run the pinned CLI; COURIER_TEST_TC points them at a candidate build before a pin bump.
 const COURIER_CLI = process.env.COURIER_TEST_TC || join(root, "node_modules/.bin/tinycloud");
-// js-sdk #821 (TC-2300) adds `courier init --wait`; the pinned 1.8.0 has it. A COURIER_TEST_TC without it skips the real-CLI test.
+// js-sdk #821 (TC-2300) adds `courier init --wait`; the pinned 1.11.0 has it. A COURIER_TEST_TC without it skips the real-CLI test.
 const COURIER_SHORT_LINK = spawnSync(COURIER_CLI, ["courier", "--help"], { encoding: "utf8" }).stdout?.includes("init [--request | --wait") ?? false;
 const OPENKEY = "https://openkey.example.invalid";
 const LINKS_API = "https://links.example.invalid";

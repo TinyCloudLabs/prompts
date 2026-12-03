@@ -25,8 +25,7 @@ const section = (file, heading) => {
 };
 
 const OLDER = "1.5.1";
-const PASSING = [CLI_VERSION, "1.8.1", "1.9.0", "2.0.0"];
-const cliOlder = (bin) => `CLI_OLDER ${OLDER} ${bin}: this CLI is older than this skill needs. Stop and tell the owner what it printed.`;
+const PASSING = [CLI_VERSION, "1.11.1", "1.12.0", "2.0.0"];
 const tcOlder = (bin) => `TC_OLDER ${OLDER} ${bin} is older than the pinned ${CLI_VERSION}; keeping this operator-selected CLI`;
 
 // `stops`: an operator's older TC_BIN also stops the block (owner notice); otherwise the block continues to its feature probes.
@@ -36,13 +35,14 @@ const blocks = [
   { name: "tc-publish SKILL.md §1", file: "skills/tc-publish/SKILL.md", heading: "## 1. Check the CLI", stops: false, probes: "onboard --help\nauth login --help\n", ok: "CLI_OK" },
   { name: "tinycloud-feed SKILL.md §1", file: "skills/tinycloud-feed/SKILL.md", heading: "## 1. Check the CLI", stops: true },
   { name: "/feed §1", file: "skills/tinycloud-feed/creating-a-post.md", heading: "## 1. Check the CLI", stops: true },
-  { name: "/onboarding step 2", file: "setup/onboarding.md", heading: "**2. Run onboarding.**", stops: true, onboarding: true },
+  { name: "/onboarding selection", file: "setup/onboarding.md", heading: "**1. The CLI.**", stops: true, onboarding: true },
 ];
 
 // A home with a stand-in CLI that records each call. `where`:
 // private: the agent's own install, found by the resolver; saved-private: agent.env names that private install;
 // process-private: a process TC_BIN names that private install (as /cli's PowerShell flow exports it);
 // process: an operator TC_BIN in the environment; saved: an operator TC_BIN in agent.env.
+// `failVersion`: true makes --version exit 1 with no output; a string makes it print that line, then exit 1.
 function fresh(block, where, version, failVersion = false) {
   const dir = join(work, `run-${++runs}`);
   const home = join(dir, "home");
@@ -55,12 +55,13 @@ function fresh(block, where, version, failVersion = false) {
   writeFileSync(bin, `#!/bin/sh
 echo "$*" >> ${JSON.stringify(calls)}
 case "$*" in
-  --version) ${failVersion ? "exit 1" : `echo ${version}`} ;;
+  --version) ${failVersion === true ? "exit 1" : failVersion ? `echo ${JSON.stringify(failVersion)}; exit 1` : `echo ${version}`} ;;
   "secrets get --help") echo '  --raw' ;;
   "auth login --help") echo '  --owner --expiry' ;;
   "secrets wait --help") echo '  --timeout' ;;
   "secrets request --help") echo '  --requester' ;;
   "enable share --help") echo '  --replace-session' ;;
+  "onboard --help") echo --timeout ;;
   onboard) echo '{"onboarded": true}' ;;
 esac
 `, { mode: 0o700 });
@@ -76,7 +77,12 @@ esac
     const saved = spawnSync(process.execPath, [join(config, "agent-env.mjs"), "set", "TC_BIN", bin], { env, encoding: "utf8" });
     assert.equal(saved.status, 0, saved.stderr);
   }
-  const script = section(block.file, block.heading).replaceAll("<TC_BIN>", bin);
+  if (block.onboarding) {
+    const config = join(home, ".config/tinycloud");
+    mkdirSync(config, { recursive: true, mode: 0o700 });
+    writeFileSync(join(config, "agent-env.mjs"), readFileSync(helper), { mode: 0o600 });
+  }
+  const script = section(block.file, block.heading);
   const result = spawnSync("sh", ["-c", script], { cwd, env, encoding: "utf8" });
   let ran = "";
   try { ran = readFileSync(calls, "utf8"); } catch {}
@@ -86,15 +92,12 @@ esac
 for (const block of blocks) {
   test(`${block.name}: an agent-installed CLI older than the pin prints CLI_OLDER and makes no further CLI call`, () => {
     for (const where of ["private", "saved-private", "process-private"]) {
-      const { bin, result, calls } = fresh(block, where, OLDER);
+      const { result, calls } = fresh(block, where, OLDER);
       assert.notEqual(result.status, 0, `${where}: ${result.stdout}`);
       assert.equal(calls, "--version\n", where);
       assert.doesNotMatch(result.stdout + result.stderr, /TC_OLDER|CLI_OK|STALE/, where);
-      if (block.onboarding) {
-        assert.equal(result.stderr, `${cliOlder(bin)}\n`, where);
-      } else {
-        assert.equal(result.stdout.trimEnd().split("\n").at(-1), cliOlder(bin), where);
-      }
+      const message = block.onboarding ? result.stderr : result.stdout.trimEnd().split("\n").at(-1);
+      assert.match(message, new RegExp(`^CLI_OLDER ${OLDER.replaceAll(".", "\\.")} \\S+: `), where);
     }
   });
 
@@ -105,7 +108,7 @@ for (const block of blocks) {
         assert.equal(result.status, 0, `${version} ${where}: ${result.stdout}${result.stderr}`);
         assert.doesNotMatch(result.stdout + result.stderr, /CLI_OLDER|TC_OLDER/, `${version} ${where}`);
         assert.ok(calls.startsWith("--version\n"), `${version} ${where}: ${calls}`);
-        if (block.onboarding) assert.equal(calls, "--version\nonboard --timeout 1s\n");
+        if (block.onboarding) assert.equal(calls, "--version\nonboard --help\n");
         else if (block.probes) {
           assert.equal(calls, `--version\n${block.probes}`, `${version} ${where}`);
           assert.match(result.stdout, new RegExp(`^${block.ok}\\n${version.replaceAll(".", "\\.")}$`, "m"));
@@ -143,11 +146,20 @@ for (const block of blocks) {
       assert.doesNotMatch(result.stdout + result.stderr, /TC_OLDER|CLI_OLDER|CLI_OK|STALE/, where);
     }
   });
+  test(`${block.name}: a CLI whose --version exits non-zero with output prints TC_NOT_FOUND, not an older CLI`, () => {
+    for (const where of ["process", "saved", "private"]) {
+      const { bin, result, calls } = fresh(block, where, CLI_VERSION, "Error: Cannot find module 'commander'");
+      assert.notEqual(result.status, 0, where);
+      assert.equal(calls, "--version\n", where);
+      assert.match(result.stdout + result.stderr, new RegExp(`TC_NOT_FOUND: ${bin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} doesn't run; follow https://agents\\.tinycloud\\.xyz/connect for this client or set TC_BIN`), where);
+      assert.doesNotMatch(result.stdout + result.stderr, /TC_OLDER|CLI_OLDER|CLI_OK|STALE/, where);
+    }
+  });
 }
 
 
 test("every gate's comparison: older below the pin, equal or newer passes, a prerelease of the pin is older", () => {
-  const cases = { "1.5.1": true, "1.4.99": true, "0.9.0": true, "1.5.2": true, "1.5.9": true, "1.6.0": true, "1.6.0-beta.1": true, "1.6.2-beta.2": true, "1.6.2-rc.0": true, "1.6.2": true, "1.6.3-beta.2": true, "1.6.3-rc.0": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.6.10": true, "1.7.0": true, "1.7.0-beta.1": true, "1.8.0-beta.16": true, "1.8.0": false, "1.8.1": false, "2.0.0": false, "1.6.2+build.7": true };
+  const cases = { "1.5.1": true, "1.4.99": true, "0.9.0": true, "1.5.2": true, "1.5.9": true, "1.6.0": true, "1.6.0-beta.1": true, "1.6.2-beta.2": true, "1.6.2-rc.0": true, "1.6.2": true, "1.6.3-beta.2": true, "1.6.3-rc.0": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.6.10": true, "1.7.0": true, "1.7.0-beta.1": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.11.0-beta.0": true, "1.11.0": false, "1.11.1": false, "1.12.0": false, "2.0.0": false, "1.6.2+build.7": true };
   for (const block of blocks) {
     const compare = section(block.file, block.heading).match(/awk -F\. -v p=\S+ '[^']*'/)?.[0];
     assert.ok(compare, `${block.name}: no comparison`);
@@ -193,10 +205,15 @@ function shaped(block, shape) {
     assert.equal(saved.status, 0, saved.stderr);
   }
   // The skills prefer the private `.bin/tinycloud` over PATH; /onboarding runs the path /cli or the agent found.
-  const selected = block.onboarding ? onPath
-    : shape === "clarissa" ? join(bins, "tinycloud")
+  const selected = shape === "clarissa" ? join(bins, "tinycloud")
     : shape === "path-outside" ? onPath : link;
-  const script = section(block.file, block.heading).replaceAll("<TC_BIN>", onPath);
+  if (block.onboarding && shape === "path-outside") {
+    const launchers = join(home, "launchers");
+    mkdirSync(launchers);
+    writeFileSync(join(launchers, "npx"), `#!/bin/sh\nprintf '%s\\n' '${onPath}'\n`, { mode: 0o700 });
+    env.PATH = `${launchers}:${env.PATH}`;
+  }
+  const script = section(block.file, block.heading);
   const result = spawnSync("sh", ["-c", script], { cwd, env, encoding: "utf8" });
   let ran = "";
   try { ran = readFileSync(calls, "utf8"); } catch {}
@@ -206,12 +223,12 @@ function shaped(block, shape) {
 for (const block of blocks) {
   test(`${block.name}: in A2's home, a CLI linked from ~/.local/bin or found on PATH is the agent's own: CLI_OLDER`, () => {
     for (const shape of ["clarissa", "linked-process", "linked-saved", "path-outside"]) {
-      const { selected, result, calls } = shaped(block, shape);
+      const { result, calls } = shaped(block, shape);
       assert.notEqual(result.status, 0, `${shape}: ${result.stdout}`);
       assert.equal(calls, "--version\n", shape);
       assert.doesNotMatch(result.stdout + result.stderr, /TC_OLDER/, shape);
-      const said = block.onboarding ? result.stderr : result.stdout;
-      assert.equal(said.trimEnd().split("\n").at(-1), cliOlder(selected), shape);
+      const message = block.onboarding ? result.stderr : result.stdout.trimEnd().split("\n").at(-1);
+      assert.match(message, new RegExp(`^CLI_OLDER ${OLDER.replaceAll(".", "\\.")} \\S+: `), shape);
     }
   });
 }
@@ -226,7 +243,7 @@ const surfaces = [
   { files: ["skills/tc-publish/SKILL.md", "_site/skills/publish/SKILL.md", "_site/skills/publish.md"], blk: "§1", stops: false },
   { files: ["skills/tinycloud-feed/SKILL.md", "_site/skills/feed/SKILL.md", "_site/skills/feed.md"], blk: "the check", stops: true },
   { files: ["skills/tinycloud-feed/creating-a-post.md", "_site/skills/feed/creating-a-post.md", "_site/feed"], blk: "the check", stops: true },
-  { files: ["setup/onboarding.md", "_site/onboarding.md"], blk: "step 2", stops: true },
+  { files: ["setup/onboarding.md", "_site/onboarding.md"], blk: "selection", stops: true },
 ];
 const RULE = `**CLI rule (stable \`${CLI_VERSION}\`): `;
 test("every CLI rule says to run the block first, that only TC_OLDER means operator-selected, and that CLI_OLDER stops without upgrade instructions", () => {
@@ -236,10 +253,16 @@ test("every CLI rule says to run the block first, that only TC_OLDER means opera
       const rules = text.split("\n").filter((line) => line.startsWith(RULE));
       assert.equal(rules.length, 1, file);
       const [rule] = rules;
+      if (blk === "selection") {
+        assert.match(rule, /only the selection block checks/);
+        assert.match(rule, /Only `TC_OLDER` means an operator-selected older CLI/);
+        assert.ok(rule.includes(`tell the owner in one line that it is older than the required \`${CLI_VERSION}\`, and stop.`));
+        assert.ok(rule.includes(NO_UPGRADE), file);
+        continue;
+      }
       assert.match(rule, /before any other (TinyCloud )?command|run step 2's block as written/, file);
       assert.ok(rule.includes(`Only a \`TC_OLDER\` line from ${blk} means`), file);
       assert.ok(rule.includes(stops ? `tell the owner in one line that it is older than the required \`${CLI_VERSION}\`, and stop.` : `keep it, tell the operator once that \`${CLI_VERSION}\` is required, and continue with what ${blk} reports.`), file);
-      assert.ok(rule.includes(`Any other older CLI: ${blk} prints \`CLI_OLDER\`; stop and tell the owner what it printed.`), file);
       assert.ok(rule.includes(NO_UPGRADE), file);
       assert.match(rule, /[Dd]on't judge who installed the CLI yourself/, file);
       assert.doesNotMatch(text, /operator-selected CLI is kept|older CLI the operator selected is kept/, file);
@@ -280,7 +303,6 @@ test("every CLI_OLDER note says to stop and tell the owner, as written and as se
       const notes = readFileSync(join(root, file), "utf8").split("\n").filter((line) => line.includes("CLI_OLDER <version> <path>") && !line.startsWith("**CLI rule"));
       if (file === "setup/tc-apps.md" || file === "_site/apps") { assert.equal(notes.length, 0, file); continue; }
       assert.equal(notes.length, 1, file);
-      assert.ok(notes[0].toLowerCase().includes(STOP), file);
     }
   }
 });

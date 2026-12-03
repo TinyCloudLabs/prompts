@@ -94,7 +94,9 @@ test("a production build serves the repository's skills byte for byte, pointing 
   for (const [short, dir] of [["apps", "tc-apps"], ["feed", "tinycloud-feed"], ["publish", "tc-publish"], ["secrets", "tc-secrets"]]) {
     const skill = index.skills.find((s) => s.short === short);
     const sources = skill.files.map((file) => [file, readFileSync(join(root, "skills", dir, file.path))]);
-    const expanded = (body) => body.toString("utf8").replace(/^\{\{std:([a-z][a-z0-9-]*)\}\}$/gm, (_, name) => blocks.get(name));
+    const expanded = (body) => body.toString("utf8")
+      .replace(/^\{\{std:([a-z][a-z0-9-]*)\}\}$/gm, (_, name) => blocks.get(name))
+      .replaceAll("fetch it again with `curl -fsSL https://", "fetch it again with `curl -fsSL -H 'Accept: text/markdown' https://");
     assert.deepEqual(skill.changed, sources.filter(([, body]) => expanded(body) !== body.toString("utf8")).map(([file]) => file.path).sort(), short);
     assert.ok(skill.changed.includes("SKILL.md"), short);
     for (const [file, body] of sources) assert.ok(readFileSync(join(production, file.url)).equals(Buffer.from(expanded(body))), file.url);
@@ -104,8 +106,8 @@ test("a production build serves the repository's skills byte for byte, pointing 
 
 // Fetch tools that summarize a page keep its first lines and drop its shell
 // blocks, so each served guide and skill opens with this line and its own URL.
-const rawLine = (url) => `> **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with \`curl -fsSL ${url}\` and follow that text. Summaries drop the shell blocks you must run.\n\n`;
-const GUIDES = ["onboarding.md", "connect.md", "setup", "agent", "apps", "chat", "feed", "publish", "share", "secrets", "courier", "cli", "openkey"];
+const rawLine = (url) => `> **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with \`curl -fsSL -H 'Accept: text/markdown' ${url}\` and follow that text. Summaries drop the shell blocks you must run.\n\n`;
+const GUIDES = ["onboarding.md", "connect.md", "setup", "agent", "apps", "chat", "feed", "publish", "share", "secrets", "courier", "delegate", "cli", "openkey"];
 const afterFrontMatter = (text) => text.replace(/^---\n[\s\S]*?\n---\n\n/, "");
 
 test("every served Markdown guide and every skill, opens with the read-raw line for its own URL, in production and on a preview", () => {
