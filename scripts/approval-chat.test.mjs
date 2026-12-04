@@ -28,8 +28,9 @@ test("bundled-skill overlays do not reintroduce a card approval fallback", () =>
 for (const path of routes) {
   test(`${path} routes approvals to agent chat and stops when no owner chat exists`, () => {
     const text = read(path);
-    assert.match(text, /(?:only|in) (?:the |a |your )?(?:private )?agent chat/i);
-    assert.match(text, /(?:no|without|don't have)[^\n.]*chat[^\n.]*stop[^\n.]*ask[^\n.]*owner[^\n.]*open[^\n.]*chat/i);
+    assert.match(text, /(?:only|in) (?:the |a |your )?private (?:agent )?chat\b/i);
+    assert.match(text, /(?:no|without|don't have)[^\n.]*chat[^\n.]*stop[^\n.]*ask[^\n.]*owner[^\n.]*open (?:a chat|one), without sending the link\b/i);
+    assert.match(text, /never (?:put them )?on a card\b/i);
   });
 }
 
@@ -44,8 +45,9 @@ test("built guides and installed-skill downloads preserve chat-only approval rou
     for (const path of ["feed", "skills/feed.md", "skills/feed/SKILL.md", "skills/feed/creating-a-post.md", "courier", "skills/courier/SKILL.md", "skills/courier/start.md", "onboarding.md", "skills/cli/AUTH.md"]) {
       const text = readFileSync(join(repo, "_site", path), "utf8");
       assert.deepEqual(findings(path, text), [], path);
-      assert.match(text, /(?:only|in) (?:the |a |your )?(?:private )?agent chat/i, path);
-      assert.match(text, /(?:no|without|don't have)[^\n.]*chat[^\n.]*stop[^\n.]*ask[^\n.]*owner[^\n.]*open[^\n.]*chat/i, path);
+      assert.match(text, /(?:only|in) (?:the |a |your )?private (?:agent )?chat\b/i, path);
+      assert.match(text, /(?:no|without|don't have)[^\n.]*chat[^\n.]*stop[^\n.]*ask[^\n.]*owner[^\n.]*open (?:a chat|one), without sending the link\b/i, path);
+      assert.match(text, /never (?:put them )?on a card\b/i, path);
     }
   } finally {
     rmSync(work, { recursive: true, force: true });

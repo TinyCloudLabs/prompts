@@ -8,9 +8,9 @@
 <!-- std:errors -->
 **Exit codes and owner lines.** This table applies to the CLI approval commands `onboard`, `auth grant`, `auth login` without `--paste`, and `auth request --grant`. Codes named by a guide itself, such as `SPACE_SETUP_PENDING`, follow that guide. Commands under **Exceptions** have their own codes.
 
-**Approval links: agent chat only.** Send complete OpenKey approval links only in the private agent chat with the owner, never on a card, Feed post, board, ticket or inbox. TinyCloud One removes one-tap links, including their key fragments; `--paste` is not a workaround for card filtering. If no private agent chat with the owner exists, stop and ask the owner to open a chat. Use one-tap approval in a live conversation, without `--paste`; `onboard` has no code flow.
+**Approval links: agent chat only.** Send OpenKey approval links only in your private chat with the owner. Never put them on a card, Feed post, board, ticket or inbox: TinyCloud One removes them from cards, and anyone signed in to OpenKey who sees a link can approve it. If you have no private chat with the owner, stop and ask the owner to open one, without sending the link. Don't use `--paste` to get around this. In a live conversation use one-tap approval, without `--paste`; `onboard` has no code flow.
 
-If the owner explicitly chooses the manual code flow in agent chat, run `auth login --paste` or `auth request --grant --paste`. With no code on stdin it prints the link and exits with `PASTE_CODE_MISSING` instead of waiting, so no watcher has to keep running. Send that link only in the same private agent chat: anyone signed in to OpenKey who sees it can approve it, and you would get that person's grant. The owner sends the code (valid once, for 5 minutes) straight back to you in that chat, never as a public comment; run the same command with it on stdin. It tells you the approval is done and carries what you need. Then check that the approved account is the owner you expected, and stop if not: `tinycloud --profile <profile> auth whoami --json` shows `ownerDid`; for Courier it is in the `"ok": true` JSON `init` prints.
+Only if the owner chooses the manual code flow in chat, run `auth login --paste` or `auth request --grant --paste`; send its link only in that chat. The owner sends back a code (valid once, for 5 minutes); rerun the same command with the code on stdin, then check that the approving account is the expected owner and stop if not: `tinycloud --profile <profile> auth whoami --json` shows `ownerDid`; for Courier it is in the `"ok": true` JSON `init` prints.
 
 | Exit | Means | Do |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ If the owner explicitly chooses the manual code flow in agent chat, run `auth lo
 
 Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `"changed": true` means the grant is saved; `"changed": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid.
 
-Approval links belong only in the private agent chat with the owner. Without that chat, stop and ask the owner to open a chat; do not switch to `--paste` to put an approval on a card.
+Send the link as in "Approval links: agent chat only" above.
 - Meetings (`tinychat-retrieval`): it reports statuses, not these codes, and still asks for the code OpenKey shows. The meetings guide says how.
 - Helper scripts (`agent-env.mjs`, the apps skill's `.sh` helpers) have their own exit codes, listed where they run. For example, `layout.sh` exits 3 when `jq` is missing.
 
