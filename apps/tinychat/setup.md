@@ -45,7 +45,7 @@ If the caller supplied separate app context with an `expectedOwner`, write it to
   node "$PACK/scripts/setup.mjs" authorize
   ```
 
-  Send the owner its `approvalUrl` with this line: "Open this link and approve TinyCloud One access, then send me the short code OpenKey shows (like ABCD-EFGH)." When they reply with the code, run this with the code exactly as they sent it:
+  Send the owner its `approvalUrl` in your private chat, with this line: "Open this link and approve TinyCloud One access, then send me the short code OpenKey shows (like ABCD-EFGH)." When they reply with the code, run this with the code exactly as they sent it:
 
   ```sh
   node "$PACK/scripts/setup.mjs" login --code '<the code>'
