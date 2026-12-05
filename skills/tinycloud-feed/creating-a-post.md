@@ -81,7 +81,7 @@ Expect `"imported": true` and permissions on `feed_output_<TOKEN>` and `feed_res
 
 ## 5. Write a card
 
-A card is one JSON object. `tinycloud feed publish` checks these fields:
+A card is one JSON object. `tinycloud feed publish` validates only the outer card (including `choices`), drops unknown top-level fields, and doesn't validate `payload` fields; success doesn't mean the page will render.
 
 | Field | Value |
 | --- | --- |
@@ -136,7 +136,7 @@ Don't add any other `payload` field, such as `payload.sitrep`. TinyCloud One rea
 
 ### Decision
 
-The owner picks one of two to four choices. `kind` is `decision`, `needsResponse` is `true`, and `choices` lists the options. Keep each `label` to the choice itself: don't add "(Recommended)" or similar. To recommend one, say which and why in `body`. The owner can also type their own answer instead of picking.
+Offer two to four choices. This is a guideline; nothing checks it. `kind` is `decision`, `needsResponse` is `true`, and `choices`, not `options`, lists them. Keep each `label` to the choice itself: don't add "(Recommended)" or similar. To recommend one, say which and why in `body`. The owner can also type their own answer instead of picking.
 
 ```json
 {
@@ -215,11 +215,13 @@ Information that needs no answer: a result, progress, or a follow-up on earlier 
 
 A page with an image and several questions, for when you need more than one answer at once or the owner has to see something to answer. `kind` is `page`, `needsResponse` is `true`, and there are no `choices`. `title` is the page's title and `body` its opening words. `payload.page` holds the rest:
 
+TinyCloud One draws the page only when `payload.page.image` is a string and `payload.page.questions` is a list; otherwise it shows a plain card without the page's questions.
+
 | Field | Value |
 | --- | --- |
-| `image` | `https://` URL of the page's image. The owner's browser loads it, so it must be public; `feed publish` doesn't check it. |
+| `image` | Required: a public `https://` URL that returns the image itself. The owner's browser loads it directly; `feed publish` doesn't check the URL. TinyCloud share links don't work here: they need JavaScript to open, and the browser loads this URL as a plain image. |
 | `imageAlt` | What the image shows, in a few words. |
-| `questions` | One to five questions, in order. |
+| `questions` | A list of questions, in order. Keep it to one to five; nothing checks this either. |
 
 Each question:
 
@@ -305,7 +307,7 @@ The owner's answer to a page comes back as one response whose `text` has one lin
 
 TinyCloud One opens on **Needs action**, which lists unanswered cards with `needsResponse: true`. Cards with `needsResponse: false` show under **Information** or **All** in TinyCloud One's view menu.
 
-Before you publish, check each card: `payload.priority` set; `summary` and `agent` set; on a `decision`, a `brief` with all five sections; and `expiresAt` and `deadline` if anything you know about it has a date.
+Before you publish, check each card: `payload.priority` set; `summary` and `agent` set; on a `decision`, a `brief` with all five sections; on a `page`, a public image URL in `payload.page.image` and a `questions` list; and `expiresAt` and `deadline` if anything you know about it has a date.
 
 ### The owner's card.md
 
