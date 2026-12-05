@@ -136,7 +136,7 @@ Don't add any other `payload` field, such as `payload.sitrep`. TinyCloud One rea
 
 ### Decision
 
-Offer two to four choices as advice, not a limit enforced by the CLI or TinyCloud One. `kind` is `decision`, `needsResponse` is `true`, and `choices`, not `options`, lists them. Keep each `label` to the choice itself: don't add "(Recommended)" or similar. To recommend one, say which and why in `body`. The owner can also type their own answer instead of picking.
+Offer two to four choices. This is a guideline; nothing checks it. `kind` is `decision`, `needsResponse` is `true`, and `choices`, not `options`, lists them. Keep each `label` to the choice itself: don't add "(Recommended)" or similar. To recommend one, say which and why in `body`. The owner can also type their own answer instead of picking.
 
 ```json
 {
@@ -219,9 +219,9 @@ TinyCloud One draws the page only when `payload.page.image` is a string and `pay
 
 | Field | Value |
 | --- | --- |
-| `image` | Required: a public `https://` URL that returns the image itself. The owner's browser loads it directly; `feed publish` doesn't check the URL. TinyCloud share links don't work here: their viewer needs JavaScript to decrypt content using the URL fragment. |
+| `image` | Required: a public `https://` URL that returns the image itself. The owner's browser loads it directly; `feed publish` doesn't check the URL. TinyCloud share links don't work here: they need JavaScript to open, and the browser loads this URL as a plain image. |
 | `imageAlt` | What the image shows, in a few words. |
-| `questions` | A list of questions, in order; one to five is advice, not a limit enforced by the CLI or TinyCloud One. |
+| `questions` | A list of questions, in order. Keep it to one to five; nothing checks this either. |
 
 Each question:
 

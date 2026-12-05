@@ -36,11 +36,11 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
   });
 
   test(`TC-4107: ${path} identifies the question count as advice rather than enforcement`, () => {
-    assert.match(page, /\| `questions` \|[^\n]*one to five[^\n]*advice[^\n]*not a limit enforced by the CLI or TinyCloud One/i);
+    assert.match(page, /\| `questions` \|[^\n]*Keep it to one to five[^\n]*nothing checks/i);
   });
 
   test(`TC-4107: ${path} identifies the decision choice count as advice rather than enforcement`, () => {
-    assert.match(decision, /two to four choices[^\n]*advice[^\n]*not a limit enforced by the CLI or TinyCloud One/i);
+    assert.match(decision, /two to four choices[^\n]*guideline[^\n]*nothing checks/i);
   });
 
   test(`TC-4107: ${path} distinguishes decision choices from page options`, () => {
@@ -51,6 +51,6 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
   test(`TC-4107: ${path} requires a direct image URL, not an encrypted share viewer`, () => {
     assert.match(page, /URL that returns the image itself/);
     assert.match(page, /browser loads it directly/);
-    assert.match(page, /TinyCloud share links don't work here[^\n]*JavaScript[^\n]*decrypt[^\n]*URL fragment/);
+    assert.match(page, /TinyCloud share links don't work here[^\n]*JavaScript to open[^\n]*browser loads this URL as a plain image/);
   });
 }
