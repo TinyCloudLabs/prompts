@@ -11,7 +11,7 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
 
   test(`TC-4107: ${path} explains nonblocking publish warnings and replacement`, () => {
     assert.match(text, /warnings starting with "published, but " on stderr and in the JSON `warnings` list/);
-    assert.match(text, /Warnings never block publication/);
+    assert.match(text, /Some problems don't block publishing: the card goes out/);
     for (const field of ["payload.page.image", "payload.page.questions", "payload.priority", "payload.render", "payload.brief"]) {
       assert.ok(text.includes(`\`${field}\``), field);
     }
@@ -22,9 +22,9 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
   test(`TC-4107: ${path} withdraws without discarding earlier answers`, () => {
     assert.match(text, /`tinycloud --profile 'feed-<TOKEN>' feed withdraw --agent '<TOKEN>' --card '<cardId>'`/);
     assert.match(text, /closed, expired revision[\s\S]*under Expired and stops asking/);
-    assert.match(text, /Earlier answers still count/);
+    assert.match(text, /If the owner answers an older copy of the card, that answer is accepted/);
     assert.match(text, /Withdrawing it again changes nothing/);
-    assert.match(text, /Apart from withdrawal, the only later revision/);
+    assert.match(text, /Apart from a withdrawal, the only new revision/);
   });
 
   test(`TC-2205: ${path} preserves editable choices and their answer text`, () => {

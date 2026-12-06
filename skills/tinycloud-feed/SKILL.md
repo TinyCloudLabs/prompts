@@ -88,7 +88,7 @@ Expect `"imported": true` and permissions on `feed_output_<TOKEN>` and `feed_res
 
 ## 5. Write a card
 
-A card is one JSON object. `tinycloud feed publish` refuses a card that fails the outer schema (`INVALID_CARD`, exit 2), naming each failing field and reason. It drops unknown top-level fields. After publishing, it prints warnings starting with "published, but " on stderr and in the JSON `warnings` list: missing `payload.page.image` or `payload.page.questions`, dropped fields, `payload.priority` outside the whole numbers 0–5, unknown `payload.render`, or a missing or malformed decision `payload.brief`. Warnings never block publication; success doesn't mean the page will render.
+A card is one JSON object. `tinycloud feed publish` refuses a card that fails the outer schema (`INVALID_CARD`, exit 2) and names each failing field and why. It drops unknown top-level fields. Some problems don't block publishing: the card goes out, and the CLI prints warnings starting with "published, but " on stderr and in the JSON `warnings` list. They cover a missing `payload.page.image` or `payload.page.questions`; dropped fields; a `payload.priority` that isn't a whole number from 0 to 5; an unknown `payload.render`; and a missing or malformed decision `payload.brief`. A published card may not render as a page, so read the warnings.
 
 | Field | Value |
 | --- | --- |
@@ -337,11 +337,11 @@ tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file card.js
 
 It prints the stored card; TinyCloud One shows it on its next refresh. `feed list --agent '<TOKEN>'` lists the current cards. A published `cardId` + `revision` + `issuanceId` is permanent: publishing it again with the same content changes nothing, and with different content is refused.
 
-Read and fix the warnings, then publish the corrected card with a new `cardId` and add `--supersedes <old cardId>` to the publish command above; it withdraws the old card.
+Read and fix the warnings, then publish the corrected card with a new `cardId`, adding `--supersedes <old cardId>` to the publish command above. This withdraws the old card.
 
-To withdraw a card without replacing it: `tinycloud --profile 'feed-<TOKEN>' feed withdraw --agent '<TOKEN>' --card '<cardId>'`. It publishes a closed, expired revision: TinyCloud One files the card under Expired and stops asking. Earlier answers still count. Withdrawing it again changes nothing.
+To withdraw a card without replacing it: `tinycloud --profile 'feed-<TOKEN>' feed withdraw --agent '<TOKEN>' --card '<cardId>'`. It publishes a closed, expired revision: TinyCloud One files the card under Expired and stops asking. If the owner answers an older copy of the card, that answer is accepted. Withdrawing it again changes nothing.
 
-Publish a card once. Apart from withdrawal, the only later revision you publish is one that adds a reply (§7). Don't edit a card to show progress, that it's done, or anything you learned since; record the outcome (§7) and post a new `update` card instead. A new revision with any other change is a new question: TinyCloud One drops the owner's answer and asks again.
+Publish a card once. Apart from a withdrawal, the only new revision you publish is one that adds a reply (§7). Don't edit a card to show progress, that it's done, or anything you learned since; record the outcome (§7) and post a new `update` card instead. A new revision with any other change is a new question: TinyCloud One drops the owner's answer and asks again.
 
 ## 7. Wait for the owner, then handle what they send
 

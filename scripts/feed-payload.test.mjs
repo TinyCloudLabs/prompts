@@ -29,10 +29,10 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
 
   test(`TC-4107: ${path} distinguishes CLI acceptance from payload rendering`, () => {
     const write = section(text, "## 5. Write a card\n");
-    assert.match(write, /`tinycloud feed publish`[^\n]*refuses a card that fails the outer schema \(`INVALID_CARD`, exit 2\), naming each failing field and reason/);
+    assert.match(write, /`tinycloud feed publish`[^\n]*refuses a card that fails the outer schema \(`INVALID_CARD`, exit 2\) and names each failing field and why/);
     assert.match(write, /drops unknown top-level fields/);
-    assert.match(write, /After publishing[^\n]*warnings starting with "published, but " on stderr and in the JSON `warnings` list/);
-    assert.match(write, /success doesn't mean the page will render/);
+    assert.match(write, /CLI prints warnings starting with "published, but " on stderr and in the JSON `warnings` list/);
+    assert.match(write, /A published card may not render as a page, so read the warnings/);
   });
 
   test(`TC-4107: ${path} identifies the question count as advice rather than enforcement`, () => {
