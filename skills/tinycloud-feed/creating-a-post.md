@@ -8,7 +8,7 @@ For agents. TinyCloud One reads each connected agent's cards from two SQL databa
 
 ## 1. Check the CLI
 
-**CLI rule (stable `1.11.0`): run the check below before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from the check means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.11.0`, and stop. Any other older CLI: the check prints `CLI_OLDER`; tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding) and rerun this check. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
+**CLI rule (stable `1.14.0`): run the check below before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from the check means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.14.0`, and stop. Any other older CLI: the check prints `CLI_OLDER`; tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding) and rerun this check. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
 
 The examples use `tinycloud`; where the guide could not safely create that launcher, use the selected absolute executable path, the first line this check prints. Run the check before continuing:
 
@@ -19,12 +19,12 @@ O=$B; [ -z "$O" ] || ! node -e 'const{realpathSync:r}=require("fs"),[f,d]=proces
 [ -z "$B" ] || [ -x "$B" ] || { echo "TC_NOT_FOUND: $B is not executable; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
 [ -n "$B" ] || B="$P/node_modules/.bin/tinycloud"
 [ -x "$B" ] || B=$(command -v tinycloud) || B="$HOME/.local/share/tinycloud/npx/tinycloud"
-[ "$B" != "$HOME/.local/share/tinycloud/npx/tinycloud" ] || { mkdir -p "${B%/*}" && printf '#!/bin/sh\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@1.11.0 tinycloud "$@"\n' > "$B" && chmod 700 "$B"; }
+[ "$B" != "$HOME/.local/share/tinycloud/npx/tinycloud" ] || { mkdir -p "${B%/*}" && printf '#!/bin/sh\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@1.14.0 tinycloud "$@"\n' > "$B" && chmod 700 "$B"; }
 V=$("$B" --version) || V=
 [ -n "$V" ] || { echo "TC_NOT_FOUND: $B doesn't run; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
 printf '%s\n%s\n' "$B" "$V"
-if printf '%s\n' "$V" | awk -F. -v p=1.11.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
-  if [ "$B" = "$O" ]; then echo "TC_OLDER $V $B is older than the pinned 1.11.0; keeping this operator-selected CLI"
+if printf '%s\n' "$V" | awk -F. -v p=1.14.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
+  if [ "$B" = "$O" ]; then echo "TC_OLDER $V $B is older than the pinned 1.14.0; keeping this operator-selected CLI"
   else echo "CLI_OLDER $V $B: this CLI is older than this skill needs. Tell the owner what it printed, then update: https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding"; fi
   exit 1
 fi
@@ -32,7 +32,7 @@ fi
 
 - If no CLI is found, the check writes `~/.local/share/tinycloud/npx/tinycloud`, which runs the pinned CLI with `npx`, and uses it as `TC_BIN`.
 - `CLI_OLDER <version> <path>` → the check stopped before any other TinyCloud command: tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding), keeping the current profile, and rerun this check.
-- `TC_OLDER <version> <path>` → the operator selected that older CLI: tell the owner in one line that it is older than the required `1.11.0`, and stop.
+- `TC_OLDER <version> <path>` → the operator selected that older CLI: tell the owner in one line that it is older than the required `1.14.0`, and stop.
 
 ## 2. Choose a token and a label
 
@@ -60,7 +60,7 @@ When the command returns a new URL, send the owner this line in the private agen
 
 In a live conversation, do not add `--paste`. Send approval links only in your private chat with the owner, never on a card, post, board, ticket or inbox. No private chat? Stop and ask the owner to open one, without sending the link. Don't use `--paste` to get around this. On an operator's `local-owner-key` profile there is no link; add `--yes` instead.
 
-<!-- Maintainers: the reason line above describes step b's broad grant: SQL read, write and schema on `home_feed` (the agent registry) and on every `feed/` database (all cards and answers), plus notifications of changes, for the time the owner chooses on the approval screen, up to 30 days (`--expiry 30d`). The narrow per-agent grant is step c. If step b's expiry or permissions change, change this line with them. OpenKey's own "Reason provided by" text is the CLI's fixed string (`@tinycloud/cli@1.11.0` has no reason flag on `auth request`), so this line is what the owner reads in the private agent chat, never on a card. -->
+<!-- Maintainers: the reason line above describes step b's broad grant: SQL read, write and schema on `home_feed` (the agent registry) and on every `feed/` database (all cards and answers), plus notifications of changes, for the time the owner chooses on the approval screen, up to 30 days (`--expiry 30d`). The narrow per-agent grant is step c. If step b's expiry or permissions change, change this line with them. OpenKey's own "Reason provided by" text is the CLI's fixed string (`@tinycloud/cli@1.14.0` has no reason flag on `auth request`), so this line is what the owner reads in the private agent chat, never on a card. -->
 
 **c. Connect.** This creates both databases, gives the agent's DID exactly read and write on its own output database, read on its responses database and notifications of new answers, then lists the agent in your Feed. Keep `--expiry 30d`: without it the agent's access ends after 24 hours. It can't outlast the approval from b.
 
@@ -81,7 +81,7 @@ Expect `"imported": true` and permissions on `feed_output_<TOKEN>` and `feed_res
 
 ## 5. Write a card
 
-A card is one JSON object. `tinycloud feed publish` validates only the outer card (including `choices`), drops unknown top-level fields, and doesn't validate `payload` fields; success doesn't mean the page will render.
+A card is one JSON object. `tinycloud feed publish` refuses a card that fails the outer schema (`INVALID_CARD`, exit 2) and names each failing field and why. It drops unknown top-level fields. Some problems don't block publishing: the card goes out, and the CLI prints warnings starting with "published, but " on stderr and in the JSON `warnings` list. They cover a missing `payload.page.image` or `payload.page.questions`; dropped fields; a `payload.priority` that isn't a whole number from 0 to 5; an unknown `payload.render`; and a missing or malformed decision `payload.brief`. A published card may not render as a page, so read the warnings.
 
 | Field | Value |
 | --- | --- |
@@ -92,7 +92,7 @@ A card is one JSON object. `tinycloud feed publish` validates only the outer car
 | `needsResponse` | `true` when the owner should answer, otherwise `false`. |
 | `title` | Heading, a short line. |
 | `body` | Card text. |
-| `choices` | Decisions only: `[{"id": "yes", "label": "Yes"}]`. A choice has only `id` and `label`; other fields are dropped. |
+| `choices` | Decisions only: `[{"id": "yes", "label": "Yes"}]`. A choice keeps `id`, `label` and optional `edit` (`prefill`, `maxLength`, `placeholder`); other fields are dropped. |
 | `urgency` | Set by the publish block (§6) from `payload.priority`, as `5` minus it, so TinyCloud One versions without priority sort the same way, higher first. Write any number; the block replaces it. |
 | `createdAt` | The time you publish, in UTC from the clock: `date -u +%Y-%m-%dT%H:%M:%SZ`, such as `2026-11-03T09:00:00Z`. Never a made-up or future time. |
 | `payload` | Object for how TinyCloud One shows the card, below. |
@@ -330,7 +330,11 @@ tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file card.js
 
 It prints the stored card; TinyCloud One shows it on its next refresh. `feed list --agent '<TOKEN>'` lists the current cards. A published `cardId` + `revision` + `issuanceId` is permanent: publishing it again with the same content changes nothing, and with different content is refused.
 
-Publish a card once. The only later revision you ever publish is one that adds a reply (§7). Don't edit a card to show progress, that it's done, or anything you learned since; record the outcome (§7) and post a new `update` card instead. A new revision with any other change is a new question: TinyCloud One drops the owner's answer and asks again.
+Read and fix the warnings, then publish the corrected card with a new `cardId`, adding `--supersedes <old cardId>` to the publish command above. This withdraws the old card.
+
+To withdraw a card without replacing it: `tinycloud --profile 'feed-<TOKEN>' feed withdraw --agent '<TOKEN>' --card '<cardId>'`. It publishes a closed, expired revision: TinyCloud One files the card under Expired and stops asking. If the owner answers an older copy of the card, that answer is accepted. Withdrawing it again changes nothing.
+
+Publish a card once. Apart from a withdrawal, the only new revision you publish is one that adds a reply (§7). Don't edit a card to show progress, that it's done, or anything you learned since; record the outcome (§7) and post a new `update` card instead. A new revision with any other change is a new question: TinyCloud One drops the owner's answer and asks again.
 
 ## 7. Wait for the owner, then handle what they send
 
@@ -350,7 +354,7 @@ tinycloud --profile 'feed-<TOKEN>' feed watch --agent '<TOKEN>' --recipient '<TO
 
 The watcher needs Node.js 22.13+ or Bun. Each line has `responseId`, the card's `cardId`, `revision` and `issuanceId`, `kind`, `createdAt` and `sequence`, plus `choiceId` and/or `text`. `kind` is one of:
 
-- `answer`: the owner's answer to a `decision` (`choiceId`, or `text` if they typed their own) or a `page` (`text`, §5). A page answer also has `"payloadType": "feed.page"`; `text` already holds everything in it. The structured answers are in its private payload, which `feed payload` reads with your grant. Private means it's left out of these lines and of notifications, not hidden from you.
+- `answer`: the owner's answer to a `decision` (`choiceId`, plus `text` for an edited choice, or `text` if they typed their own) or a `page` (`text`, §5). A page answer also has `"payloadType": "feed.page"`; `text` already holds everything in it. The structured answers are in its private payload, which `feed payload` reads with your grant. Private means it's left out of these lines and of notifications, not hidden from you.
 - `followup`: a later answer that replaces the one named in `supersedesResponseId`. Treat it as the current answer, such as a page's remaining questions or a changed choice. Leave the answer it replaces as it is, with or without an outcome.
 - `message`: a comment on a card, which answers nothing. It can come on any card, including updates and cards you've finished, and is often a question for you.
 
@@ -377,7 +381,7 @@ To read every response again, `feed responses --agent '<TOKEN>' --after 0` print
 
 ### Hosted agents
 
-For an agent woken by a webhook routine, run the existing CLI `1.11.0` relay on a persistent host the operator controls, with Node.js 22.13+ or Bun. Finish §§3–4 first on that host: reuse the owner's feed approval and the imported `feed-<TOKEN>` grant, including response read and hook subscribe access. The relay needs no additional TinyCloud approval. Send responses only to a routine the owner chose. The service that runs the routine receives each response's IDs, the chosen option and any text the owner typed; payload data is not sent.
+For an agent woken by a webhook routine, run the existing CLI `1.14.0` relay on a persistent host the operator controls, with Node.js 22.13+ or Bun. Finish §§3–4 first on that host: reuse the owner's feed approval and the imported `feed-<TOKEN>` grant, including response read and hook subscribe access. The relay needs no additional TinyCloud approval. Send responses only to a routine the owner chose. The service that runs the routine receives each response's IDs, the chosen option and any text the owner typed; payload data is not sent.
 
 Replace `<ROUTINE_URL>` with that routine's HTTPS endpoint and configure any authentication it requires in the operator's runner, not in chat. The endpoint must answer the POST itself with 2xx, not a redirect. If the endpoint durably queues each POST before returning HTTP success, this runner sends each response JSON from stdin:
 
