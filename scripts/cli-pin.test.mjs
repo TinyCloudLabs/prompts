@@ -25,7 +25,7 @@ const section = (file, heading) => {
 };
 
 const OLDER = "1.5.1";
-const PASSING = [CLI_VERSION, "1.11.1", "1.12.0", "2.0.0"];
+const PASSING = [CLI_VERSION, "1.14.1", "1.15.0", "2.0.0"];
 const tcOlder = (bin) => `TC_OLDER ${OLDER} ${bin} is older than the pinned ${CLI_VERSION}; keeping this operator-selected CLI`;
 
 // `stops`: an operator's older TC_BIN also stops the block (owner notice); otherwise the block continues to its feature probes.
@@ -159,7 +159,7 @@ for (const block of blocks) {
 
 
 test("every gate's comparison: older below the pin, equal or newer passes, a prerelease of the pin is older", () => {
-  const cases = { "1.5.1": true, "1.4.99": true, "0.9.0": true, "1.5.2": true, "1.5.9": true, "1.6.0": true, "1.6.0-beta.1": true, "1.6.2-beta.2": true, "1.6.2-rc.0": true, "1.6.2": true, "1.6.3-beta.2": true, "1.6.3-rc.0": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.6.10": true, "1.7.0": true, "1.7.0-beta.1": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.11.0-beta.0": true, "1.11.0": false, "1.11.1": false, "1.12.0": false, "2.0.0": false, "1.6.2+build.7": true };
+  const cases = { "1.5.1": true, "1.4.99": true, "0.9.0": true, "1.5.2": true, "1.5.9": true, "1.6.0": true, "1.6.0-beta.1": true, "1.6.2-beta.2": true, "1.6.2-rc.0": true, "1.6.2": true, "1.6.3-beta.2": true, "1.6.3-rc.0": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.6.10": true, "1.7.0": true, "1.7.0-beta.1": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.14.0-beta.0": true, "1.14.0": false, "1.14.1": false, "1.15.0": false, "2.0.0": false, "1.6.2+build.7": true };
   for (const block of blocks) {
     const compare = section(block.file, block.heading).match(/awk -F\. -v p=\S+ '[^']*'/)?.[0];
     assert.ok(compare, `${block.name}: no comparison`);
