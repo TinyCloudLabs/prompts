@@ -526,7 +526,7 @@ tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file "$F" &&
 echo "$M" >> answered.txt
 ```
 
-If `feed publish` ends with no clear success or failure (a timeout, a dropped connection), run this block again: it publishes the saved `reply-<messageId>.json` unchanged, and publishing the same card again changes nothing. Don't rebuild the reply or post a new card for it.
+If `feed publish` ends with no clear success or failure (a timeout, a dropped connection), run this block again: it publishes the saved `reply-<messageId>.json` unchanged, and publishing the same card again changes nothing. Don't rebuild the reply or post a new card for it. If `feed publish` refuses the card (a clear error), read the error, delete `reply-<messageId>.json`, fix the cause and run the block again.
 4. If the block stops with `NO_ECHO` (zero rows), no card holds the message: save one new standalone `update` card (§5, `needsResponse` `false`) as `reply-<messageId>.json` with `cardId` `dm-reply-<messageId>`, publish it as in §6 with that file, and only when it publishes add the `messageId` to `answered.txt`. Do this whether or not you have other cards. After an unclear publish, publish the same file again.
 5. Answer each `messageId` once. `answered.txt` in your working folder holds one full `messageId` per line, added only after `feed publish` succeeded; skip a line whose `messageId` is there. The block above stops with `ALREADY_ANSWERED`.
 

@@ -50,7 +50,7 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
   test(`${path}: plain and typed replies, the unclear publish, the no-copy card and answer-once are worded as ruled`, () => {
     assert.match(section, /A plain card: the current revision of that same `cardId`, with the next `revision`, a new `issuanceId`, everything else and every earlier reply kept, and your reply appended to `payload\.replies` with `replyTo` the `messageId`\. A `post` card becomes a `thread` with its first reply\./);
     assert.match(section, /A typed card \(its `payload\.sitrep` is present\): a new `update` card, `dm-reply-<messageId>`, that carries `payload\.sitrepThread`\. TinyCloud One attaches it to the card the message was on, by that card's `cardId`, `revision` and `issuanceId`, and doesn't show it on its own\. Your reply is an `officer` message with `kind` and `id` from that card's `payload\.sitrep\.record`, and no `replyTo`/);
-    assert.match(section, /If `feed publish` ends with no clear success or failure \(a timeout, a dropped connection\), run this block again: it publishes the saved `reply-<messageId>\.json` unchanged, and publishing the same card again changes nothing\. Don't rebuild the reply or post a new card for it\./);
+    assert.match(section, /If `feed publish` ends with no clear success or failure \(a timeout, a dropped connection\), run this block again: it publishes the saved `reply-<messageId>\.json` unchanged, and publishing the same card again changes nothing\. Don't rebuild the reply or post a new card for it\. If `feed publish` refuses the card \(a clear error\), read the error, delete `reply-<messageId>\.json`, fix the cause and run the block again\./);
     assert.match(section, /4\. If the block stops with `NO_ECHO` \(zero rows\), no card holds the message: save one new standalone `update` card \(§5, `needsResponse` `false`\) as `reply-<messageId>\.json` with `cardId` `dm-reply-<messageId>`, publish it as in §6 with that file, and only when it publishes add the `messageId` to `answered\.txt`\. Do this whether or not you have other cards\./);
     assert.match(section, /5\. Answer each `messageId` once\. `answered\.txt` in your working folder holds one full `messageId` per line, added only after `feed publish` succeeded; skip a line whose `messageId` is there\./);
   });
@@ -65,7 +65,7 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
   // Runs the guide's lookup block, then its reply block once per entry of `publishes` ("ok" or "fail"), in one folder,
   // against a stand-in `tinycloud` that answers each command from fixtures. lookup: what the responses-database query
   // prints ("fail" makes it exit 1); parent: the card_json the output-database query returns for the card holding the copy.
-  const run = ({ lookup, parent, list = [], reply = "the answer", label = "Weight tracker", publishes = ["ok"], answered, replies }) => {
+  const run = ({ lookup, parent, list = [], reply = "the answer", label = "Weight tracker", publishes = ["ok"], answered, replies, afterRound }) => {
     const dir = mkdtempSync(join(tmpdir(), "tc-dm-reply-"));
     try {
       const bin = join(dir, "bin");
@@ -96,7 +96,9 @@ esac
       const results = publishes.map((mode, i) => {
         fixture("mode", mode);
         writeFileSync(join(dir, "reply.txt"), `${i === 0 ? reply : (replies?.[i] ?? reply)}\n`);
-        return sh(blocks[1]);
+        const result = sh(blocks[1]);
+        afterRound?.(dir, i);
+        return result;
       });
       const optional = (name) => { try { return readFileSync(join(dir, name), "utf8"); } catch { return null; } };
       const published = optional("published.log").split("\n").filter(Boolean).map((line) => JSON.parse(line));
@@ -180,6 +182,17 @@ esac
     assert.equal(failedOnly.answered, null);
     assert.ok(failedOnly.saved);
     assert.equal(failedOnly.published, null);
+  });
+
+  test(`${path}: after a refused publish, deleting the saved file gets a fresh build that is published and recorded`, () => {
+    const out = run({ lookup: [["a", 1, "a-r1"]], parent: plain("a", 1), list: [plain("a", 1)], publishes: ["fail", "ok"], replies: [null, "a fixed reply"], afterRound: (dir, i) => { if (i === 0) rmSync(join(dir, "reply-m1.json")); } });
+    assert.notEqual(out.replies[0].status, 0);
+    assert.equal(out.replies[1].status, 0, out.replies[1].stderr);
+    assert.equal(out.publishedAll.length, 1);
+    assert.deepEqual(out.published.payload.replies.map((r) => r.text), ["a fixed reply"]);
+    assert.deepEqual(out.saved, out.published);
+    assert.equal(out.answered, "m1\n");
+    assert.equal(out.calls.split("\n").filter((line) => line.includes("feed list")).length, 2);
   });
 
   test(`${path}: a message already in answered.txt is not answered again, matched by the whole line`, () => {
