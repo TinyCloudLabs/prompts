@@ -465,7 +465,7 @@ Branch on `code`, never on the exit status alone — exits 4, 5 and 6 each cover
 | `PROFILE_NOT_FOUND` | 1 | No profile yet — the only case where `init` runs |
 | `PROFILE_EXISTS` | 1 | `init` on an existing profile — use it; never `profile delete` |
 | `APPROVAL_REQUEST_EXPIRED` / `APPROVAL_RESULT_EXPIRED` / `APPROVAL_REQUEST_NOT_FOUND` / `APPROVAL_RESULT_NOT_FOUND` | 3 | The sign-in link expired, or the approval wasn't collected in time — follow the shared exit-3 rule; when it has you create a new request, run the §2 sign-in again and send the new link |
-| `APPROVAL_REQUEST_DECLINED` | 5 | The owner declined the sign-in and nothing was shared — no new link; follow the shared exit-5 row |
+| `APPROVAL_REQUEST_DECLINED` | 5 | The owner declined the sign-in and nothing was shared. No new link; follow the shared exit-5 row |
 | `APPROVAL_REQUEST_UNAVAILABLE` / `APPROVAL_RESULT_UNAVAILABLE` / `APPROVAL_ACK_PENDING` | 8 | OpenKey couldn't be reached for a moment — wait a minute and start the §2 sign-in again, at most three times in a row; it resumes the same link. If it still fails, stop and report. Never edit or delete the CLI's files yourself |
 | `APPROVAL_RESULT_INVALID` | 5 | OpenKey's answer didn't match this request — report; don't retry |
 | `PROFILE_STATE_INCONSISTENT` | 1 | Corrupt local profile state — report; don't delete the profile |

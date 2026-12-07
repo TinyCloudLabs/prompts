@@ -42,7 +42,7 @@ test("CLI 1.15: onboarding renews for up to 90 days, not 30, on every owner-faci
   assert.match(served("skills/cli/SKILL.md"), /The grant lasts 7 days, renewing for up to 90 days unless the owner approves without renewal\./);
   assert.match(served("skills/cli/SKILL.md"), /every lifetime renews for up to 90 days unless the owner approves without renewal/);
   assert.doesNotMatch(served("skills/cli/SKILL.md"), /no renewal at 30 days/);
-  assert.match(served("apps"), /onboarding lasts 7 days and renews for up to 90 days unless the owner turned renewal off/);
+  assert.match(served("apps"), /Onboarding lasts 7 days and renews for up to 90 days unless the owner turned renewal off\. New app grants last up to 30 days; a sign-in link for one asks to renew for up to 90 days from approval\./);
 });
 
 test("CLI 1.15: the capped client pages stay under 2500 bytes", () => {
