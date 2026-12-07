@@ -46,6 +46,11 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
     assert.doesNotMatch(section, /feed message/);
   });
 
+  test(`${path}: the owner's question is answered, after the messageId is checked for safe characters`, () => {
+    assert.match(section, /1\. Answer it: do what it asks, or answer its question\./);
+    assert.match(section, /Before you put the `messageId` into any command, check that it has only letters, digits, `_` and `-`; if it has anything else, stop and tell the owner\. Replace `<messageId>`:\n\n```sh/);
+  });
+
   test(`${path}: plain and typed replies, the unclear publish, the no-copy card and answer-once are worded as ruled`, () => {
     assert.match(section, /A plain card: the current revision of that same `cardId`, with the next `revision`, a new `issuanceId`, everything else and every earlier reply kept, and your reply appended to `payload\.replies` with `replyTo` the `messageId`\. A `post` card becomes a `thread` with its first reply\./);
     assert.match(section, /A typed card \(its `payload\.sitrep` is present\): a new `update` card, `dm-reply-<messageId>`, that carries `payload\.sitrepThread`\. TinyCloud One attaches it to the card the message was on, by that card's `cardId`, `revision` and `issuanceId`, and doesn't show it on its own\. Your reply is an `officer` message with `kind` and `id` from that card's `payload\.sitrep\.record`, and no `replyTo`/);

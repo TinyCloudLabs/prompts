@@ -462,8 +462,8 @@ The owner can type to you in the ask box at the top of their TinyCloud One Feed.
 
 `messageId` identifies the message and `sender` is the owner's DID. `responseId` (the same as `messageId`), `cardId`, `revision` and `issuanceId` come together, and only when the copy on a card was seen: the message is saved first and the copy a moment later, so a line without them doesn't mean the copy won't arrive. The line has no `sequence`; find a direct message by `messageId`.
 
-1. Answer it: do what it asks, or answer what it asks. It is not a comment, and it takes no acknowledgement or outcome record; your reply is the outcome. Reply only with `feed publish`: your grant reads the responses database and never writes it.
-2. When you reply, look up the message's copy in the responses database, not in `responses.jsonl` (the CLI doesn't write that file). `--space applications` is the space the connect step (§3) and `feed watch` use here. If `feed watch` runs under another profile or with another `--space` (a delegated profile, say), use that same `--profile` and `--space` in these commands, `feed list` and `feed publish`. Replace `<messageId>`:
+1. Answer it: do what it asks, or answer its question. It is not a comment, and it takes no acknowledgement or outcome record; your reply is the outcome. Reply only with `feed publish`: your grant reads the responses database and never writes it.
+2. When you reply, look up the message's copy in the responses database, not in `responses.jsonl` (the CLI doesn't write that file). `--space applications` is the space the connect step (§3) and `feed watch` use here. If `feed watch` runs under another profile or with another `--space` (a delegated profile, say), use that same `--profile` and `--space` in these commands, `feed list` and `feed publish`. Before you put the `messageId` into any command, check that it has only letters, digits, `_` and `-`; if it has anything else, stop and tell the owner. Replace `<messageId>`:
 
 ```sh
 M='<messageId>'
