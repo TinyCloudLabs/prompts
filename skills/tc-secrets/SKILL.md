@@ -11,7 +11,7 @@ metadata:
 
 The owner stores secrets in TinyCloud Secrets (secrets.tinycloud.xyz). You read only the names they approved, through a CLI profile the owner authorizes with OpenKey. When a secret is missing, you send the owner a link where they add it themselves. You never see, ask for, or store a secret value in the conversation.
 
-**CLI rule (stable `1.14.0`): start with §1 and run its block before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from §1 means the operator chose an older CLI: keep it, tell the operator once that `1.14.0` is required, and continue with what §1 reports. Any other older CLI: §1 prints `CLI_OLDER`; stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
+**CLI rule (stable `1.15.0`): start with §1 and run its block before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from §1 means the operator chose an older CLI: keep it, tell the operator once that `1.15.0` is required, and continue with what §1 reports. Any other older CLI: §1 prints `CLI_OLDER`; stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
 
 Use process variables for `TC_BIN` and `TC_OWNER_DID`; process variables win. Never source a local data file as shell code.
 - `TC_BIN`: absolute path to the TinyCloud CLI; otherwise use the shared private installation or `tinycloud` on `PATH`, never bare `tc`.
@@ -76,7 +76,7 @@ if [ -r "$ENV_HELPER" ]; then
 fi
 OPERATOR_BIN=${TC_BIN:-}; [ -z "$OPERATOR_BIN" ] || ! node -e 'const{realpathSync:r}=require("fs"),[f,d]=process.argv.slice(1),i=(a,b)=>a.startsWith(b+"/");let x=i(f,d);try{x=x||i(r(f),r(d))}catch{}process.exit(x?0:1)' "$OPERATOR_BIN" "$HOME/.local/share/tinycloud/cli" || OPERATOR_BIN=
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
-[ "$TC_BIN" != "$HOME/.local/share/tinycloud/npx/tinycloud" ] || { mkdir -p "${TC_BIN%/*}" && printf '#!/bin/sh\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@1.14.0 tinycloud "$@"\n' > "$TC_BIN" && chmod 700 "$TC_BIN"; }
+[ "$TC_BIN" != "$HOME/.local/share/tinycloud/npx/tinycloud" ] || { mkdir -p "${TC_BIN%/*}" && printf '#!/bin/sh\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@1.15.0 tinycloud "$@"\n' > "$TC_BIN" && chmod 700 "$TC_BIN"; }
 STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 
@@ -84,8 +84,8 @@ TC_VERSION=
 if [ -n "$TC_BIN" ] && [ -x "$TC_BIN" ]; then
   TC_VERSION=$("$TC_BIN" --version) || TC_VERSION=
   [ -n "$TC_VERSION" ] || { echo "TC_NOT_FOUND: $TC_BIN doesn't run; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
-  if printf '%s\n' "$TC_VERSION" | awk -F. -v p=1.14.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
-    if [ "$TC_BIN" = "$OPERATOR_BIN" ]; then echo "TC_OLDER $TC_VERSION $TC_BIN is older than the pinned 1.14.0; keeping this operator-selected CLI"
+  if printf '%s\n' "$TC_VERSION" | awk -F. -v p=1.15.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
+    if [ "$TC_BIN" = "$OPERATOR_BIN" ]; then echo "TC_OLDER $TC_VERSION $TC_BIN is older than the pinned 1.15.0; keeping this operator-selected CLI"
     else echo "CLI_OLDER $TC_VERSION $TC_BIN: this CLI is older than this skill needs. Stop and tell the owner what it printed."; exit 1; fi
   fi
 fi
@@ -103,8 +103,8 @@ If no CLI is found, the check writes `~/.local/share/tinycloud/npx/tinycloud`, w
 - `CLI_OK` and `OWNER_OK` → continue with §2.
 - `STALE` → `NEEDS_SETUP`: follow https://agents.tinycloud.xyz/connect, then return to this same task.
 - `OWNER_UNSET` → `NEEDS_OWNER`: ask once for the account address shown in Secret Manager, set `TC_OWNER_DID` for every skill shell call, then return to this same task. Do not ask for a secret value or start a broad grant.
-- `CLI_OLDER <version> <path>` (the block stops before any other TinyCloud command) → the CLI is older than `1.14.0`: stop and tell the owner what it printed.
-- `TC_OLDER <version> <path>` → the operator selected that older CLI: keep it, tell the operator once that `1.14.0` is required, and continue with what this block reports. The line after `CLI_OK` or `STALE` is the CLI version.
+- `CLI_OLDER <version> <path>` (the block stops before any other TinyCloud command) → the CLI is older than `1.15.0`: stop and tell the owner what it printed.
+- `TC_OLDER <version> <path>` → the operator selected that older CLI: keep it, tell the operator once that `1.15.0` is required, and continue with what this block reports. The line after `CLI_OK` or `STALE` is the CLI version.
 
 If the owner asked only whether the CLI works or is usable, this block is the whole check. Report what it printed and stop: don't run §2, don't try a secret name, and don't run any other `tinycloud` command.
 
@@ -365,7 +365,7 @@ fi
 STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 LONG_RUNNING=no   # yes only for a long-running service (§6)
-if [ "$LONG_RUNNING" = yes ]; then LIFE='--expiry 7d --renew 90d'; else LIFE='--expiry 30d'; fi
+if [ "$LONG_RUNNING" = yes ]; then LIFE='--expiry 7d --renew 30d'; else LIFE='--expiry 30d'; fi
 
 P=$(cat "$STATE/login.pid" 2>/dev/null)
 if [ -n "$P" ] && [ ! -s "$STATE/login.rc" ] && ps -p "$P" -o args= 2>/dev/null | grep -F -- 'auth login' | grep -qF -- "--manifest $STATE/manifest.json"; then echo "LOGIN_ALREADY_RUNNING — run §3d"
@@ -448,6 +448,7 @@ PY
   - or, if the declined entry is the decrypt permission and everything was ticked, an OpenKey deployment too old to grant agent decryption.
 - `LOGIN_STOPPED` → the sign-in stopped without a result (a restart, or its process was ended). First run §2: if every name is `READY`, the sign-in had already completed; go on. Otherwise run §3c again. It resumes the same link, so §3d then prints `APPROVAL_READY same`: don't send it again. The same goes for `LOGIN_FAILED exit-143`, a sign-in that was ended. If §3d prints `LOGIN_STOPPED` (or `exit-143`) twice in a row, stop: tell the operator this shell can't keep a background process running.
 - `LOGIN_FAILED APPROVAL_REQUEST_EXPIRED` → the link expired before it was approved (the CLI's own message). Use the shared exit-3 rule below: this flow has no earlier exit-8 JSON, so ask the decline question and wait. When the owner says they didn't decline or wants a new link, run §3c again, then this block, and send only the new link: "Open this link and approve; tell me when you're done."
+- `LOGIN_FAILED APPROVAL_REQUEST_DECLINED` (exit 5) → the owner declined and nothing was shared. Don't send a new link. Follow the shared exit-5 row: send the “couldn't” line, and run §3c again only if the owner asks.
 - `LOGIN_FAILED APPROVAL_RESULT_EXPIRED` → the owner approved, but the sign-in wasn't running to collect it within 10 minutes. Run §3c again, then this block, and send only the new link: "Open this link and approve; tell me when you're done."
 - `LOGIN_FAILED APPROVAL_REQUEST_UNAVAILABLE`, `APPROVAL_RESULT_UNAVAILABLE`, `APPROVAL_ACK_PENDING` or `APPROVAL_RESULT_ACKNOWLEDGED` (exit 8) → OpenKey is unavailable for now, or the approval is saved and still being acknowledged. Wait a minute, then run §3c again, at most three times in a row; it resumes the same link, so don't send it again. §3d prints the CLI's message after the code. If it still fails, stop and report it; don't retry. Never edit or delete the CLI's files yourself.
 - `LOGIN_FAILED <other code>` → the CLI refused or failed. Handle `<code>` with §5; for example, `SESSION_IN_USE` means ask the owner.
@@ -563,13 +564,15 @@ Branch on `code`, never on the exit status alone: exit 8 means "still pending" o
 | `INVALID_LOGIN_SCOPE` | The request has no secrets, or mixes spaces | Rebuild the manifest with §3b |
 | `APPROVAL_REQUEST_EXPIRED` (exit 3) | The approval link expired before it was approved | §3d: the shared exit-3 rule, then §3c again and send only the new link |
 | `APPROVAL_RESULT_EXPIRED` (exit 3) | An approval wasn't collected in time | §3c again; send only the new link |
+| `APPROVAL_REQUEST_DECLINED` (exit 5) | The owner declined; nothing was shared | No new link. The shared exit-5 row; §3c again only if the owner asks |
+| `INVALID_RENEW` (exit 2) | `--renew` beside secrets is over 30 days | Use `--renew 30d` or less |
 | `APPROVAL_REQUEST_UNAVAILABLE`, `APPROVAL_RESULT_UNAVAILABLE`, `APPROVAL_ACK_PENDING`, `APPROVAL_RESULT_ACKNOWLEDGED` (exit 8) | OpenKey is unavailable for now, or the approval is saved and still being acknowledged | Wait a minute, then §3c again, at most three times in a row; it resumes the same link. If it still fails, stop and report it. Never edit or delete the CLI's files yourself |
 | `DEVICE_AUTH_UNSUPPORTED_SCOPE` | Device login can't grant secrets | Use §3, never `--device` |
 
 ## 6. Lifecycle
 
 - **Expiry:** `"$TC_BIN" --profile "$PROFILE" context --json` shows the approved session's end in `session.expiresAt`, one hour by default for this sign-in. Before it ends, or if a read reports `AUTH_REQUIRED` because the session expired, re-run §3b to §3d with the same names so the owner approves again.
-- **Long-running services:** run §3c with `LONG_RUNNING=yes`. It asks for 7 days that renew for up to 90 days. Renewal happens only if the owner ticks it on the approval screen. Otherwise access lasts the time shown, one hour by default. After §3d prints `SIGNED_IN`, `"$TC_BIN" --profile "$PROFILE" status --json` shows the session's `renewsUntil`. If it is `null`, renewal is off: tell the owner, and plan for reads to stop at `expiresAt`.
+- **Long-running services:** run §3c with `LONG_RUNNING=yes`. It asks for 7 days that renew for up to 30 days, the most OpenKey allows beside secrets (the CLI refuses a longer `--renew` with `INVALID_RENEW`, exit 2). Renewal happens only if the owner ticks it on the approval screen. Otherwise access lasts the time shown, one hour by default. After §3d prints `SIGNED_IN`, `"$TC_BIN" --profile "$PROFILE" status --json` shows the session's `renewsUntil`. If it is `null`, renewal is off: tell the owner, and plan for reads to stop at `expiresAt`.
 - **More secrets:** run §2 for the new names, then §3b to §3d with the full list. A request that adds names and lasts at least as long needs no extra flag.
 - **Replace:** only the owner replaces a secret, in Secret Manager. When an existing secret doesn't work, give the owner the page from `"$TC_BIN" secrets manage <NAME> --no-open --json` (its `url`), say what failed, and stop.
 - **Stop reading:** `"$TC_BIN" --profile "$PROFILE" auth logout` clears the local session. The approval stays valid on TinyCloud until it expires, so tell the owner that.
@@ -584,6 +587,6 @@ Send **one** message. Fill in the placeholders, and keep only the paragraphs tha
 >
 > *(approval link)* To let me read them, open <approval link> and sign in with the account that owns those secrets. It lets the `<profile>` profile on this machine read only those named secrets for the time shown on the approval screen, one hour by default. It also lets that profile decrypt with your default TinyCloud encryption network, which is how those secrets are opened. That decrypt permission isn't limited to these names, but this profile can only fetch the secrets named here. OpenKey also shows a required "Check your TinyCloud permissions" item. Leave every item ticked and approve; tell me when you're done. There's no code to send back.
 >
-> *(long-running service)* This service needs to keep reading secrets. On the approval screen you can tick renewal: access then renews 7 days at a time for up to 90 days, and you can stop it under Renewing permissions in OpenKey Settings. If you don't tick it, reads stop when access ends, and I'll send you a new link then.
+> *(long-running service)* This service needs to keep reading secrets. On the approval screen you can tick renewal: access then renews 7 days at a time for up to 30 days, and you can stop it under Renewing permissions in OpenKey Settings. If you don't tick it, reads stop when access ends, and I'll send you a new link then.
 >
 > Only you can add or approve this. Only do it if you asked me for this just now.
