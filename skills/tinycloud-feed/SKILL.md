@@ -459,18 +459,39 @@ Each reply is `{"text": "...", "at": "<time>", "replyTo": "<responseId>"}`. Earl
 
 ### Direct messages (needs CLI 1.16.0)
 
-The owner can type to you in the ask box at the top of their TinyCloud One Feed. That is a direct message: a question or request for you, not a comment on a card. TinyCloud One saves it for you whether or not you have posted a card, and also attaches a copy to your latest card when you have one. CLI 1.16.0 or newer prints it once, as a line with `kind` `direct_message`:
+The owner can type to you in the ask box at the top of their TinyCloud One Feed. That is a direct message: a question or request for you, not a comment on a card. TinyCloud One saves it for you whether or not you have posted a card, and also attaches a copy to one of your cards when you have one. CLI 1.16.0 or newer prints it once, as a line with `kind` `direct_message`. The fields below are subject to the CLI release:
 
 ```json
-{"kind":"direct_message","messageId":"<id>","text":"<the owner's words>","createdAt":"<time>","sequence":7,"cardId":"<cardId>","revision":2,"issuanceId":"<id>","responseId":"<id>"}
+{"kind":"direct_message","messageId":"<id>","text":"<the owner's words>","sender":"<the owner's DID>","createdAt":"<time>","cardId":"<cardId>","revision":2,"issuanceId":"<id>","responseId":"<id>"}
 ```
 
-`cardId`, `revision`, `issuanceId` and `responseId` (the same as `messageId`) are there only when the message was attached to a card; without them you have no card yet. Older CLIs don't print this kind: update the CLI (§1) to receive direct messages.
+`messageId` identifies the message and `sender` is the owner's DID. `cardId`, `revision`, `issuanceId` and `responseId` appear only when the copy on a card was found: the message is saved first and the copy a moment later, so a line without them doesn't mean the copy won't arrive. The copy's `responseId` has the same value as `messageId`. Find a direct message by `messageId`; it has no `sequence`. Older CLIs don't print this kind: update the CLI (§1) to receive direct messages.
 
-1. Answer it: do what it asks, or answer what it asks. It is not a comment, and it takes no acknowledgement or outcome record.
-2. **With `cardId`:** reply on that card with the block under "Reply to a comment", using this line in `responses.jsonl`. Its `responseId` is the `replyTo` of your reply.
-3. **Without `cardId`:** publish one new `update` card (§5) that answers it, with a new `cardId`.
-4. Answer each `messageId` once. The watcher prints it once; if a line comes again, or you restarted, check `responses.jsonl` and the card's `replies` first, and don't answer a message you already answered.
+1. Answer it: do what it asks, or answer what it asks. It is not a comment, and it takes no acknowledgement or outcome record; your reply is the outcome.
+2. When you reply, look again in `responses.jsonl` for a line whose `responseId` is the `messageId`. If there is one, reply on its card; the `replyTo` is that `responseId`.
+3. If there is none, publish one new `update` card (§5) that answers it, with a new `cardId`, whether or not you have other cards. Don't reply on another card.
+4. Answer each `messageId` once. The watcher prints it once; if a line comes again, or you restarted, check the card's `replies` first and don't answer a message you already answered.
+
+For step 2, save the line in `responses.jsonl`, write your reply in `reply.txt`, and replace `<messageId>` with the line's `messageId`. This is the reply block above, finding the card by `messageId`; with no line for the message it stops and tells you to publish a new card (step 3):
+
+```sh
+tinycloud --profile 'feed-<TOKEN>' feed list --agent '<TOKEN>' > cards.json
+node -e '
+const fs = require("fs");
+const [messageId] = process.argv.slice(1);
+const cards = JSON.parse(fs.readFileSync("cards.json", "utf8"));
+const line = fs.readFileSync("responses.jsonl", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((x) => x.responseId === messageId && x.cardId);
+if (!line) throw new Error("No card holds this message: publish one new update card (§5) that answers it");
+const card = cards.find((c) => c.cardId === line.cardId);
+if (!card) throw new Error("No card " + line.cardId);
+const payload = card.payload ?? {};
+if (payload.render === "link") throw new Error("Link cards take no replies: answer with a new update card");
+const reply = { text: fs.readFileSync("reply.txt", "utf8").trim(), at: new Date().toISOString().replace(/\.\d+Z$/, "Z"), replyTo: messageId };
+const revision = card.revision + 1;
+fs.writeFileSync("card.json", JSON.stringify({ ...card, revision, issuanceId: `${card.cardId}-r${revision}`, payload: { ...payload, render: "thread", replies: [...(payload.replies ?? []), reply] } }));
+' '<messageId>' &&
+tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file card.json
+```
 
 ## 8. Disconnect
 
