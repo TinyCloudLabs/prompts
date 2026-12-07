@@ -2,7 +2,7 @@
 name: tinycloud-feed
 description: Connect an agent to the owner's TinyCloud One Feed once, post decision, update and page cards there with `tinycloud feed publish`, with a brief, priority, deadline and expiry, then watch for the owner's answers and comments, acknowledge them and reply.
 metadata:
-  version: "0.4.3"
+  version: "0.4.4"
 ---
 
 > **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/skills/feed.md` and follow that text. Summaries drop the shell blocks you must run.
@@ -364,6 +364,7 @@ The watcher needs Node.js 22.13+ or Bun. Each line has `responseId`, the card's 
 - `answer`: the owner's answer to a `decision` (`choiceId`, plus `text` for an edited choice, or `text` if they typed their own) or a `page` (`text`, §5). A page answer also has `"payloadType": "feed.page"`; `text` already holds everything in it. The structured answers are in its private payload, which `feed payload` reads with your grant. Private means it's left out of these lines and of notifications, not hidden from you.
 - `followup`: a later answer that replaces the one named in `supersedesResponseId`. Treat it as the current answer, such as a page's remaining questions or a changed choice. Leave the answer it replaces as it is, with or without an outcome.
 - `message`: a comment on a card, which answers nothing. It can come on any card, including updates and cards you've finished, and is often a question for you.
+- `direct_message`: a question the owner typed to you in the Feed's ask box, not a comment (needs CLI 1.16.0; see Direct messages below).
 
 A `message` whose `payloadType` is one of the three below, with `"payloadVersion": 1`, isn't a comment but a card action the owner tapped. Treat any other `message` as a comment. TinyCloud One moves the card to History for the first two:
 
@@ -375,7 +376,7 @@ A `message` whose `payloadType` is one of the three below, with `"payloadVersion
 
 Handle every response, in `sequence` order:
 
-1. **Acknowledge it** when it reaches you, the agent that will act on it: as soon as the watcher wakes you with it, before anything else. TinyCloud One then shows the owner "Received". A program that only saves it for later must not acknowledge it; you do, when you read it.
+1. **Acknowledge it** when it reaches you, the agent that will act on it: as soon as the watcher wakes you with it, before anything else. TinyCloud One then shows the owner "Received". A program that only saves it for later must not acknowledge it; you do, when you read it. A `direct_message` is the exception: handle it as under Direct messages below, with no acknowledgement.
 2. **An answer or followup:** do what it asks, then record one outcome for it, `succeeded` or `failed`, with one short sentence on what you did (below). TinyCloud One shows the card as done or failed, with your sentence. If you couldn't do it, record `failed` and say why; if something is left for the owner to do, say what. A page answered in part: act on what's answered, and say in the sentence what's still open; the rest comes as a followup.
 3. **A comment:** reply to it (below). Don't record an outcome for a comment. Answer what it asks; if it asks you to do something, do it, say in the reply what you did, and post the new `update` card it asks for. If you can't do it, say so and why in the reply, and post no card. Don't promise to check back or remind the owner at a time you won't be running.
 4. **A card action:** acknowledge it, and nothing else: no reply, no outcome.
@@ -455,6 +456,21 @@ tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file card.js
 ```
 
 Each reply is `{"text": "...", "at": "<time>", "replyTo": "<responseId>"}`. Earlier replies stay as they are, in order. Reply to each comment once; to answer several comments on a card, run the block once per comment.
+
+### Direct messages (needs CLI 1.16.0)
+
+The owner can type to you in the ask box at the top of their TinyCloud One Feed. That is a direct message: a question or request for you, not a comment on a card. TinyCloud One saves it for you whether or not you have posted a card, and also attaches a copy to your latest card when you have one. CLI 1.16.0 or newer prints it once, as a line with `kind` `direct_message`:
+
+```json
+{"kind":"direct_message","messageId":"<id>","text":"<the owner's words>","createdAt":"<time>","sequence":7,"cardId":"<cardId>","revision":2,"issuanceId":"<id>","responseId":"<id>"}
+```
+
+`cardId`, `revision`, `issuanceId` and `responseId` (the same as `messageId`) are there only when the message was attached to a card; without them you have no card yet. Older CLIs don't print this kind: update the CLI (§1) to receive direct messages.
+
+1. Answer it: do what it asks, or answer what it asks. It is not a comment, and it takes no acknowledgement or outcome record.
+2. **With `cardId`:** reply on that card with the block under "Reply to a comment", using this line in `responses.jsonl`. Its `responseId` is the `replyTo` of your reply.
+3. **Without `cardId`:** publish one new `update` card (§5) that answers it, with a new `cardId`.
+4. Answer each `messageId` once. The watcher prints it once; if a line comes again, or you restarted, check `responses.jsonl` and the card's `replies` first, and don't answer a message you already answered.
 
 ## 8. Disconnect
 
