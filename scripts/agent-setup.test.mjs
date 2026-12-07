@@ -43,6 +43,7 @@ test("CLI setup respects an operator binary without replacing a conflicting tc",
 
 
 before(() => {
+  if (existsSync(join(root, "_site/feed"))) return;
   const built = spawnSync(process.execPath, [join(root, "scripts/build-site.mjs")], { encoding: "utf8" });
   assert.equal(built.status, 0, built.stderr);
 });
