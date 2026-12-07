@@ -403,6 +403,8 @@ Keep the same profile, token, `--recipient` and local SQLite handoff ledger (def
 
 For host replacement, stop the old watcher, then have the operator securely move the existing profile and the handoff database to the replacement host; never put key or session files in chat. Reuse the same recipient and ledger path. Losing the ledger or changing recipient can redeliver old responses; the routine must persist its own `responseId` dedupe and work state.
 
+A direct message (see Direct messages below) reaches a runner as its raw JSON line, with `kind` `direct_message`; in a signed webhook envelope its `type` is `tinycloud.feed.direct_message` and `data` is that line.
+
 When woken, read the POST body as one response and save it privately as a line in `responses.jsonl` for the handling blocks below. If the routine only delivers a wake signal, retrieve the stored replies:
 
 ```sh
@@ -459,39 +461,71 @@ Each reply is `{"text": "...", "at": "<time>", "replyTo": "<responseId>"}`. Earl
 
 ### Direct messages (needs CLI 1.16.0)
 
-The owner can type to you in the ask box at the top of their TinyCloud One Feed. That is a direct message: a question or request for you, not a comment on a card. TinyCloud One saves it for you whether or not you have posted a card, and also attaches a copy to one of your cards when you have one. CLI 1.16.0 or newer prints it once, as a line with `kind` `direct_message`. The fields below are subject to the CLI release:
+The owner can type to you in the ask box at the top of their TinyCloud One Feed. That is a direct message: a question or request for you, not a comment on a card. TinyCloud One saves it for you whether or not you have posted a card, and also attaches a copy to one of your cards when you have one. CLI 1.16.0 or newer prints it once, as a line with `kind` `direct_message`. Only `feed watch` prints it: the unified `tinycloud watch` does not, so keep the `feed watch` command above for your feed. Everything in this section is subject to the CLI release:
 
 ```json
-{"kind":"direct_message","messageId":"<id>","text":"<the owner's words>","sender":"<the owner's DID>","createdAt":"<time>","cardId":"<cardId>","revision":2,"issuanceId":"<id>","responseId":"<id>"}
+{"kind":"direct_message","messageId":"<id>","text":"<the owner's words>","sender":"<the owner's DID>","createdAt":"<time>","responseId":"<id>","cardId":"<cardId>","revision":2,"issuanceId":"<id>"}
 ```
 
-`messageId` identifies the message and `sender` is the owner's DID. `cardId`, `revision`, `issuanceId` and `responseId` appear only when the copy on a card was found: the message is saved first and the copy a moment later, so a line without them doesn't mean the copy won't arrive. The copy's `responseId` has the same value as `messageId`. Find a direct message by `messageId`; it has no `sequence`. Older CLIs don't print this kind: update the CLI (§1) to receive direct messages.
+`messageId` identifies the message and `sender` is the owner's DID. `responseId` (the same as `messageId`), `cardId`, `revision` and `issuanceId` come together, and only when the copy on a card was seen: the message is saved first and the copy a moment later, so a line without them doesn't mean the copy won't arrive. The line has no `sequence`; find a direct message by `messageId`.
 
-1. Answer it: do what it asks, or answer what it asks. It is not a comment, and it takes no acknowledgement or outcome record; your reply is the outcome.
-2. When you reply, look again in `responses.jsonl` for a line whose `responseId` is the `messageId`. If there is one, reply on its card; the `replyTo` is that `responseId`.
-3. If there is none, publish one new `update` card (§5) that answers it, with a new `cardId`, whether or not you have other cards. Don't reply on another card.
-4. Answer each `messageId` once. The watcher prints it once; if a line comes again, or you restarted, check the card's `replies` first and don't answer a message you already answered.
-
-For step 2, save the line in `responses.jsonl`, write your reply in `reply.txt`, and replace `<messageId>` with the line's `messageId`. This is the reply block above, finding the card by `messageId`; with no line for the message it stops and tells you to publish a new card (step 3):
+1. Answer it: do what it asks, or answer what it asks. It is not a comment, and it takes no acknowledgement or outcome record; your reply is the outcome. Reply only with `feed publish`: your grant reads the responses database and never writes it.
+2. When you reply, look up the message's copy in the responses database, not in `responses.jsonl` (the CLI doesn't write that file). Replace `<messageId>`:
 
 ```sh
-tinycloud --profile 'feed-<TOKEN>' feed list --agent '<TOKEN>' > cards.json
+M='<messageId>'
+rm -f echo.json echo.tmp
+tinycloud --profile 'feed-<TOKEN>' sql query 'SELECT r.card_id, r.revision, r.issuance_id FROM feed_responses r JOIN feed_response_payloads p ON p.response_id = r.response_id WHERE r.response_id = ? AND p.payload_type = ?' --db 'xyz.tinycloud.tinychat/feed/feed_responses_<TOKEN>' --space applications --params "$(node -e 'console.log(JSON.stringify([process.argv[1], "feed.direct_message"]))' "$M")" --json > echo.tmp && mv echo.tmp echo.json
+```
+
+A command that fails is a read error, not "no match": stop, wait, run it again, and don't post a new card for it.
+3. If it found a row, the message is on that card. Write your reply in `reply.txt` (1 to 1000 characters, no secrets), replace `<messageId>` and `<LABEL>`, and run this block. It reads the card from the output database, then publishes, and it never writes `payload.sitrep`:
+- A plain card: the same `cardId` with the next `revision` and a new `issuanceId`, and your reply appended to `payload.replies` with `replyTo` the `messageId`. Everything else on the card stays as it is. The first reply makes it a `thread`.
+- A typed card (its `payload.sitrep` is present): a new `update` card that carries `payload.sitrepThread`, pointing at the card by its `cardId`, `revision` and `issuanceId`, with your reply as an `officer` message. It has no `replyTo`; `from` is your `<LABEL>`, cut to 40 characters.
+
+```sh
+M='<messageId>'
+rm -f parent.json card.json
+P=$(node -e '
+const echo = JSON.parse(require("fs").readFileSync("echo.json", "utf8"));
+if (echo.rowCount === 0) { console.error("NO_ECHO: publish one new update card (§5) that answers the message"); process.exit(4); }
+console.log(JSON.stringify(echo.rows[0]));
+') &&
+tinycloud --profile 'feed-<TOKEN>' sql query 'SELECT card_json FROM feed_cards WHERE card_id = ? AND revision = ? AND issuance_id = ?' --db 'xyz.tinycloud.tinychat/feed/feed_output_<TOKEN>' --space applications --params "$P" --json > parent.json &&
+tinycloud --profile 'feed-<TOKEN>' feed list --agent '<TOKEN>' > cards.json &&
 node -e '
 const fs = require("fs");
-const [messageId] = process.argv.slice(1);
-const cards = JSON.parse(fs.readFileSync("cards.json", "utf8"));
-const line = fs.readFileSync("responses.jsonl", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((x) => x.responseId === messageId && x.cardId);
-if (!line) throw new Error("No card holds this message: publish one new update card (§5) that answers it");
-const card = cards.find((c) => c.cardId === line.cardId);
-if (!card) throw new Error("No card " + line.cardId);
-const payload = card.payload ?? {};
-if (payload.render === "link") throw new Error("Link cards take no replies: answer with a new update card");
-const reply = { text: fs.readFileSync("reply.txt", "utf8").trim(), at: new Date().toISOString().replace(/\.\d+Z$/, "Z"), replyTo: messageId };
-const revision = card.revision + 1;
-fs.writeFileSync("card.json", JSON.stringify({ ...card, revision, issuanceId: `${card.cardId}-r${revision}`, payload: { ...payload, render: "thread", replies: [...(payload.replies ?? []), reply] } }));
-' '<messageId>' &&
+const { randomUUID } = require("crypto");
+const [messageId, label] = process.argv.slice(1);
+const read = (name) => JSON.parse(fs.readFileSync(name, "utf8"));
+const rows = read("parent.json").rows;
+if (rows.length === 0) throw new Error("The card the message is on is not there: publish one new update card (§5) that answers it");
+const parent = JSON.parse(rows[0][0]);
+const text = fs.readFileSync("reply.txt", "utf8").trim();
+if (text.length < 1 || text.length > 1000) throw new Error("reply.txt must be 1 to 1000 characters");
+const now = new Date();
+const stamp = now.toISOString().replace(/\.\d+Z$/, "Z");
+const sitrep = parent.payload?.sitrep;
+let card;
+if (sitrep) {
+  const at = now.toISOString();
+  const cardId = `dm-reply-${at.replace(/[-:.]/g, "")}`;
+  const message = { side: "officer", kind: sitrep.record.kind, id: sitrep.record.id, at, from: label.slice(0, 40), text, messageId: at.replace(/[-:.]/g, "") + "-" + randomUUID().replace(/-/g, "") };
+  card = { cardId, revision: 1, issuanceId: `${cardId}-r1`, kind: "update", needsResponse: false, title: `Re: ${parent.title}`.slice(0, 120), body: text, urgency: 1, createdAt: stamp, payload: { render: "post", priority: 4, summary: text.slice(0, 140), agent: parent.payload.agent, sitrepThread: { version: 1, parent: { cardId: parent.cardId, revision: parent.revision, issuanceId: parent.issuanceId }, message } } };
+} else {
+  const current = read("cards.json").find((c) => c.cardId === parent.cardId) ?? parent;
+  const payload = current.payload ?? {};
+  if (payload.render === "link") throw new Error("Link cards take no replies: publish one new update card (§5) that answers the message");
+  const revision = current.revision + 1;
+  card = { ...current, revision, issuanceId: `${current.cardId}-r${revision}`, payload: { ...payload, render: "thread", replies: [...(payload.replies ?? []), { text, at: stamp, replyTo: messageId }] } };
+}
+fs.writeFileSync("card.json", JSON.stringify(card));
+' "$M" '<LABEL>' &&
 tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file card.json
 ```
+
+4. If the block stops with `NO_ECHO` (zero rows), no card holds the message: publish one new standalone `update` card (§5, §6, `needsResponse` `false`) that answers it, whether or not you have other cards.
+5. Answer each `messageId` once. The watcher prints it once, but keep the `messageId` of each message you answer in `answered.txt` in your working folder, and skip a line whose `messageId` is there.
 
 ## 8. Disconnect
 
