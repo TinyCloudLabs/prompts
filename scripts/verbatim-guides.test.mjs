@@ -30,7 +30,7 @@ const fixture = (fn) => {
     cpSync(join(root, "scripts/agent-env.mjs"), join(config, "agent-env.mjs"));
     const cli = join(home, "selected CLI");
     const log = join(home, "calls");
-    writeFileSync(cli, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\ncase "$*" in\n--version) echo 1.15.0 ;;\n'onboard --help') echo --timeout ;;\n'onboard --timeout 1s') echo '{"onboarded":true}' ;;\n*) exit 2 ;;\nesac\n`, { mode: 0o700 });
+    writeFileSync(cli, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\ncase "$*" in\n--version) echo 1.16.0 ;;\n'onboard --help') echo --timeout ;;\n'onboard --timeout 1s') echo '{"onboarded":true}' ;;\n*) exit 2 ;;\nesac\n`, { mode: 0o700 });
     const run = (script, extra = {}) => spawnSync("sh", ["-c", script], {
       env: { HOME: home, PATH: process.env.PATH, ...extra }, encoding: "utf8", timeout: 10000,
     });

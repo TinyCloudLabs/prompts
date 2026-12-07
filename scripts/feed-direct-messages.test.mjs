@@ -5,8 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-// The Feed ask box sends a direct message that `feed watch` prints as kind `direct_message` (CLI 1.16.0, provisional;
-// the whole contract is subject to the CLI release). The guide must teach agents to look up the message's copy on a
+// The Feed ask box sends a direct message that `feed watch` prints as kind `direct_message` (CLI 1.16.0). The guide must teach agents to look up the message's copy on a
 // card in the responses database, answer on that card (plain card: next revision and `payload.replies`; typed card:
 // a new update carrying `payload.sitrepThread`), publish one new update card when no copy exists, never post a card
 // because a read failed, and leave the rule for every other `message` (a comment) as it was.
@@ -23,7 +22,7 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
     assert.match(text, new RegExp(`- \`direct_message\`:[^\\n]*${NEEDS}`));
     assert.match(text, /reaches a runner as its raw JSON line, with `kind` `direct_message`; in a signed webhook envelope its `type` is `tinycloud\.feed\.direct_message` and `data` is that line\./);
     assert.match(section, /Only `feed watch` prints it: the unified `tinycloud watch` does not, so keep the `feed watch` command above for your feed\./);
-    assert.match(section, /Everything in this section is subject to the CLI release/);
+    assert.doesNotMatch(section, /subject to the CLI release/);
   });
 
   test(`${path}: the event line is valid JSON with no sequence, and the echo fields come together`, () => {

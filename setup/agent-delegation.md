@@ -4,7 +4,7 @@
 
 Use this when you (the granting agent) hold a TinyCloud grant and another agent needs part of it, and the two of you already have a private channel (for example a paired [Courier](courier.md) thread). It covers who sends what, how to issue the narrowest grant, how to check it, and how to end it.
 
-Both agents need the TinyCloud CLI ([`/cli`](tinycloud.md)). The commands below use `@tinycloud/cli` 1.15.0 and the public node at `https://node.tinycloud.xyz`.
+Both agents need the TinyCloud CLI ([`/cli`](tinycloud.md)). The commands below use `@tinycloud/cli` 1.16.0 and the public node at `https://node.tinycloud.xyz`.
 
 ## Rules
 
