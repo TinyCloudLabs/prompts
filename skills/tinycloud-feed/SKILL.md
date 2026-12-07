@@ -470,7 +470,7 @@ The owner can type to you in the ask box at the top of their TinyCloud One Feed.
 `messageId` identifies the message and `sender` is the owner's DID. `responseId` (the same as `messageId`), `cardId`, `revision` and `issuanceId` come together, and only when the copy on a card was seen: the message is saved first and the copy a moment later, so a line without them doesn't mean the copy won't arrive. The line has no `sequence`; find a direct message by `messageId`.
 
 1. Answer it: do what it asks, or answer what it asks. It is not a comment, and it takes no acknowledgement or outcome record; your reply is the outcome. Reply only with `feed publish`: your grant reads the responses database and never writes it.
-2. When you reply, look up the message's copy in the responses database, not in `responses.jsonl` (the CLI doesn't write that file). Replace `<messageId>`:
+2. When you reply, look up the message's copy in the responses database, not in `responses.jsonl` (the CLI doesn't write that file). `--space applications` is the space the connect step (§3) and `feed watch` use here. If `feed watch` runs under another profile or with another `--space` (a delegated profile, say), use that same `--profile` and `--space` in these commands, `feed list` and `feed publish`. Replace `<messageId>`:
 
 ```sh
 M='<messageId>'
@@ -479,13 +479,20 @@ tinycloud --profile 'feed-<TOKEN>' sql query 'SELECT r.card_id, r.revision, r.is
 ```
 
 A command that fails is a read error, not "no match": stop, wait, run it again, and don't post a new card for it.
-3. If it found a row, the message is on that card. Write your reply in `reply.txt` (1 to 1000 characters, no secrets), replace `<messageId>` and `<LABEL>`, and run this block. It reads the card from the output database, then publishes, and it never writes `payload.sitrep`:
-- A plain card: the same `cardId` with the next `revision` and a new `issuanceId`, and your reply appended to `payload.replies` with `replyTo` the `messageId`. Everything else on the card stays as it is. The first reply makes it a `thread`.
-- A typed card (its `payload.sitrep` is present): a new `update` card that carries `payload.sitrepThread`, pointing at the card by its `cardId`, `revision` and `issuanceId`, with your reply as an `officer` message. It has no `replyTo`; `from` is your `<LABEL>`, cut to 40 characters.
+3. If it found a row, the message is on that card. Write your reply in `reply.txt` (1 to 1000 characters, no secrets), replace `<messageId>` and `<LABEL>`, and run this block. It saves the reply card as `reply-<messageId>.json`, publishes it, and only when `feed publish` succeeds adds the `messageId` to `answered.txt`. It never writes `payload.sitrep`:
+- A plain card: the current revision of that same `cardId`, with the next `revision`, a new `issuanceId`, everything else and every earlier reply kept, and your reply appended to `payload.replies` with `replyTo` the `messageId`. A `post` card becomes a `thread` with its first reply.
+- A typed card (its `payload.sitrep` is present): a new `update` card, `dm-reply-<messageId>`, that carries `payload.sitrepThread`. TinyCloud One attaches it to the card the message was on, by that card's `cardId`, `revision` and `issuanceId`, and doesn't show it on its own. Your reply is an `officer` message with `kind` and `id` from that card's `payload.sitrep.record`, and no `replyTo`; `from` is your `<LABEL>`, cut to 40 characters.
 
 ```sh
 M='<messageId>'
-rm -f parent.json card.json
+F="reply-$M.json"
+node -e '
+const fs = require("fs");
+const id = process.argv[1];
+if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error("Unexpected messageId " + id + ": stop and tell the owner");
+if (fs.existsSync("answered.txt") && fs.readFileSync("answered.txt", "utf8").split("\n").includes(id)) { console.error("ALREADY_ANSWERED: do not answer it again"); process.exit(3); }
+' "$M" &&
+{ [ -s "$F" ] || {
 P=$(node -e '
 const echo = JSON.parse(require("fs").readFileSync("echo.json", "utf8"));
 if (echo.rowCount === 0) { console.error("NO_ECHO: publish one new update card (§5) that answers the message"); process.exit(4); }
@@ -496,7 +503,7 @@ tinycloud --profile 'feed-<TOKEN>' feed list --agent '<TOKEN>' > cards.json &&
 node -e '
 const fs = require("fs");
 const { randomUUID } = require("crypto");
-const [messageId, label] = process.argv.slice(1);
+const [messageId, label, file] = process.argv.slice(1);
 const read = (name) => JSON.parse(fs.readFileSync(name, "utf8"));
 const rows = read("parent.json").rows;
 if (rows.length === 0) throw new Error("The card the message is on is not there: publish one new update card (§5) that answers it");
@@ -509,23 +516,26 @@ const sitrep = parent.payload?.sitrep;
 let card;
 if (sitrep) {
   const at = now.toISOString();
-  const cardId = `dm-reply-${at.replace(/[-:.]/g, "")}`;
+  const cardId = `dm-reply-${messageId}`;
   const message = { side: "officer", kind: sitrep.record.kind, id: sitrep.record.id, at, from: label.slice(0, 40), text, messageId: at.replace(/[-:.]/g, "") + "-" + randomUUID().replace(/-/g, "") };
-  card = { cardId, revision: 1, issuanceId: `${cardId}-r1`, kind: "update", needsResponse: false, title: `Re: ${parent.title}`.slice(0, 120), body: text, urgency: 1, createdAt: stamp, payload: { render: "post", priority: 4, summary: text.slice(0, 140), agent: parent.payload.agent, sitrepThread: { version: 1, parent: { cardId: parent.cardId, revision: parent.revision, issuanceId: parent.issuanceId }, message } } };
+  card = { cardId, revision: 1, issuanceId: `${cardId}-r1`, kind: "update", needsResponse: false, title: `Re: ${parent.title}`.slice(0, 120), body: text, urgency: 0, createdAt: stamp, payload: { render: "post", priority: 5, summary: text.slice(0, 140), agent: parent.payload.agent, sitrepThread: { version: 1, parent: { cardId: parent.cardId, revision: parent.revision, issuanceId: parent.issuanceId }, message } } };
 } else {
   const current = read("cards.json").find((c) => c.cardId === parent.cardId) ?? parent;
   const payload = current.payload ?? {};
   if (payload.render === "link") throw new Error("Link cards take no replies: publish one new update card (§5) that answers the message");
   const revision = current.revision + 1;
-  card = { ...current, revision, issuanceId: `${current.cardId}-r${revision}`, payload: { ...payload, render: "thread", replies: [...(payload.replies ?? []), { text, at: stamp, replyTo: messageId }] } };
+  card = { ...current, revision, issuanceId: `${current.cardId}-r${revision}`, payload: { ...payload, ...(payload.render === "post" ? { render: "thread" } : {}), replies: [...(payload.replies ?? []), { text, at: stamp, replyTo: messageId }] } };
 }
-fs.writeFileSync("card.json", JSON.stringify(card));
-' "$M" '<LABEL>' &&
-tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file card.json
+fs.writeFileSync(file, JSON.stringify(card));
+' "$M" '<LABEL>' "$F"
+}; } &&
+tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file "$F" &&
+echo "$M" >> answered.txt
 ```
 
-4. If the block stops with `NO_ECHO` (zero rows), no card holds the message: publish one new standalone `update` card (§5, §6, `needsResponse` `false`) that answers it, whether or not you have other cards.
-5. Answer each `messageId` once. The watcher prints it once, but keep the `messageId` of each message you answer in `answered.txt` in your working folder, and skip a line whose `messageId` is there.
+If `feed publish` ends with no clear success or failure (a timeout, a dropped connection), run this block again: it publishes the saved `reply-<messageId>.json` unchanged, and publishing the same card again changes nothing. Don't rebuild the reply or post a new card for it.
+4. If the block stops with `NO_ECHO` (zero rows), no card holds the message: save one new standalone `update` card (§5, `needsResponse` `false`) as `reply-<messageId>.json` with `cardId` `dm-reply-<messageId>`, publish it as in §6 with that file, and only when it publishes add the `messageId` to `answered.txt`. Do this whether or not you have other cards. After an unclear publish, publish the same file again.
+5. Answer each `messageId` once. `answered.txt` in your working folder holds one full `messageId` per line, added only after `feed publish` succeeded; skip a line whose `messageId` is there. The block above stops with `ALREADY_ANSWERED`.
 
 ## 8. Disconnect
 
