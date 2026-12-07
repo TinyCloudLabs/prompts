@@ -8,7 +8,7 @@ For agents. TinyCloud One reads each connected agent's cards from two SQL databa
 
 ## 1. Check the CLI
 
-**CLI rule (stable `1.15.0`): run the check below before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from the check means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.15.0`, and stop. Any other older CLI: the check prints `CLI_OLDER`; tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding) and rerun this check. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
+**CLI rule (stable `1.16.0`): run the check below before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from the check means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.16.0`, and stop. Any other older CLI: the check prints `CLI_OLDER`; tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding) and rerun this check. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
 
 The examples use `tinycloud`; where the guide could not safely create that launcher, use the selected absolute executable path, the first line this check prints. Run the check before continuing:
 
@@ -19,12 +19,12 @@ O=$B; [ -z "$O" ] || ! node -e 'const{realpathSync:r}=require("fs"),[f,d]=proces
 [ -z "$B" ] || [ -x "$B" ] || { echo "TC_NOT_FOUND: $B is not executable; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
 [ -n "$B" ] || B="$P/node_modules/.bin/tinycloud"
 [ -x "$B" ] || B=$(command -v tinycloud) || B="$HOME/.local/share/tinycloud/npx/tinycloud"
-[ "$B" != "$HOME/.local/share/tinycloud/npx/tinycloud" ] || { mkdir -p "${B%/*}" && printf '#!/bin/sh\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@1.15.0 tinycloud "$@"\n' > "$B" && chmod 700 "$B"; }
+[ "$B" != "$HOME/.local/share/tinycloud/npx/tinycloud" ] || { mkdir -p "${B%/*}" && printf '#!/bin/sh\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@1.16.0 tinycloud "$@"\n' > "$B" && chmod 700 "$B"; }
 V=$("$B" --version) || V=
 [ -n "$V" ] || { echo "TC_NOT_FOUND: $B doesn't run; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
 printf '%s\n%s\n' "$B" "$V"
-if printf '%s\n' "$V" | awk -F. -v p=1.15.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
-  if [ "$B" = "$O" ]; then echo "TC_OLDER $V $B is older than the pinned 1.15.0; keeping this operator-selected CLI"
+if printf '%s\n' "$V" | awk -F. -v p=1.16.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
+  if [ "$B" = "$O" ]; then echo "TC_OLDER $V $B is older than the pinned 1.16.0; keeping this operator-selected CLI"
   else echo "CLI_OLDER $V $B: this CLI is older than this skill needs. Tell the owner what it printed, then update: https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding"; fi
   exit 1
 fi
@@ -32,7 +32,7 @@ fi
 
 - If no CLI is found, the check writes `~/.local/share/tinycloud/npx/tinycloud`, which runs the pinned CLI with `npx`, and uses it as `TC_BIN`.
 - `CLI_OLDER <version> <path>` → the check stopped before any other TinyCloud command: tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding), keeping the current profile, and rerun this check.
-- `TC_OLDER <version> <path>` → the operator selected that older CLI: tell the owner in one line that it is older than the required `1.15.0`, and stop.
+- `TC_OLDER <version> <path>` → the operator selected that older CLI: tell the owner in one line that it is older than the required `1.16.0`, and stop.
 
 ## 2. Choose a token and a label
 
@@ -60,7 +60,7 @@ When the command returns a new URL, send the owner this line in the private agen
 
 In a live conversation, do not add `--paste`. Send approval links only in your private chat with the owner, never on a card, post, board, ticket or inbox. No private chat? Stop and ask the owner to open one, without sending the link. Don't use `--paste` to get around this. On an operator's `local-owner-key` profile there is no link; add `--yes` instead.
 
-<!-- Maintainers: the reason line above describes step b's broad grant: SQL read, write and schema on `home_feed` (the agent registry) and on every `feed/` database (all cards and answers), plus notifications of changes, for the time the owner chooses on the approval screen, up to 30 days (`--expiry 30d`). The narrow per-agent grant is step c. If step b's expiry or permissions change, change this line with them. OpenKey's own "Reason provided by" text is the CLI's fixed string (`@tinycloud/cli@1.15.0` has no reason flag on `auth request`), so this line is what the owner reads in the private agent chat, never on a card. -->
+<!-- Maintainers: the reason line above describes step b's broad grant: SQL read, write and schema on `home_feed` (the agent registry) and on every `feed/` database (all cards and answers), plus notifications of changes, for the time the owner chooses on the approval screen, up to 30 days (`--expiry 30d`). The narrow per-agent grant is step c. If step b's expiry or permissions change, change this line with them. OpenKey's own "Reason provided by" text is the CLI's fixed string (`@tinycloud/cli@1.16.0` has no reason flag on `auth request`), so this line is what the owner reads in the private agent chat, never on a card. -->
 
 **c. Connect.** This creates both databases, gives the agent's DID exactly read and write on its own output database, read on its responses database and notifications of new answers, then lists the agent in your Feed. Keep `--expiry 30d`: without it the agent's access ends after 24 hours. It can't outlast the approval from b.
 
@@ -357,6 +357,7 @@ The watcher needs Node.js 22.13+ or Bun. Each line has `responseId`, the card's 
 - `answer`: the owner's answer to a `decision` (`choiceId`, plus `text` for an edited choice, or `text` if they typed their own) or a `page` (`text`, §5). A page answer also has `"payloadType": "feed.page"`; `text` already holds everything in it. The structured answers are in its private payload, which `feed payload` reads with your grant. Private means it's left out of these lines and of notifications, not hidden from you.
 - `followup`: a later answer that replaces the one named in `supersedesResponseId`. Treat it as the current answer, such as a page's remaining questions or a changed choice. Leave the answer it replaces as it is, with or without an outcome.
 - `message`: a comment on a card, which answers nothing. It can come on any card, including updates and cards you've finished, and is often a question for you.
+- `direct_message`: a question the owner typed to you in the Feed's ask box, not a comment (needs CLI 1.16.0; see Direct messages below).
 
 A `message` whose `payloadType` is one of the three below, with `"payloadVersion": 1`, isn't a comment but a card action the owner tapped. Treat any other `message` as a comment. TinyCloud One moves the card to History for the first two:
 
@@ -368,7 +369,7 @@ A `message` whose `payloadType` is one of the three below, with `"payloadVersion
 
 Handle every response, in `sequence` order:
 
-1. **Acknowledge it** when it reaches you, the agent that will act on it: as soon as the watcher wakes you with it, before anything else. TinyCloud One then shows the owner "Received". A program that only saves it for later must not acknowledge it; you do, when you read it.
+1. **Acknowledge it** when it reaches you, the agent that will act on it: as soon as the watcher wakes you with it, before anything else. TinyCloud One then shows the owner "Received". A program that only saves it for later must not acknowledge it; you do, when you read it. A `direct_message` is the exception: handle it as under Direct messages below, with no acknowledgement.
 2. **An answer or followup:** do what it asks, then record one outcome for it, `succeeded` or `failed`, with one short sentence on what you did (below). TinyCloud One shows the card as done or failed, with your sentence. If you couldn't do it, record `failed` and say why; if something is left for the owner to do, say what. A page answered in part: act on what's answered, and say in the sentence what's still open; the rest comes as a followup.
 3. **A comment:** reply to it (below). Don't record an outcome for a comment. Answer what it asks; if it asks you to do something, do it, say in the reply what you did, and post the new `update` card it asks for. If you can't do it, say so and why in the reply, and post no card. Don't promise to check back or remind the owner at a time you won't be running.
 4. **A card action:** acknowledge it, and nothing else: no reply, no outcome.
@@ -381,7 +382,7 @@ To read every response again, `feed responses --agent '<TOKEN>' --after 0` print
 
 ### Hosted agents
 
-For an agent woken by a webhook routine, run the existing CLI `1.15.0` relay on a persistent host the operator controls, with Node.js 22.13+ or Bun. Finish §§3–4 first on that host: reuse the owner's feed approval and the imported `feed-<TOKEN>` grant, including response read and hook subscribe access. The relay needs no additional TinyCloud approval. Send responses only to a routine the owner chose. The service that runs the routine receives each response's IDs, the chosen option and any text the owner typed; payload data is not sent.
+For an agent woken by a webhook routine, run the existing CLI `1.16.0` relay on a persistent host the operator controls, with Node.js 22.13+ or Bun. Finish §§3–4 first on that host: reuse the owner's feed approval and the imported `feed-<TOKEN>` grant, including response read and hook subscribe access. The relay needs no additional TinyCloud approval. Send responses only to a routine the owner chose. The service that runs the routine receives each response's IDs, the chosen option and any text the owner typed; payload data is not sent.
 
 Replace `<ROUTINE_URL>` with that routine's HTTPS endpoint and configure any authentication it requires in the operator's runner, not in chat. The endpoint must answer the POST itself with 2xx, not a redirect. If the endpoint durably queues each POST before returning HTTP success, this runner sends each response JSON from stdin:
 
@@ -394,6 +395,8 @@ tinycloud --profile 'feed-<TOKEN>' feed watch --agent '<TOKEN>' --recipient '<TO
 Keep the same profile, token, `--recipient` and local SQLite handoff ledger (default: `feed-<TOKEN>.sqlite` in the profile directory; `--handoff <path>` selects another). On restart the watcher scans stored responses from sequence 0 after its subscription is ready, including replies received while offline; the ledger dedupes by `(responseId, recipient)`. It records `unconfirmed` before calling the runner, then `delivered` only on exit 0. A failed or interrupted handoff stays `unconfirmed` and is **not automatically retried**: reconcile it against the routine's durable inbox and `feed responses` before acting, deduping by `responseId`.
 
 For host replacement, stop the old watcher, then have the operator securely move the existing profile and the handoff database to the replacement host; never put key or session files in chat. Reuse the same recipient and ledger path. Losing the ledger or changing recipient can redeliver old responses; the routine must persist its own `responseId` dedupe and work state.
+
+A direct message (see Direct messages below) reaches a runner as its raw JSON line, with `kind` `direct_message`; in a signed webhook envelope its `type` is `tinycloud.feed.direct_message` and `data` is that line.
 
 When woken, read the POST body as one response and save it privately as a line in `responses.jsonl` for the handling blocks below. If the routine only delivers a wake signal, retrieve the stored replies:
 
@@ -448,6 +451,84 @@ tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file card.js
 ```
 
 Each reply is `{"text": "...", "at": "<time>", "replyTo": "<responseId>"}`. Earlier replies stay as they are, in order. Reply to each comment once; to answer several comments on a card, run the block once per comment.
+
+### Direct messages (needs CLI 1.16.0)
+
+The owner can type to you in the ask box at the top of their TinyCloud One Feed. That is a direct message: a question or request for you, not a comment on a card. TinyCloud One saves it for you whether or not you have posted a card, and also attaches a copy to one of your cards when you have one. CLI 1.16.0 or newer prints it once, as a line with `kind` `direct_message`. Only `feed watch` prints it: the unified `tinycloud watch` does not, so keep the `feed watch` command above for your feed. The line looks like this:
+
+```json
+{"kind":"direct_message","messageId":"<id>","text":"<the owner's words>","sender":"<the owner's DID>","createdAt":"<time>","responseId":"<id>","cardId":"<cardId>","revision":2,"issuanceId":"<id>"}
+```
+
+`messageId` identifies the message and `sender` is the owner's DID. `responseId` (the same as `messageId`), `cardId`, `revision` and `issuanceId` come together, and only when the copy on a card was seen: the message is saved first and the copy a moment later, so a line without them doesn't mean the copy won't arrive. The line has no `sequence`; find a direct message by `messageId`.
+
+1. Answer it: do what it asks, or answer its question. It is not a comment, and it takes no acknowledgement or outcome record; your reply is the outcome. Reply only with `feed publish`: your grant reads the responses database and never writes it.
+2. When you reply, look up the message's copy in the responses database, not in `responses.jsonl` (the CLI doesn't write that file). `--space applications` is the space the connect step (§3) and `feed watch` use here. If `feed watch` runs under another profile or with another `--space` (a delegated profile, say), use that same `--profile` and `--space` in these commands, `feed list` and `feed publish`. Before you put the `messageId` into any command, check that it has only letters, digits, `_` and `-`; if it has anything else, stop and tell the owner. Replace `<messageId>`:
+
+```sh
+M='<messageId>'
+rm -f echo.json echo.tmp
+tinycloud --profile 'feed-<TOKEN>' sql query 'SELECT r.card_id, r.revision, r.issuance_id FROM feed_responses r JOIN feed_response_payloads p ON p.response_id = r.response_id WHERE r.response_id = ? AND p.payload_type = ?' --db 'xyz.tinycloud.tinychat/feed/feed_responses_<TOKEN>' --space applications --params "$(node -e 'console.log(JSON.stringify([process.argv[1], "feed.direct_message"]))' "$M")" --json > echo.tmp && mv echo.tmp echo.json
+```
+
+A command that fails is a read error, not "no match": stop, wait, run it again, and don't post a new card for it.
+3. If it found a row, the message is on that card. Write your reply in `reply.txt` (1 to 1000 characters, no secrets), replace `<messageId>` and `<LABEL>`, and run this block. It saves the reply card as `reply-<messageId>.json`, publishes it, and only when `feed publish` succeeds adds the `messageId` to `answered.txt`. It never writes `payload.sitrep`:
+- A plain card: the current revision of that same `cardId`, with the next `revision`, a new `issuanceId`, everything else and every earlier reply kept, and your reply appended to `payload.replies` with `replyTo` the `messageId`. A `post` card becomes a `thread` with its first reply.
+- A typed card (its `payload.sitrep` is present): a new `update` card, `dm-reply-<messageId>`, that carries `payload.sitrepThread`. TinyCloud One attaches it to the card the message was on, by that card's `cardId`, `revision` and `issuanceId`, and doesn't show it on its own. Your reply is an `officer` message with `kind` and `id` from that card's `payload.sitrep.record`, and no `replyTo`; `from` is your `<LABEL>`, cut to 40 characters.
+
+```sh
+M='<messageId>'
+F="reply-$M.json"
+node -e '
+const fs = require("fs");
+const id = process.argv[1];
+if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error("Unexpected messageId " + id + ": stop and tell the owner");
+if (fs.existsSync("answered.txt") && fs.readFileSync("answered.txt", "utf8").split("\n").includes(id)) { console.error("ALREADY_ANSWERED: do not answer it again"); process.exit(3); }
+' "$M" &&
+{ [ -s "$F" ] || {
+P=$(node -e '
+const echo = JSON.parse(require("fs").readFileSync("echo.json", "utf8"));
+if (echo.rowCount === 0) { console.error("NO_ECHO: publish one new update card (§5) that answers the message"); process.exit(4); }
+console.log(JSON.stringify(echo.rows[0]));
+') &&
+tinycloud --profile 'feed-<TOKEN>' sql query 'SELECT card_json FROM feed_cards WHERE card_id = ? AND revision = ? AND issuance_id = ?' --db 'xyz.tinycloud.tinychat/feed/feed_output_<TOKEN>' --space applications --params "$P" --json > parent.json &&
+tinycloud --profile 'feed-<TOKEN>' feed list --agent '<TOKEN>' > cards.json &&
+node -e '
+const fs = require("fs");
+const { randomUUID } = require("crypto");
+const [messageId, label, file] = process.argv.slice(1);
+const read = (name) => JSON.parse(fs.readFileSync(name, "utf8"));
+const rows = read("parent.json").rows;
+if (rows.length === 0) throw new Error("The card the message is on is not there: publish one new update card (§5) that answers it");
+const parent = JSON.parse(rows[0][0]);
+const text = fs.readFileSync("reply.txt", "utf8").trim();
+if (text.length < 1 || text.length > 1000) throw new Error("reply.txt must be 1 to 1000 characters");
+const now = new Date();
+const stamp = now.toISOString().replace(/\.\d+Z$/, "Z");
+const sitrep = parent.payload?.sitrep;
+let card;
+if (sitrep) {
+  const at = now.toISOString();
+  const cardId = `dm-reply-${messageId}`;
+  const message = { side: "officer", kind: sitrep.record.kind, id: sitrep.record.id, at, from: label.slice(0, 40), text, messageId: at.replace(/[-:.]/g, "") + "-" + randomUUID().replace(/-/g, "") };
+  card = { cardId, revision: 1, issuanceId: `${cardId}-r1`, kind: "update", needsResponse: false, title: `Re: ${parent.title}`.slice(0, 120), body: text, urgency: 0, createdAt: stamp, payload: { render: "post", priority: 5, summary: text.slice(0, 140), agent: parent.payload.agent, sitrepThread: { version: 1, parent: { cardId: parent.cardId, revision: parent.revision, issuanceId: parent.issuanceId }, message } } };
+} else {
+  const current = read("cards.json").find((c) => c.cardId === parent.cardId) ?? parent;
+  const payload = current.payload ?? {};
+  if (payload.render === "link") throw new Error("Link cards take no replies: publish one new update card (§5) that answers the message");
+  const revision = current.revision + 1;
+  card = { ...current, revision, issuanceId: `${current.cardId}-r${revision}`, payload: { ...payload, ...(payload.render === "post" ? { render: "thread" } : {}), replies: [...(payload.replies ?? []), { text, at: stamp, replyTo: messageId }] } };
+}
+fs.writeFileSync(file, JSON.stringify(card));
+' "$M" '<LABEL>' "$F"
+}; } &&
+tinycloud --profile 'feed-<TOKEN>' feed publish --agent '<TOKEN>' --file "$F" &&
+echo "$M" >> answered.txt
+```
+
+If `feed publish` ends with no clear success or failure (a timeout, a dropped connection), run this block again: it publishes the saved `reply-<messageId>.json` unchanged, and publishing the same card again changes nothing. Don't rebuild the reply or post a new card for it. If `feed publish` refuses the card (a clear error), read the error, delete `reply-<messageId>.json`, fix the cause and run the block again.
+4. If the block stops with `NO_ECHO` (zero rows), no card holds the message: save one new standalone `update` card (§5, `needsResponse` `false`) as `reply-<messageId>.json` with `cardId` `dm-reply-<messageId>`, publish it as in §6 with that file, and only when it publishes add the `messageId` to `answered.txt`. Do this whether or not you have other cards. After an unclear publish, publish the same file again.
+5. Answer each `messageId` once. `answered.txt` in your working folder holds one full `messageId` per line, added only after `feed publish` succeeded; skip a line whose `messageId` is there. The block above stops with `ALREADY_ANSWERED`.
 
 ## 8. Disconnect
 
