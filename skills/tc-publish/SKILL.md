@@ -11,7 +11,7 @@ metadata:
 
 Publish a file from the owner's TinyCloud space and return a link. The agent holds a scoped delegation the owner approves through one OpenKey link — no passwords, no copied credentials.
 
-**CLI rule (stable `1.14.0`): start with §1 and run its block before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from §1 means the operator chose an older CLI: keep it, tell the operator once that `1.14.0` is required, and continue with what §1 reports. Any other older CLI: §1 prints `CLI_OLDER`; stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
+**CLI rule (stable `1.15.0`): start with §1 and run its block before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from §1 means the operator chose an older CLI: keep it, tell the operator once that `1.15.0` is required, and continue with what §1 reports. Any other older CLI: §1 prints `CLI_OLDER`; stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
 
 With an operator's older CLI (`TC_OLDER`), §1's feature probe is authoritative — trust it over the version string.
 
@@ -63,7 +63,7 @@ if [ -r "$ENV_HELPER" ]; then
 fi
 OPERATOR_BIN=${TC_BIN:-}; [ -z "$OPERATOR_BIN" ] || ! node -e 'const{realpathSync:r}=require("fs"),[f,d]=process.argv.slice(1),i=(a,b)=>a.startsWith(b+"/");let x=i(f,d);try{x=x||i(r(f),r(d))}catch{}process.exit(x?0:1)' "$OPERATOR_BIN" "$HOME/.local/share/tinycloud/cli" || OPERATOR_BIN=
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_EMAIL
-[ "$TC_BIN" != "$HOME/.local/share/tinycloud/npx/tinycloud" ] || { mkdir -p "${TC_BIN%/*}" && printf '#!/bin/sh\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@1.14.0 tinycloud "$@"\n' > "$TC_BIN" && chmod 700 "$TC_BIN"; }
+[ "$TC_BIN" != "$HOME/.local/share/tinycloud/npx/tinycloud" ] || { mkdir -p "${TC_BIN%/*}" && printf '#!/bin/sh\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@1.15.0 tinycloud "$@"\n' > "$TC_BIN" && chmod 700 "$TC_BIN"; }
 mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
 PROFILE=publisher   # unless the owner names another profile
 
@@ -71,8 +71,8 @@ TC_VERSION=
 if [ -n "$TC_BIN" ] && [ -x "$TC_BIN" ]; then
   TC_VERSION=$("$TC_BIN" --version) || TC_VERSION=
   [ -n "$TC_VERSION" ] || { echo "TC_NOT_FOUND: $TC_BIN doesn't run; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
-  if printf '%s\n' "$TC_VERSION" | awk -F. -v p=1.14.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
-    if [ "$TC_BIN" = "$OPERATOR_BIN" ]; then echo "TC_OLDER $TC_VERSION $TC_BIN is older than the pinned 1.14.0; keeping this operator-selected CLI"
+  if printf '%s\n' "$TC_VERSION" | awk -F. -v p=1.15.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
+    if [ "$TC_BIN" = "$OPERATOR_BIN" ]; then echo "TC_OLDER $TC_VERSION $TC_BIN is older than the pinned 1.15.0; keeping this operator-selected CLI"
     else echo "CLI_OLDER $TC_VERSION $TC_BIN: this CLI is older than this skill needs. Stop and tell the owner what it printed."; exit 1; fi
   fi
 fi
@@ -84,7 +84,7 @@ else echo STALE; fi
 
 If no CLI is found, the check writes `~/.local/share/tinycloud/npx/tinycloud`, which runs the pinned CLI with `npx`, and uses it as `TC_BIN`.
 
-If the block prints `STALE`, follow https://agents.tinycloud.xyz/connect for `NEEDS_SETUP`, then return to this same task. If it prints `CLI_OLDER <version> <path>`, it stopped before any other TinyCloud command: the CLI is older than `1.14.0`, so stop and tell the owner what it printed.
+If the block prints `STALE`, follow https://agents.tinycloud.xyz/connect for `NEEDS_SETUP`, then return to this same task. If it prints `CLI_OLDER <version> <path>`, it stopped before any other TinyCloud command: the CLI is older than `1.15.0`, so stop and tell the owner what it printed.
 
 ## 2. Sign in — only when there is no live session
 
@@ -120,7 +120,7 @@ rm -f "$STATE/context.json" "$STATE/context.err"
 - `SESSION: missing` / `expired` / `unknown-expiry` → run the sign-in below.
 - `SETUP_FAILED` → stop and report. Never run `profile delete`.
 
-**The sign-in.** Run it when there is no live session. It is one approval; later runs reuse the saved session for the duration chosen at approval, up to 30 days. The approval is tied to this profile's key, which the check above creates (`init --name "$PROFILE" --key-only`; say nothing to the owner about it), so use the same `--profile "$PROFILE"` in every call.
+**The sign-in.** Run it when there is no live session. It is one approval; later runs reuse the saved session for the duration chosen at approval, up to 30 days; the sign-in also asks OpenKey to renew it for up to 90 days from approval (the renewal box starts ticked). The approval is tied to this profile's key, which the check above creates (`init --name "$PROFILE" --key-only`; say nothing to the owner about it), so use the same `--profile "$PROFILE"` in every call.
 
 The block writes the sign-in's permission list to `$STATE/share-publishing.json` (links only: the capability read OpenKey requires and the three share folders in `default`; no decryption, which links don't use) and starts `auth login`. `auth login` prints an OpenKey link on stderr, then keeps running, checking OpenKey every 2 seconds, until the owner approves. It never returns a pending result (it has no `--timeout`): it ends only with the approval or with an error. No code is involved; never ask the owner for one.
 
@@ -232,6 +232,7 @@ When the owner says they're done, run the check again:
 - `LOGIN_RUNNING` with `APPROVE_LINK same` → the approval hasn't arrived yet; OpenKey hands it over within seconds. Run the check again in a few seconds; if it still shows the link a minute later, ask the owner once whether they pressed Approve on that link.
 - `LOGIN_STOPPED` → run the session check at the top of §2 (`SESSION: present` or `renewed` → go to §3); otherwise run the sign-in block again (it resumes the same pending link), then the check. Don't resend a link you already sent.
 - `LOGIN_FAILED APPROVAL_REQUEST_EXPIRED`, `APPROVAL_RESULT_EXPIRED`, `APPROVAL_REQUEST_NOT_FOUND` or `APPROVAL_RESULT_NOT_FOUND` (exit 3) → the link expired before it was approved (about 1 hour), or the approval wasn't collected within 10 minutes. Follow the shared exit-3 rule in "Exit codes and owner lines" below. This sign-in never returns a pending result, so there is no earlier exit-8 JSON: ask the decline question first and wait. When the rule has you create a new request, run the sign-in block again and send the new link with the same line.
+- `LOGIN_FAILED APPROVAL_REQUEST_DECLINED` (exit 5) → the owner declined and nothing was shared. Don't send a new link. Follow the shared exit-5 row: send the “couldn't” line, and sign in again only if the owner asks.
 - `LOGIN_FAILED NETWORK_ERROR` (exit 6) → run the sign-in block again once; it resumes the same request. If it also exits 6, stop and report the code.
 - `LOGIN_FAILED APPROVAL_REQUEST_UNAVAILABLE`, `APPROVAL_RESULT_UNAVAILABLE` or `APPROVAL_ACK_PENDING` (exit 8) → OpenKey couldn't be reached for a moment. Wait a minute and start the sign-in block again, at most three times in a row; it resumes the same request. Don't resend a link you already sent. The check prints the CLI's message after the code. If it still fails, stop and report the code; don't retry. Never edit or delete the CLI's files yourself.
 - `LOGIN_FAILED APPROVAL_RESULT_ACKNOWLEDGED` (exit 8) → the sign-in may already be saved: run the session check at the top of §2 again.
@@ -464,6 +465,7 @@ Branch on `code`, never on the exit status alone — exits 4, 5 and 6 each cover
 | `PROFILE_NOT_FOUND` | 1 | No profile yet — the only case where `init` runs |
 | `PROFILE_EXISTS` | 1 | `init` on an existing profile — use it; never `profile delete` |
 | `APPROVAL_REQUEST_EXPIRED` / `APPROVAL_RESULT_EXPIRED` / `APPROVAL_REQUEST_NOT_FOUND` / `APPROVAL_RESULT_NOT_FOUND` | 3 | The sign-in link expired, or the approval wasn't collected in time — follow the shared exit-3 rule; when it has you create a new request, run the §2 sign-in again and send the new link |
+| `APPROVAL_REQUEST_DECLINED` | 5 | The owner declined the sign-in and nothing was shared — no new link; follow the shared exit-5 row |
 | `APPROVAL_REQUEST_UNAVAILABLE` / `APPROVAL_RESULT_UNAVAILABLE` / `APPROVAL_ACK_PENDING` | 8 | OpenKey couldn't be reached for a moment — wait a minute and start the §2 sign-in again, at most three times in a row; it resumes the same link. If it still fails, stop and report. Never edit or delete the CLI's files yourself |
 | `APPROVAL_RESULT_INVALID` | 5 | OpenKey's answer didn't match this request — report; don't retry |
 | `PROFILE_STATE_INCONSISTENT` | 1 | Corrupt local profile state — report; don't delete the profile |

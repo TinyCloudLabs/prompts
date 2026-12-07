@@ -9,7 +9,7 @@ No `node`? Ask the owner to install [Node.js 20+](https://nodejs.org/); hosted M
 Send the owner this message, then the link:
 
 > I'll set up TinyCloud so I can act for you. You'll approve one screen in OpenKey, TinyCloud's sign-in service: sign in, then let me read, change and delete your apps' data, and see which spaces and apps you have, read-only.
-> The approval lasts 7 days, renewing up to 30 if ticked. You can end it at account.tinycloud.xyz/delegations.
+> The approval lasts 7 days, renewing up to 90 if ticked. You can end it at account.tinycloud.xyz/delegations.
 
 {{std:quickstart-run}}
 

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 
 // TC-2238: /onboarding runs `onboard --timeout 1s` in the foreground; each run prints the pending link and exits, and the agent
-// sends the link and reruns when the owner next writes (js-sdk #822). The real-CLI tests run the pinned devDependency (1.14.0, with #822 and #824).
+// sends the link and reruns when the owner next writes (js-sdk #822). The real-CLI tests run the pinned devDependency (1.15.0, with #822 and #824).
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(root, "node_modules/.bin/tinycloud");
 const guide = readFileSync(join(root, "setup/onboarding.md"), "utf8");
@@ -73,7 +73,7 @@ test("the readiness check passes for the pinned CLI and only for a CLI whose onb
   writeFileSync(join(config, "agent-env.mjs"), readFileSync(join(root, "scripts/agent-env.mjs")));
   const fakes = [["  --timeout <duration>  Wait at most this long", true], ["  --code <code>  Manual fallback", false]].map(([help, ready]) => {
     const cli = join(base, `tinycloud-${ready}`);
-    writeFileSync(cli, `#!/bin/sh\ncase "$*" in --version) echo 1.14.0 ;; "onboard --help") printf '%s\\n' 'Usage: tinycloud onboard [options]' '${help}' ;; esac\n`, { mode: 0o700 });
+    writeFileSync(cli, `#!/bin/sh\ncase "$*" in --version) echo 1.15.0 ;; "onboard --help") printf '%s\\n' 'Usage: tinycloud onboard [options]' '${help}' ;; esac\n`, { mode: 0o700 });
     return [cli, ready];
   });
   for (const [cli, ready] of [[CLI, true], ...fakes]) {

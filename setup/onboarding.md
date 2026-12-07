@@ -8,7 +8,7 @@ Give any AI agent this page, and it sets you up so it can act for you in your ow
 
 > Fetch https://agents.tinycloud.xyz/onboarding.md with curl and follow it. Set me up with TinyCloud.
 
-- **You approve:** one OpenKey screen. It signs you in, or creates your account, and lets the agent read, change and delete your apps' data and see which spaces and apps you have, read-only. The approval lasts 7 days, renewing up to 30 if ticked. The screen shows exactly what it grants before you approve. There's no code to send back: tell your agent when you've approved.
+- **You approve:** one OpenKey screen. It signs you in, or creates your account, and lets the agent read, change and delete your apps' data and see which spaces and apps you have, read-only. The approval lasts 7 days, renewing up to 90 if ticked. The screen shows exactly what it grants before you approve. There's no code to send back: tell your agent when you've approved.
 - **Then:** the agent continues with your request. If it needs more, it asks you on another OpenKey screen.
 - **Undo:** see [Undo](#undo).
 
@@ -56,15 +56,15 @@ if [ -z "$TC" ] && [ -r "$H" ]; then
   TC=$(node "$H" get TC_BIN) || { S=$?; [ "$S" = 1 ] || exit "$S"; TC=; }
 fi
 [ -n "$TC" ] || { P="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ ! -x "$P" ] || TC=$P; }
-[ -n "$TC" ] || TC=$(npx --prefix "$HOME" -y -p @tinycloud/cli@1.14.0 -c 'command -v tinycloud') || exit 1
+[ -n "$TC" ] || TC=$(npx --prefix "$HOME" -y -p @tinycloud/cli@1.15.0 -c 'command -v tinycloud') || exit 1
 [ -x "$TC" ] || { echo "TC_NOT_FOUND: $TC is not executable; set TC_BIN to an executable path" >&2; exit 1; }
 V=$("$TC" --version) || V=
 [ -n "$V" ] || { echo "TC_NOT_FOUND: $TC doesn't run; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
-if printf '%s\n' "$V" | awk -F. -v p=1.14.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
+if printf '%s\n' "$V" | awk -F. -v p=1.15.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
   O=${TC_BIN:-}
   if [ -z "$O" ] && [ -r "$H" ]; then O=$(node "$H" get TC_BIN) || O=; fi
   [ -z "$O" ] || ! node -e 'const{realpathSync:r}=require("fs"),[f,d]=process.argv.slice(1),i=(a,b)=>a.startsWith(b+"/");let x=i(f,d);try{x=x||i(r(f),r(d))}catch{}process.exit(x?0:1)' "$O" "$HOME/.local/share/tinycloud/cli" || O=
-  if [ "$TC" = "$O" ]; then M="TC_OLDER $V $TC is older than the pinned 1.14.0; keeping this operator-selected CLI"
+  if [ "$TC" = "$O" ]; then M="TC_OLDER $V $TC is older than the pinned 1.15.0; keeping this operator-selected CLI"
   else M="CLI_OLDER $V $TC: this CLI is older than this guide needs. Tell the owner what it printed, then update: https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding"; fi
   echo "$M" >&2; exit 1
 fi
@@ -75,7 +75,7 @@ node "$H" set TC_BIN "$TC" || exit 1
 printf 'TC_BIN=%s\nONBOARD_READY\n' "$TC"
 ```
 
-**CLI rule (stable `1.14.0`): only the selection block checks the executable's version and features. Don't run a `tinycloud` or `--version` check of your own. Only `TC_OLDER` means an operator-selected older CLI: tell the owner in one line that it is older than the required `1.14.0`, and stop. For `CLI_OLDER`, tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding) and rerun this selection block. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.** No `ONBOARD_READY` means selection failed: report the selected path; for `CLI_OLDER`, use the update path above, otherwise stop.
+**CLI rule (stable `1.15.0`): only the selection block checks the executable's version and features. Don't run a `tinycloud` or `--version` check of your own. Only `TC_OLDER` means an operator-selected older CLI: tell the owner in one line that it is older than the required `1.15.0`, and stop. For `CLI_OLDER`, tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding) and rerun this selection block. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.** No `ONBOARD_READY` means selection failed: report the selected path; for `CLI_OLDER`, use the update path above, otherwise stop.
 
 **2. Run onboarding.** It asks for one approval. It uses the selected default profile, or `TC_PROFILE` if set. Run this in the foreground, as its own shell call. Each run prints the pending link and exits, unless the owner has approved; a rerun resumes the same link, and a resumed run can spend up to about 10 seconds checking the approval:
 
@@ -108,7 +108,7 @@ Run it exactly as written; don't pipe it through `tail`, `head` or a filter; rea
 
 **Exit 8 is pending only when stdout contains a non-empty `pending.approvalUrl`.** The owner hasn't approved yet. The object has `step` (1), `of` (1), `approvalUrl` (the link) and `expiresAt`; stderr shows the same link on the line after `Approve in OpenKey (open the complete link):`. Send each new link as the **complete URL on its own line** (do not shorten, re-encode, split or strip its fragment), followed by: "Open this link and approve, then tell me." Then end your turn. When the owner next writes to you, run the block again: the command itself sees the approval. Before the first link, say this text word for word:
 
-> I'll set up TinyCloud so I can act for you. OpenKey (openkey.so) is TinyCloud's sign-in service, where you approve my access. Your apps, like a todo list or meal log, keep their data in TinyCloud spaces you control. You'll approve one OpenKey screen: sign in (or create your account) and let me read, change and delete your apps' data, and see which spaces and apps you have, read-only. The approval lasts 7 days, renewing up to 30 if ticked. It names what it covers, and you can end it any time at account.tinycloud.xyz/delegations.
+> I'll set up TinyCloud so I can act for you. OpenKey (openkey.so) is TinyCloud's sign-in service, where you approve my access. Your apps, like a todo list or meal log, keep their data in TinyCloud spaces you control. You'll approve one OpenKey screen: sign in (or create your account) and let me read, change and delete your apps' data, and see which spaces and apps you have, read-only. The approval lasts 7 days, renewing up to 90 if ticked. It names what it covers, and you can end it any time at account.tinycloud.xyz/delegations.
 
 When a rerun shows a link you already sent, don't send it again; run the block again on the owner's next message. This exit 8 is the normal wait, not a failure: it never counts toward a retry limit.
 
@@ -119,8 +119,8 @@ Never run `onboard --code` in place of the link: onboarding's automatic links do
 
 **If something goes wrong:** exit codes go by the [shared table](#exit-codes-and-owner-lines), with `<what>` = "TinyCloud". These come first:
 
-- **`CLI_OLDER <version> <path>`:** the CLI is older than `1.14.0` and the block stopped before `onboard`. Tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding), keeping the current profile, and rerun this selection block.
-- **`TC_OLDER <version> <path>`:** the operator selected that older CLI. Tell the owner in one line that it is older than the required `1.14.0`, and stop; don't replace it.
+- **`CLI_OLDER <version> <path>`:** the CLI is older than `1.15.0` and the block stopped before `onboard`. Tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding), keeping the current profile, and rerun this selection block.
+- **`TC_OLDER <version> <path>`:** the operator selected that older CLI. Tell the owner in one line that it is older than the required `1.15.0`, and stop; don't replace it.
 - **Your client asks the owner to confirm the command:** show them the step and this reply to send: "Go ahead: run `tinycloud onboard` to set up TinyCloud." Run it again once they agree. Don't change their settings or run it another way.
 - **Exit 6:** a network error. Follow the shared table: run the same command again once, without a new link or reporting it to the owner; if it exits 6 again, tell the owner exactly "I can't set up TinyCloud right now. Please ask me again later.", then put the stderr error code on its own line and stop.
 - **`SPACE_SETUP_PENDING`:** a new account's storage can take a moment after the first approval. Tell the owner, wait a minute, and run the same command again. Don't ask for another approval.
@@ -177,4 +177,4 @@ Don't add `--paste`; it selects the manual code flow.
 
 ## Undo
 
-For the owner. The onboarding approval lasts 7 days, renewing up to 30 if ticked. Every approval ends on its own when it expires. To end one sooner, revoke it at https://account.tinycloud.xyz/delegations. `tinycloud auth logout`, run in your own terminal, signs out this computer only.
+For the owner. The onboarding approval lasts 7 days, renewing up to 90 if ticked. Every approval ends on its own when it expires. To end one sooner, revoke it at https://account.tinycloud.xyz/delegations. `tinycloud auth logout`, run in your own terminal, signs out this computer only.
