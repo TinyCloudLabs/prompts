@@ -171,6 +171,8 @@ Exit 8 is pending only when stdout contains JSON with a non-empty `pending.appro
 
 Don't add `--paste`; it selects the manual code flow.
 
+{{std:data-access}}
+
 ## Exit codes and owner lines
 
 {{std:errors}}

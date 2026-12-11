@@ -47,6 +47,8 @@ Confirm the existing profile is listed, then return to the calling guide's CLI c
 
 Read and follow https://agents.tinycloud.xyz/connect for the current client. Use its direct client page when one is listed. Follow what the TinyCloud CLI prints, then return to the recorded heading and continue the original task without asking the owner to paste it again.
 
+{{std:data-access}}
+
 ## Exit codes and owner lines
 
 {{std:errors}}

@@ -124,3 +124,6 @@ mkdir -p "${H%/*}" || exit 1
 node "$H" set TC_BIN "$TC" || exit 1
 "$TC" onboard --timeout 1s
 ```
+
+<!-- std:data-access -->
+**Data access best practices:** prefer push (`tinycloud watch` for CLI agents; `tc.hooks.subscribe()` with `onReady` catch-up or `tc.hooks.register()` webhooks in apps) over polling loops, sync KV prefixes incrementally with `tc.kv.changes()` (`tinycloud.kv/sync`) rather than repeated `list()` + `get()` scans, put queryable collections (>10–20 items) in SQLite, enable read-through replicas (`replication: { enabled: true }`) or ETag caching (skipping post-put `get()` readbacks), and reuse sessions and delegations across requests. Full guide: https://docs.tinycloud.xyz/guides/data-access-best-practices.
