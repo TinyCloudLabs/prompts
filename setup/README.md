@@ -61,6 +61,8 @@ Give your AI agent abilities that keep your data in your own TinyCloud space. Ag
 - **You approve:** a separate OpenKey grant for Courier's own key to keep messages and state in your `agents` space, for up to 30 days, and each pairing.
 - **Undo:** `courier revoke` currently removes local peer state; older access lasts to expiry. [The page](courier.md#undo) explains the limits.
 
+{{std:data-access}}
+
 ## Building blocks
 
 - [/onboarding](onboarding.md): the one setup. Signs you in and gives the starting grant. Personal records reuse it; the other abilities each ask for their own approval too.
