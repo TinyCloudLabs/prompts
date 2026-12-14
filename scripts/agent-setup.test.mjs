@@ -702,22 +702,22 @@ test("served Courier surfaces never route to /connect or invoke onboard from a s
   }
 });
 
-// Automatic pickup runs one exact pre-release of the standalone Courier through
-// npx's home prefix. The served page is read, so the test exercises the rendered pin.
-test("Courier automatic pickup runs the watcher's exact pinned Courier through npx", () => {
+// Automatic pickup runs the selected CLI's own Courier ("$TC" courier watch), never a standalone Courier package.
+// The served page is read, so the test exercises the rendered block.
+test("Courier automatic pickup runs the selected CLI's own courier watch", () => {
   const served = readFileSync(join(root, "_site/courier"), "utf8");
-  const start = block(served, "**2. Start the watcher's Courier.**");
-  const pin = start.match(/@tinycloud\/courier@(\d+\.\d+\.\d+-[0-9A-Za-z.]+)/)?.[1];
-  assert.ok(pin, "the served block names an exact pre-release");
-  assert.ok(!served.includes("{{COURIER_WATCH_VERSION}}"), "the token is rendered");
+  const start = block(served, "**2. Start the watcher.**");
+  assert.doesNotMatch(start, /@tinycloud\/courier@|npx/, "no standalone Courier package");
+  assert.ok(!served.includes("COURIER_WATCH_VERSION"), "no watcher pin token");
+  assert.ok(!served.includes("courier-watch`"), "no separate watcher install folder");
   const installFlag = process.platform === "darwin" ? "--install-launchd" : "--install-systemd";
   const unitPath = (dir) => process.platform === "darwin" ? join(dir, "Library/LaunchAgents/xyz.tinycloud.courier.watch.plist") : join(dir, ".config/systemd/user/courier-watch.service");
   for (const scenario of ["claude", "other-agent", "other-agent-login-absent", "reinstall", "taken"]) {
     const dir = home();
     const tools = join(dir, "tools");
     mkdirSync(tools);
-    const calls = join(dir, "npx-calls");
-    executable(join(tools, "npx"), `for arg in "$@"; do printf '%s\\n' "$arg"; done > "$CALLS"`);
+    const calls = join(dir, "tc-calls");
+    executable(join(tools, "tc"), `for arg in "$@"; do printf '%s\\n' "$arg"; done > "$CALLS"`);
     const courierHome = join(dir, ".courier");
     if (scenario === "reinstall" || scenario === "taken") {
       mkdirSync(dirname(unitPath(dir)), { recursive: true });
@@ -730,7 +730,7 @@ test("Courier automatic pickup runs the watcher's exact pinned Courier through n
       writeFileSync(join(dir, ".codex/auth.json"), "{}");
     }
     const work = join(dir, "work");
-    const result = shell(start, { HOME: dir, PATH: `${tools}:${process.env.PATH}`, WATCH_DIR: work, CALLS: calls, ...agent, ...login });
+    const result = shell(start, { HOME: dir, PATH: process.env.PATH, TC: join(tools, "tc"), WATCH_DIR: work, CALLS: calls, ...agent, ...login });
     const refusal = { taken: /^WATCH_TAKEN /, "other-agent-login-absent": /^WATCH_LOGIN_MISSING \.codex\/auth\.json/ }[scenario];
     if (refusal) {
       assert.notEqual(result.status, 0, scenario);
@@ -740,8 +740,8 @@ test("Courier automatic pickup runs the watcher's exact pinned Courier through n
     }
     assert.equal(result.status, 0, `${scenario}: ${result.stderr}`);
     const expected = scenario.startsWith("other-agent")
-      ? ["--prefix", dir, "-y", "-p", `@tinycloud/courier@${pin}`, "courier", "watch", "--wake", "exec", "--unguarded", "--agent-cli", "--exec", agent.AGENT_CMD, "--home-file", login.HOME_FILE, "--cwd", work, installFlag]
-      : ["--prefix", dir, "-y", "-p", `@tinycloud/courier@${pin}`, "courier", "watch", "--wake", "claude", "--cwd", work, installFlag];
+      ? ["courier", "watch", "--wake", "exec", "--unguarded", "--agent-cli", "--exec", agent.AGENT_CMD, "--home-file", login.HOME_FILE, "--cwd", work, installFlag]
+      : ["courier", "watch", "--wake", "claude", "--cwd", work, installFlag];
     assert.deepEqual(readFileSync(calls, "utf8").trimEnd().split("\n"), expected, scenario);
   }
 });

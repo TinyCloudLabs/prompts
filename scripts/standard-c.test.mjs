@@ -115,7 +115,7 @@ test("the CLI 1.6.3 table matches the approval exits, including one-line error r
   assert.match(courier, /`init --request`, exit 0 may still create and print an approval link/);
   assert.match(courier, /follow every stderr `Next:` line by the shared relay rule, regardless of the exit code/);
   assert.match(courier, /`init --wait`, exit 8 is pending only when stdout contains a non-empty `pending\.approvalUrl`/);
-  assert.match(courier, /Courier 0\.8\.2 exits only 0, 1, 2 or 8; exit 6 is not a Courier code/);
+  assert.match(courier, /Courier 0\.11\.0 exits only 0, 1, 2 or 8; exit 6 is not a Courier code/);
   const courierGuide = read("setup/courier.md");
   const waitAgain = courierGuide.split("Any other non-zero exit is an error:")[1].split("\n  - **A refused grant:")[0];
   assert.match(waitAgain, /\[approval-rejected\].*\[approval-unavailable\].*exit 1/s);
