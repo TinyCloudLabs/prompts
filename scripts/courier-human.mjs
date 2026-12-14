@@ -27,7 +27,7 @@ const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">
 
 export function courierHumanPage(origin) {
   const link = `${origin}/courier`;
-  const prompt = `Fetch ${link} with curl and follow it. Set up Courier for me.`;
+  const prompt = `Fetch ${link} with curl and follow it. Set up Courier for my requested workflow.`;
   return `<!doctype html>
 <html lang="en">
 <head>
