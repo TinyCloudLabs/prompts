@@ -45,6 +45,8 @@ The build generates `connect.html` and `connect.md` from the same entry-page tex
 
 `functions/connect.js` returns HTML for ordinary requests, including `Accept: */*`. An explicit, nonzero `text/markdown` preference at least as high as HTML returns Markdown at the **same `/connect` URL**, with `Vary: Accept`. It respects HTML wildcard preferences and never infers the client from User-Agent. `/connect.md` is also available as a machine-readable alternate; owners do not need to choose it.
 
+`functions/courier.js` keeps `/courier` raw Markdown for agents, curl and every fetch tool. Only a top-level browser navigation (`Sec-Fetch-Dest: document`, `Sec-Fetch-Mode: navigate`) that prefers HTML gets a short page for people: the link is for your agent, pass it on, then approve its access, with links to read Courier chats on the web. It sends `Vary: Accept, Sec-Fetch-Dest, Sec-Fetch-Mode` and never reads User-Agent.
+
 `functions/connect/<client>.js` applies the same negotiation to each of the ten client guides. Their source pages expand `connect-hosted` or `connect-cli` and `connect-feedback` from `standard/blocks.md`: hosted tools and runtime limits, task-specific skill discovery, and consent-first sanitized feedback. The root setup-only recipe follows the connected tools' live rules and schemas; CLI layout detection and migration are not hosted-tool instructions. They distinguish custom configuration from an official listing or a prompt link. No authenticated client success is inferred from source documentation, generated routes or a preview.
 
 ### Staged connector cutover wording (not served)
