@@ -112,17 +112,10 @@ test("the CLI 1.6.3 table matches the approval exits, including one-line error r
   assert.match(other[2], /Any code not mapped above is an error/);
   assert.match(other[2], /Do not treat it as pending or retry/);
   const courier = errors.split("\n").find((line) => line.startsWith("- Courier (`tinycloud courier …`):"));
-  assert.match(courier, /`init --request`, exit 0 may still create and print an approval link/);
-  assert.match(courier, /follow every stderr `Next:` line by the shared relay rule, regardless of the exit code/);
-  assert.match(courier, /`init --wait`, exit 8 is pending only when stdout contains a non-empty `pending\.approvalUrl`/);
-  assert.match(courier, /Courier 0\.11\.0 exits only 0, 1, 2 or 8; exit 6 is not a Courier code/);
+  assert.match(courier, /Courier 0\.12\.0 exits 0 \(done\), 1 \(`error\[code\]` failure\), 2 \(`error\[usage\]`\), or 3 \(`unconnected`, `awaiting-grant`, or `grant-expired`\); exit 6 is not a Courier code/);
+  assert.match(courier, /`connect` prints JSON with `approvalUrl` on exit 0 while awaiting a grant, and installs it when rerun with `--grant <code>`/);
   const courierGuide = read("setup/courier.md");
-  const waitAgain = courierGuide.split("Any other non-zero exit is an error:")[1].split("\n  - **A refused grant:")[0];
-  assert.match(waitAgain, /\[approval-rejected\].*\[approval-unavailable\].*exit 1/s);
-  assert.match(waitAgain, /saved request is kept/);
-  assert.match(waitAgain, /Run the same `"\$TC" courier init --wait --timeout 60s` again/);
-  assert.match(waitAgain, /do not create or send a new link/);
-  assert.doesNotMatch(waitAgain, /exit 6/i);
+  assert.doesNotMatch(courierGuide, /exit 6/i);
 });
 
 const GRANT_PENDING_BLOCK =
@@ -146,7 +139,7 @@ test("seven grant-request surfaces copy the CLI 1.16.0 pending block byte-for-by
 test("tc-apps catalog keeps request artifacts separate from the blocking app grant", () => {
   const catalog = read("skills/tc-apps/TINY-APPS.md");
   assert.match(catalog, /auth request --preset apps-agent --write --app xyz\.tinycloud\.sample\.healthlog --emit/);
-  assert.match(catalog, /`auth grant` in CLI `1\.16\.0` prints a short OpenKey link and waits until the owner approves it/);
+  assert.match(catalog, /`auth grant` in CLI `1\.20\.0` prints a short OpenKey link and waits until the owner approves it/);
   assert.match(catalog, /Do not close stdin, hide stderr, or run it as a non-interactive one-shot shell call/);
 });
 
@@ -195,7 +188,7 @@ test("the real built onboarding block sends exit 3 through the agent-side expiry
   writeFileSync(join(home, ".agents/skills/tinycloud-cli/SKILL.md"), "installed");
   const cli = join(work, "fake-tinycloud");
   writeFileSync(cli, `#!/bin/sh
-if [ "$*" = "--version" ]; then echo 1.16.0; exit 0; fi
+if [ "$*" = "--version" ]; then echo 1.20.0; exit 0; fi
 if [ "$*" = "onboard --timeout 1s" ]; then
   printf '%s\\n' "$PENDING_JSON"
   exit 3
@@ -225,7 +218,7 @@ exit 90
 // shared block and shell blocks is in one of these files, for the reason given.
 const EXIT_EXCEPTIONS = {
   "setup/onboarding.md": "the guide's exit-8 pending-link instructions; shared block owns error decisions",
-  "setup/courier.md": "Courier has its own exits: 0, 8, 2 and 1 with [code], including `[approval-expired]`",
+  "setup/courier.md": "Courier exits 0, 1 with error[code], 2 usage, and 3 (unconnected, awaiting-grant, grant-expired)",
   "skills/tc-apps/SKILL.md": "grant requests exit 8 while pending; data commands have their own codes",
   "skills/tc-apps/SQL.md": "grant requests exit 8 while pending",
   "skills/tc-publish/SKILL.md": "the publish sign-in's exit 3 and 8 handling, and share commands (3 AUTH_REQUIRED session, 5 PERMISSION_DENIED scope)",
@@ -287,7 +280,11 @@ test("no stray \"tell me when you're done\" or \"send back the code\" outside th
 // OpenKey's short code lasts 5 minutes: CLI 1.6.3's `auth login --help` ("OpenKey return codes expire after 5 minutes")
 // and OpenKey's apps/api/src/routes/delegation-codes.ts (CODE_TTL_MS = 5 * 60 * 1000).
 test("every claim about how long the OpenKey code lasts says 5 minutes, as the pinned CLI does", () => {
-  assert.ok(readFileSync(join(root, "node_modules/@tinycloud/cli/dist/legacy-entry.js"), "utf8").includes("OpenKey return codes expire after 5 minutes"));
+  const cliDistFiles = [
+    join(root, "node_modules/@tinycloud/cli/dist/legacy-entry.js"),
+    ...readdirSync(join(root, "node_modules/@tinycloud/cli/dist/chunks")).filter((f) => f.endsWith(".js")).map((f) => join(root, "node_modules/@tinycloud/cli/dist/chunks", f)),
+  ];
+  assert.ok(cliDistFiles.some((file) => readFileSync(file, "utf8").includes("OpenKey return codes expire after 5 minutes")));
   const claims = [];
   for (const path of [...walk("skills/tc-secrets"), "setup/secrets.md", "setup/agent.md", "apps/tinychat/setup.md"]) {
     for (const sentence of read(path).split(/(?<=[.:;])\s+/)) {
@@ -300,48 +297,14 @@ test("every claim about how long the OpenKey code lasts says 5 minutes, as the p
   assert.doesNotMatch(read("skills/tc-secrets/SKILL.md"), /valid for 10 minutes/);
 });
 
-// TC-2398: Courier's [no-space] has two causes, told apart by stderr in the pinned CLI's Courier bundle.
-const AUTO_SIGN_LINE = "Your TinyCloud space isn't set up yet. Please turn on \"Account bootstrap auto-sign\" in your OpenKey settings (https://openkey.so/dashboard/settings), then open this new link and approve, then tell me.";
-const STILL_SETTING_UP = "  - **`[no-space]`, and stderr says OpenKey is still setting up the space**";
-const NOT_SET_UP = "  - **`[no-space]`, and stderr says the space is not set up**";
-// Courier 0.5.2 in CLI 1.6.3 prints the [no-space] messages below.
-// then filled in with "agents" and a host.
-const bundle = readFileSync(join(root, "node_modules/@tinycloud/cli/dist/courier-entry.js"), "utf8");
-const NO_SPACE = [
-  ["pending", 'OpenKey is still setting up your TinyCloud "${COURIER_SPACE}" space on ${profile.host}. This can take a few minutes. Run \\`${cmd("init --resume")}\\` shortly; no new approval is needed.'],
-  ["pending", 'TinyCloud "${COURIER_SPACE}" space is still being set up by OpenKey; run \\`${cmd("init --resume")}\\`.'],
-  ["missing", 'Your TinyCloud "${COURIER_SPACE}" space is not set up on ${profile.host}, so the approved grant can\'t be used yet. Courier will not create it.'],
-  ["missing", 'TinyCloud "${COURIER_SPACE}" space is missing; after hosting it, run \\`${cmd("init --resume")}\\`.'],
-];
-const filled = (template) => template.replaceAll("\\`", "`").replaceAll("${COURIER_SPACE}", "agents").replaceAll("${profile.host}", "https://tee.node.tinycloud.xyz").replace(/\$\{cmd\("([^"]+)"\)\}/g, "tinycloud courier $1");
-const bullet = (section, head) => section.split("\n").find((line) => line.startsWith(head));
-// A bullet's quoted stderr phrases; "…" stands for any text in between.
-const phrases = (line) => [...line.match(/\*\* \(([^)]*)\):/)[1].matchAll(/"((?:[^"]|"agents")+)"/g)].map((m) => m[1]);
-const says = (message, phrase) => {
-  let at = 0;
-  for (const part of phrase.split(" … ")) { at = message.indexOf(part, at); if (at < 0) return false; at += part.length; }
-  return true;
-};
-test("Courier [no-space]: still being set up waits with no new approval; not set up sends the Auto-Sign line with a new link, once", () => {
-  for (const [, template] of NO_SPACE) assert.ok(bundle.includes(template), template);
+test("Courier 0.12.0 setup guide and served skills align on connect --grant, viewer origin, and exit handling", () => {
   for (const [surface, text] of [["setup/courier.md", read("setup/courier.md")], ["skills/courier/SKILL.md", served("skills/courier/SKILL.md")], ["skills/courier/start.md", served("skills/courier/start.md")]]) {
-    const section = text.split("\n## Set up Courier once\n")[1].split("\n## ")[0];
-    const pending = bullet(section, STILL_SETTING_UP);
-    const missing = bullet(section, NOT_SET_UP);
-    assert.ok(pending && missing, surface);
-    // Each CLI message matches exactly one case.
-    for (const [kind, template] of NO_SPACE) {
-      const message = filled(template);
-      const cases = [["pending", pending], ["missing", missing]].filter(([, line]) => phrases(line).some((phrase) => says(message, phrase))).map(([name]) => name);
-      assert.deepEqual(cases, [kind], `${surface}: ${message}`);
+    const section = text.split("\n## Set up Courier once\n")[1]?.split("\n## ")[0] ?? "";
+    assert.ok(section.includes("courier connect"), `${surface}: connect command`);
+    assert.ok(section.includes("--grant"), `${surface}: grant flag`);
+    assert.ok(text.includes("COURIER_LINK_ORIGIN=https://courier.tinycloud.xyz"), `${surface}: unified viewer origin`);
+    for (const stale of ["share.tinycloud.xyz/courier", "--wake", "--notify", "--install-systemd", "--install-launchd", "invite serve"]) {
+      assert.equal(text.includes(stale), false, `${surface}: unexpected stale string ${stale}`);
     }
-    assert.match(pending, /Do not ask for another approval\./);
-    assert.doesNotMatch(pending, /Auto-Sign|auto-sign|Run step 1/);
-    assert.ok(pending.includes('"I can\'t set up Courier right now. Please ask me again later."'));
-    assert.ok(missing.includes(`Run step 1 once, and send its new link with exactly this line, once: "${AUTO_SIGN_LINE}"`), surface);
-    assert.match(missing, /If this case comes back, don't send that line again: send the owner exactly "I couldn't set up Courier this time\. Tell me if you'd like me to try again\." and stop\./);
-    assert.equal(count(text, AUTO_SIGN_LINE), 1, `${surface}: the Auto-Sign line is sent from one place`);
   }
-  // The setting's name as OpenKey's settings page shows it (openkey apps/web/src/routes/dashboard/settings).
-  assert.match(AUTO_SIGN_LINE, /"Account bootstrap auto-sign"/);
 });

@@ -22,7 +22,8 @@ test("a person clicking the guide link is told to pass it to their agent", async
   assert.match(html, /Give your agent the link/);
   assert.match(html, /Approve its access/);
   assert.match(html, /Fetch https:\/\/agents\.tinycloud\.xyz\/courier with curl and follow it\. Set up Courier for my requested workflow\./);
-  assert.match(html, /href="https:\/\/share\.tinycloud\.xyz\/courier"/);
+  assert.match(html, /href="https:\/\/courier\.tinycloud\.xyz"/);
+  assert.doesNotMatch(html, /share\.tinycloud\.xyz\/courier/);
   assert.match(res.headers.get("Vary"), /Sec-Fetch-Dest/);
 });
 
