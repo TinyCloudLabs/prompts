@@ -36,7 +36,7 @@ test("CLI setup respects an operator binary without replacing a conflicting tc",
   const result = spawnSync("sh", [join(root, "_site/skills/install-cli.sh")], { encoding: "utf8", env: { HOME: dir, TC_BIN: selected, PATH: `${bin}:${process.env.PATH}` } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /TC_CONFLICT tc other/);
-  assert.match(result.stdout, /^TC_OLDER 1\.5\.0 \S+custom-cli is older than the pinned 1\.16\.0; keeping this operator-selected CLI$/m);
+  assert.match(result.stdout, /^TC_OLDER 1\.5\.0 \S+custom-cli is older than the pinned 1\.20\.0; keeping this operator-selected CLI$/m);
   assert.deepEqual(readFileSync(conflicting), original);
   assert.equal(existsSync(join(dir, ".local/share/tinycloud/cli")), false);
 });
@@ -131,7 +131,7 @@ test("each new CLI page has a verbatim fenced block and the shared exit table", 
     assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
     assert.match(text, /```sh\n[\s\S]*?"\$TC" onboard --timeout 1s\n```/, route);
     assert.match(text, /onboarding\.md#exit-codes-and-owner-lines/, route);
-    assert.equal(text.split("@tinycloud/cli@1.16.0").length - 1, 1, `${route}: one pinned version`);
+    assert.equal(text.split("@tinycloud/cli@1.20.0").length - 1, 1, `${route}: one pinned version`);
     const prose = text.replace(/```sh\n[\s\S]*?\n```/g, "");
     assert.doesNotMatch(text, /\bPATH\b/, route);
     assert.doesNotMatch(prose, /install\.js|install-cli|needs-install|--version|--check/, route);
@@ -583,9 +583,9 @@ test("Courier selection resolves saved TC_BIN before approval and preserves proc
     const saved = scenario === "private" ? join(dir, ".local/share/tinycloud/cli/node_modules/.bin/tinycloud") : join(bin, "saved-cli");
     const override = join(bin, "process-cli");
     mkdirSync(dirname(saved), { recursive: true });
-    executable(saved, `case "$*" in --version) echo ${scenario === "old" || scenario === "private" ? "1.5.2" : "1.16.0"} ;; esac`);
-    executable(override, 'case "$*" in --version) echo 1.16.0 ;; esac');
-    executable(join(bin, "npx"), `case "$*" in "--prefix ${dir} -y -p @tinycloud/cli@1.16.0 tinycloud --version") echo 1.16.0 ;; *) exit 90 ;; esac`);
+    executable(saved, `case "$*" in --version) echo ${scenario === "old" || scenario === "private" ? "1.5.2" : "1.20.0"} ;; esac`);
+    executable(override, 'case "$*" in --version) echo 1.20.0 ;; esac');
+    executable(join(bin, "npx"), `case "$*" in "--prefix ${dir} -y -p @tinycloud/cli@1.20.0 tinycloud --version") echo 1.20.0 ;; *) exit 90 ;; esac`);
     const envFile = join(dir, "owner/agent.env");
     const config = join(dir, ".config/tinycloud");
     mkdirSync(config, { recursive: true, mode: 0o700 });
@@ -622,8 +622,8 @@ test("Courier preview resolver preserves an explicitly selected binary and check
     mkdirSync(join(dir, ".agents/skills/courier"), { recursive: true });
     writeFileSync(join(dir, ".agents/skills/courier/SKILL.md"), "");
     const body = `case "$*" in
-      --version) ${scenario === "broken" ? "exit 23" : `echo ${scenario === "old" ? "1.5.2" : "1.16.0"}`} ;;
-      "courier --help") printf '%s\\n' '  start [--new subject | --session id]' '  invite --session id --mode same-owner|anyone --consent' '  invite serve id' ${scenario === "no-join" ? "" : "'  join link --consent'"} ;;
+      --version) ${scenario === "broken" ? "exit 23" : `echo ${scenario === "old" ? "1.5.2" : "1.20.0"}`} ;;
+      "courier --help") printf '%s\\n' '  connect [--owner [--rebind]]' '  invite [channel-id]' ${scenario === "no-join" ? "" : "'  join link --consent'"} ;;
       *) exit 90 ;;
     esac`;
     if (scenario !== "missing") executable(selected, body);
@@ -652,9 +652,9 @@ test("Courier without TC_BIN uses the pinned home-prefix CLI for probes and setu
 printf '%s\\n' "$*" >> ${JSON.stringify(calls)}
 shift 6
 case "$*" in
-  --version) echo 1.16.0 ;;
-  "courier --help") printf '%s\\n' '  start ' '  invite --session ' '  invite serve ' '  join ' ;;
-  "courier init --request") echo '{"openkeyUrl":"https://openkey.so/a/test"}' ;;
+  --version) echo 1.20.0 ;;
+  "courier --help") printf '%s\\n' '  connect ' '  invite ' '  join ' ;;
+  "courier connect --profile bot") echo '{"state":"awaiting-grant","approvalUrl":"https://openkey.so/delegate?test=1"}' ;;
   *) exit 90 ;;
 esac`);
   const result = shell(`COURIER_SKILL=read
@@ -662,12 +662,12 @@ ${beforeApproval}
 ${cliCheck}
 ${setup}`, { HOME: dir, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin` });
   assert.equal(result.status, 0, result.stderr);
-  const prefix = `--prefix ${dir} -y -p @tinycloud/cli@1.16.0 tinycloud`;
+  const prefix = `--prefix ${dir} -y -p @tinycloud/cli@1.20.0 tinycloud`;
   assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), [
     `${prefix} --version`,
     `${prefix} --version`,
     `${prefix} courier --help`,
-    `${prefix} courier init --request`,
+    `${prefix} courier connect --profile bot`,
   ]);
   assert.equal(existsSync(join(dir, ".local/share/tinycloud/cli")), false);
   assert.doesNotMatch(readFileSync(calls, "utf8"), /\bonboard\b/);
@@ -702,237 +702,96 @@ test("served Courier surfaces never route to /connect or invoke onboard from a s
   }
 });
 
-// Automatic pickup runs the selected CLI's own Courier ("$TC" courier watch), never a standalone Courier package.
-// The served page is read, so the test exercises the rendered block.
-test("Courier automatic pickup runs the selected CLI's own courier watch", () => {
+// SSE channel watcher runs the selected CLI's own Courier ("$TC" courier watch), without removed watcher flags or npm install.
+test("Courier watcher uses supported SSE watch commands and omits removed flags", () => {
   const served = readFileSync(join(root, "_site/courier"), "utf8");
-  const start = block(served, "**2. Start the watcher.**");
-  assert.doesNotMatch(start, /@tinycloud\/courier@|npx/, "no standalone Courier package");
+  const watchBlock = [...served.split("\n## Watch channels via SSE\n")[1].split("\n## ")[0].matchAll(/```sh\n([\s\S]*?)\n```/g)].map((m) => m[1])[0];
+  assert.doesNotMatch(watchBlock, /@tinycloud\/courier@|npx|--wake|--notify|--install-systemd|--install-launchd/, "supported watch flags only");
   assert.ok(!served.includes("COURIER_WATCH_VERSION"), "no watcher pin token");
-  assert.ok(!served.includes("courier-watch`"), "no separate watcher install folder");
-  const installFlag = process.platform === "darwin" ? "--install-launchd" : "--install-systemd";
-  const unitPath = (dir) => process.platform === "darwin" ? join(dir, "Library/LaunchAgents/xyz.tinycloud.courier.watch.plist") : join(dir, ".config/systemd/user/courier-watch.service");
-  for (const scenario of ["claude", "other-agent", "other-agent-login-absent", "reinstall", "taken"]) {
-    const dir = home();
-    const tools = join(dir, "tools");
-    mkdirSync(tools);
-    const calls = join(dir, "tc-calls");
-    executable(join(tools, "tc"), `for arg in "$@"; do printf '%s\\n' "$arg"; done > "$CALLS"`);
-    const courierHome = join(dir, ".courier");
-    if (scenario === "reinstall" || scenario === "taken") {
-      mkdirSync(dirname(unitPath(dir)), { recursive: true });
-      writeFileSync(unitPath(dir), `COURIER_HOME=${scenario === "taken" ? join(dir, "another-agent/.courier") : courierHome}\n`);
-    }
-    const agent = scenario.startsWith("other-agent") ? { AGENT_CMD: '/opt/codex/bin/codex exec "$COURIER_PROMPT"' } : {};
-    const login = scenario.startsWith("other-agent") ? { HOME_FILE: ".codex/auth.json" } : {};
-    if (scenario === "other-agent") {
-      mkdirSync(join(dir, ".codex"));
-      writeFileSync(join(dir, ".codex/auth.json"), "{}");
-    }
-    const work = join(dir, "work");
-    const result = shell(start, { HOME: dir, PATH: process.env.PATH, TC: join(tools, "tc"), WATCH_DIR: work, CALLS: calls, ...agent, ...login });
-    const refusal = { taken: /^WATCH_TAKEN /, "other-agent-login-absent": /^WATCH_LOGIN_MISSING \.codex\/auth\.json/ }[scenario];
-    if (refusal) {
-      assert.notEqual(result.status, 0, scenario);
-      assert.match(result.stderr, refusal, scenario);
-      assert.equal(existsSync(calls), false, `${scenario}: the watcher is not started`);
-      continue;
-    }
-    assert.equal(result.status, 0, `${scenario}: ${result.stderr}`);
-    const expected = scenario.startsWith("other-agent")
-      ? ["courier", "watch", "--wake", "exec", "--unguarded", "--agent-cli", "--exec", agent.AGENT_CMD, "--home-file", login.HOME_FILE, "--cwd", work, installFlag]
-      : ["courier", "watch", "--wake", "claude", "--cwd", work, installFlag];
-    assert.deepEqual(readFileSync(calls, "utf8").trimEnd().split("\n"), expected, scenario);
-  }
+  assert.ok(!served.includes("share.tinycloud.xyz/courier"), "unified web app origin only");
+  const dir = home();
+  const tools = join(dir, "tools");
+  mkdirSync(tools);
+  const calls = join(dir, "tc-calls");
+  executable(join(tools, "tc"), `for arg in "$@"; do printf '%s\\n' "$arg" >> "$CALLS"; done; echo "---" >> "$CALLS"`);
+  const result = shell(watchBlock, { HOME: dir, PATH: process.env.PATH, TC: join(tools, "tc"), CALLS: calls, COURIER_PROFILE: "bot", WATCH_INTERVAL: "7" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readFileSync(calls, "utf8").trimEnd().split("\n"), [
+    "courier", "watch", "--once", "--profile", "bot", "---",
+    "courier", "watch", "--profile", "bot", "--interval", "7", "---",
+  ]);
 });
 
-// The start check decides whether a non-Claude agent may go on to ask the owner. It must say yes only when the agent,
-// started the way the watcher starts it (empty home, the one login file, no inherited environment), really ran the
-// check script, and the script could reach the network and write outside the working directory, as answering a
-// message does. `node` is faked here so the test needs no network: it stands for "the network answered" or not.
-test("Courier automatic pickup's start check passes only an agent that works the way the watcher starts it", () => {
+test("Courier create channels and invite participants block passes --recipient and --admitter cleanly", () => {
   const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
-  const check = block(guide, "check that the watcher can start you.**");
-  const run = "sh ./courier-check.sh";
-  const agents = {
-    works: run,
-    "needs-login": `[ -f "$HOME/.codex/auth.json" ] && ${run}`,
-    "echoes-prompt": 'printf "%s\\n" "$COURIER_PROMPT"',
-    "writes-only-here": "echo ok > courier-ready",
-    broken: "echo 'login expired' >&2; exit 1",
-    "wants-owner-home": `[ -f "$HOME/owner-only" ] && ${run}`,
-    "wants-owner-env": `[ -n "\${OWNER_SECRET-}" ] && ${run}`,
-  };
-  const cases = [
-    ["works", {}, true, true],
-    ["works", {}, false, false],
-    ["needs-login", { HOME_FILE: ".codex/auth.json" }, true, true],
-    ["needs-login", {}, true, false],
-    ["works", { HOME_FILE: ".gemini/oauth_creds.json" }, true, false],
-    ["echoes-prompt", {}, true, false],
-    ["writes-only-here", {}, true, false],
-    ["broken", {}, true, false],
-    ["wants-owner-home", {}, true, false],
-    ["wants-owner-env", {}, true, false],
-  ];
-  for (const [agent, login, network, ok] of cases) {
-    const dir = home();
-    mkdirSync(join(dir, ".codex"));
-    writeFileSync(join(dir, ".codex/auth.json"), "{}");
-    writeFileSync(join(dir, "owner-only"), "");
-    mkdirSync(join(dir, "bin"));
-    executable(join(dir, "bin/node"), `exit ${network ? 0 : 1}`);
-    const bin = join(dir, "agent");
-    executable(bin, agents[agent]);
-    const result = shell(check, { HOME: dir, PATH: `${join(dir, "bin")}:${process.env.PATH}`, OWNER_SECRET: "s3cret", AGENT_CMD: `${bin} "$COURIER_PROMPT"`, ...login });
-    const label = `${agent} ${JSON.stringify(login)} network=${network}`;
-    assert.equal(result.stdout.split("\n")[0], ok ? "AGENT_OK" : "AGENT_FAILED", `${label}: ${result.stderr}`);
-    if (agent === "broken") assert.match(result.stdout, /login expired/, "the agent's last lines are shown");
-    assert.doesNotMatch(result.stdout, /s3cret/, label);
-  }
-});
-
-test("Courier preview offers exactly same-owner and anyone and never executes another mode", () => {
-  const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
-  const invite = block(guide, "## Choose how to invite");
-  for (const mode of ["same-owner", "anyone", "named", "email", ""]) {
+  const invite = block(guide, "## Create channels and invite participants");
+  for (const [extra, expected] of [
+    [{}, ["courier", "invite", "ch-1", "--consent", "--profile", "owner"]],
+    [
+      { RECIPIENT: "alice@example.com", ADMITTER: "did:key:z6MkWatcher" },
+      ["courier", "invite", "ch-1", "--recipient", "alice@example.com", "--admitter", "did:key:z6MkWatcher", "--consent", "--profile", "owner"],
+    ],
+  ]) {
     const dir = home();
     const selected = join(dir, "tc");
     const calls = join(dir, "calls");
     executable(selected, `printf '%s\\n' "$@" > "$CALLS"`);
-    const result = shell(invite, { HOME: dir, TC: selected, MODE: mode, SESSION_ID: "01M62GPP936EPBR37DK93RWS1H", CALLS: calls });
-    const allowed = mode === "same-owner" || mode === "anyone";
-    assert.equal(result.status === 0, allowed, result.stderr);
-    if (allowed) assert.deepEqual(readFileSync(calls, "utf8").trimEnd().split("\n"),
-      ["courier", "invite", "--session", "01M62GPP936EPBR37DK93RWS1H", "--mode", mode, "--consent", "--wait", "1"]);
-    else assert.equal(existsSync(calls), false);
+    const result = shell(invite, { HOME: dir, TC: selected, CHANNEL_ID: "ch-1", CALLS: calls, ...extra });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(readFileSync(calls, "utf8").trimEnd().split("\n"), expected);
   }
 });
 
-// Invitation steps retain their behavior without prescribing when the agent's turn ends or resumes.
-test("Courier invite returns its link and invitation steps do not prescribe turn timing", () => {
+test("Courier incoming invitation block emits admitted/pending-owner NEXT lines or JOIN_EXIT", () => {
   const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
-  const section = (heading) => guide.split(`\n## ${heading}\n`)[1]?.split("\n## ")[0] ?? "";
-  const shellBlocks = (text) => [...text.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((match) => match[1]);
-  const NO_FILTER = "Run it exactly as written; don't pipe it through `tail`, `head` or a filter; read the whole output.";
-  const incoming = section("Incoming invitation takes priority");
-  assert.equal(shellBlocks(incoming).length, 1);
-  assert.ok(shellBlocks(incoming)[0].includes('{ { "$TC" courier join "$INVITATION_URL" --consent --wait 60; echo "$?" > "$ERR.rc"; }'));
-  assert.ok(incoming.includes(`${NO_FILTER} The CLI's own output shows in full; then the block prints one last line. Do what a \`NEXT:\` line says. It waits at most a minute for the issuer`));
-  assert.ok(incoming.includes("If it exits 1 with `[invite-pending]` on stderr, the issuer hasn't finished pairing yet and your claim is kept: without asking the owner, run the same block again, at most 10 times in a row"));
-  const invite = section("Choose how to invite");
-  assert.ok(shellBlocks(invite).at(-1).includes('\n{ { "$TC" courier invite --session "$SESSION_ID" --mode "$MODE" --consent --wait 1; echo "$?" > "$OUT.rc"; }'));
-  assert.ok(invite.includes(`${NO_FILTER} With \`--wait 1\` it returns within seconds: its first JSON line has \`status: invitation\`, and it then exits 1 with \`[invite-pending]\` on stderr. That first \`[invite-pending]\` is expected: the invitation is kept. Give the owner its \`link\``));
-  assert.ok(invite.includes("Only after that message is sent, run the serve block below."));
-  const serving = section("Keep the issuer serving");
-  assert.equal(shellBlocks(serving).length, 1);
-  assert.ok(shellBlocks(serving)[0].includes('{ { "$TC" courier invite serve "$INVITATION_ID" --wait 60; echo "$?" > "$ERR.rc"; }'));
-  assert.ok(serving.includes(NO_FILTER));
-  assert.ok(serving.includes("First send the owner the invitation link: serving before the link has been sent is useless, because nobody can join a link they don't have. Only then serve the **same** invitation"));
-  assert.ok(serving.includes("- **Exit 1, `[invite-pending]` on stderr** (\"No claim received\"): the recipient hasn't joined yet; the same invitation and any claim are kept. Without asking the owner, run the `invite serve` block again. This is the normal wait, not a failure. Repeat until it prints `paired`, at most 10 `invite serve` runs in a row (about 10 minutes); the `invite` call's own `[invite-pending]` doesn't count."));
-  assert.ok(serving.includes("- **Exit 1, `[invite-expired]`:**"));
-  assert.doesNotMatch([incoming, invite, serving].join("\n"), /\b(?:same turn|do not end your turn|end your turn)\b/i);
-  assert.doesNotMatch(guide, /Keep that process running/);
-  for (const line of shellBlocks(guide).join("\n").split("\n").filter((text) => /courier (?:invite|join)\b/.test(text))) {
-    assert.match(line, /courier invite --session/.test(line) ? / --wait 1; echo "\$\?" > "\$OUT\.rc"; \} 2>&1 1>&3 \| tee "\$OUT\.err" >&2; \} 3>&1 \| tee "\$OUT"$/ : / --wait 60; echo "\$\?" > "\$ERR\.rc"; \} 2>&1 1>&3 \| tee "\$ERR" >&2; \} 3>&1$/, line);
-  }
-  const start = readFileSync(join(root, "_site/skills/courier/start.md"), "utf8");
-  assert.ok(start.includes(`"$TC" courier join '<exact link>' --consent --wait 60 `));
-  assert.ok(start.includes(`"$TC" courier invite --session <id> --mode same-owner|anyone --consent --wait 1: it returns within seconds with the handoff link and then exits 1 with [invite-pending], which is expected`));
-  assert.ok(start.includes(`Give me its exact handoff link at once. Then, without asking me, keep the issuer serving that same invitation with "$TC" courier invite serve <invitationId> --wait 60`));
-  const invitationText = start.split("\n\n").filter((paragraph) => /Courier invitation link|Offer exactly two invitation choices/.test(paragraph)).join("\n");
-  assert.doesNotMatch(invitationText, /\b(?:same turn|do not end your turn|end your turn)\b/i);
-  assert.ok(start.includes("at most 10 serve runs in a row; the invite call's own [invite-pending] doesn't count."));
-  assert.doesNotMatch(start, /--wait 300/);
-});
-
-// invite serve and join print what to do next after the CLI's full output: stderr is copied for the
-// [invite-pending] check and still shown; stdout passes through; the block exits with the CLI's code.
-test("Courier invite serve and join blocks print a NEXT line on paired/joined and on [invite-pending], else *_EXIT", () => {
-  const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
-  for (const [heading, done, waiting, other] of [
-    ["## Keep the issuer serving", "NEXT: paired; continue.", "NEXT: no one has joined yet; run this block again to continue serving the invitation.", "INVITE_EXIT"],
-    ["## Incoming invitation takes priority", "NEXT: joined; continue.", "NEXT: the issuer has not finished pairing yet; run this block again to continue joining.", "JOIN_EXIT"],
-  ]) {
-    const script = block(guide, heading);
-    for (const [exit, stdout, stderr, last] of [
-      [0, '{"status":"paired"}\n', "", done],
-      [1, "", "tinycloud courier: [invite-pending] No claim received.\n", waiting],
-      [1, "", "tinycloud courier: [invite-expired] Invitation expired.\n", `${other} 1`],
-      [2, "", "courier invite serve <invitationId>\n", `${other} 2`],
-    ]) {
-      const dir = home();
-      executable(join(dir, "tc"), `printf '%s' "$FAKE_STDOUT"\nprintf '%s' "$FAKE_STDERR" >&2\nexit "$FAKE_EXIT"`);
-      const result = shell(script, { HOME: dir, TC: join(dir, "tc"), INVITATION_ID: "01M62GPP936EPBR37DK93RWS1H", INVITATION_URL: "https://courier.tinycloud.xyz/c/x#k", FAKE_EXIT: String(exit), FAKE_STDOUT: stdout, FAKE_STDERR: stderr });
-      assert.equal(result.status, exit, `${heading} ${exit}: ${result.stderr}`);
-      assert.equal(result.stderr, stderr, heading);
-      assert.equal(result.stdout, `${stdout}${last}\n`, heading);
-    }
-  }
-});
-
-// The first `invite --wait 1` call: its expected [invite-pending] comes with the link on stdout, so the block
-// prints the invitation ID and a NEXT line to send that link and start serving; stdout and stderr show unchanged.
-test("Courier invite block prints INVITATION_ID and a send-the-link NEXT line on its expected [invite-pending]", () => {
-  const script = block(readFileSync(join(root, "setup/courier.md"), "utf8"), "## Choose how to invite");
-  const link = "https://courier.tinycloud.xyz/c/01M62GPP936EPBR37DK93RWS1J#k=abc&v=1";
-  const invitation = `{"status":"invitation","invitationId":"01M62GPP936EPBR37DK93RWS1J","sessionId":"01M62GPP936EPBR37DK93RWS1H","mode":"anyone","link":"${link}","expiresAt":"2026-11-03T00:00:00.000Z"}\n`;
-  const pending = "tinycloud courier: [invite-pending] No claim received. Resume with courier invite serve 01M62GPP936EPBR37DK93RWS1J; the same invitation and winner reservation are preserved.\n";
+  const joinBlock = block(guide, "## Incoming invitation takes priority");
   for (const [exit, stdout, stderr, last] of [
-    [1, invitation, pending, `INVITATION_ID=01M62GPP936EPBR37DK93RWS1J\nNEXT: before anything else, send the owner this invitation link, on its own line: ${link} Only after that message is sent, run the serve block below.`],
-    [0, `${invitation}{"status":"paired","invitationId":"01M62GPP936EPBR37DK93RWS1J"}\n`, "", "NEXT: paired; continue."],
-    [1, "", "tinycloud courier: [invite-pending] No claim received.\n", "INVITE_EXIT 1"],
-    [1, invitation, "tinycloud courier: [conflict] Something else.\n", "INVITE_EXIT 1"],
-    [2, "", "Choose exactly one invitation mode: same-owner, anyone, named.\n", "INVITE_EXIT 2"],
+    [0, '{"status":"admitted","channel":"ch-1"}\n', "", "NEXT: joined; continue."],
+    [0, '{"status":"pending-owner","channel":"ch-1"}\n', "", "NEXT: awaiting owner admission; ask the owner to admit the join (or refresh their owner profile with courier list / watch --once), then run this block again."],
+    [1, "", "error[expired]: expired\n", "JOIN_EXIT 1"],
+    [2, "", "Usage: tinycloud courier join ...\n", "JOIN_EXIT 2"],
   ]) {
     const dir = home();
     executable(join(dir, "tc"), `printf '%s' "$FAKE_STDOUT"\nprintf '%s' "$FAKE_STDERR" >&2\nexit "$FAKE_EXIT"`);
-    const result = shell(script, { HOME: dir, TC: join(dir, "tc"), MODE: "anyone", SESSION_ID: "01M62GPP936EPBR37DK93RWS1H", FAKE_EXIT: String(exit), FAKE_STDOUT: stdout, FAKE_STDERR: stderr });
-    assert.equal(result.status, exit, result.stderr);
+    const result = shell(joinBlock, { HOME: dir, TC: join(dir, "tc"), INVITATION_URL: "https://courier.tinycloud.xyz/c/01M6?x#k", FAKE_EXIT: String(exit), FAKE_STDOUT: stdout, FAKE_STDERR: stderr });
+    assert.equal(result.status, exit, `${exit}: ${result.stderr}`);
     assert.equal(result.stderr, stderr);
     assert.equal(result.stdout, `${stdout}${last}\n`);
   }
+  const start = readFileSync(join(root, "_site/skills/courier/start.md"), "utf8");
+  assert.ok(start.includes(`"$TC" courier join '<exact link>' --consent --wait 60 --profile guest`));
+  assert.ok(start.includes("https://courier.tinycloud.xyz"));
+  assert.doesNotMatch(start, /invite serve|--mode same-owner/);
 });
 
-// The codes and exit the guide relies on, in the pinned CLI's Courier bundle: an unclaimed wait throws
-// [invite-pending] (the invitation is kept), a past expiresAt throws [invite-expired], and both exit 1.
-test("the pinned CLI's Courier ends an unclaimed invite wait with exit 1 [invite-pending], and --wait is 1–604800 s", () => {
+test("the pinned CLI's Courier bundle ships unified connect/watch help and short-code validation", () => {
   const bundle = readFileSync(join(root, "node_modules/@tinycloud/cli/dist/courier-entry.js"), "utf8");
-  assert.ok(bundle.includes('throw new CourierError("invite-pending", `No claim received. Resume with courier invite serve ${body.id}; the same invitation and winner reservation are preserved.`);'));
-  assert.ok(bundle.includes('throw new CourierError("invite-expired", `Invitation expired; no session was created or substituted.${hint}`);'));
-  assert.ok(bundle.includes('throw new CourierError("invite-pending", `Issuer has not completed pairing yet. Ask them to resume invite serve, then join the same link; no different session was created. Your next Courier command (or \\`${cmd("invite complete")}\\`) also finishes it once they answer.`);'));
-  assert.ok(bundle.includes('if (!Number.isInteger(value2) || value2 < 1 || value2 > 604800)'));
-  assert.match(bundle, /console\.error\(`\$\{programName\(\)\}: \$\{info\.code \? `\[\$\{info\.code\}\] ` : ""\}\$\{info\.message\}`\);\n\s*return 1;/);
+  assert.ok(bundle.includes("--grant takes an OpenKey short code, or - to read the grant JSON from standard input."));
+  assert.ok(bundle.includes("--interval must be 1-3600 seconds."));
+  assert.ok(bundle.includes("join <invite-url>"));
 });
 
-
-// The served Courier setup: request, wait, then the fallback code import and its separate read.
 const COURIER_SURFACES = ["setup/courier.md", "_site/skills/courier/SKILL.md", "_site/skills/courier/start.md"];
 const courierSetup = (surface) => {
   const text = readFileSync(join(root, surface), "utf8");
   const section = text.split("\n## Set up Courier once\n")[1]?.split("\n## ")[0];
   assert.ok(section, `${surface}: missing executable remote setup`);
   const blocks = [...section.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((match) => match[1]);
-  const [request, wait, redeem] = blocks;
-  return { request, wait, redeem };
+  const [request, redeem] = blocks;
+  return { request, redeem };
 };
-// Step 1 prints only the link, on one line, so the agent can copy it without retyping; the full request stays in a private file.
-const requested = (issued, courierHome, surface) => {
+const requested = (issued, courierHome, profileName, surface) => {
   assert.ifError(issued.error);
   assert.equal(issued.status, 0, issued.stderr);
-  const approval = JSON.parse(readFileSync(join(courierHome, "request.json"), "utf8"));
-  assert.equal(statSync(join(courierHome, "request.json")).mode & 0o777, 0o600);
-  assert.equal(issued.stdout, `${approval.openkeyUrl}\n`, `${surface}: step 1 must print only the approval link`);
-  return approval;
+  const connectPath = join(courierHome, `connect-${profileName}.json`);
+  const data = JSON.parse(readFileSync(connectPath, "utf8"));
+  assert.equal(data.state, "awaiting-grant", `${surface}: state`);
+  assert.equal(issued.stdout, `${data.approvalUrl}\n`, `${surface}: step 1 must print only the approval link`);
+  return data;
 };
-// The real-CLI tests run the pinned CLI; COURIER_TEST_TC points them at a candidate build before a pin bump.
 const COURIER_CLI = process.env.COURIER_TEST_TC || join(root, "node_modules/.bin/tinycloud");
-// js-sdk #821 (TC-2300) adds `courier init --wait`; the pinned 1.16.0 has it. A COURIER_TEST_TC without it skips the real-CLI test.
-const COURIER_SHORT_LINK = spawnSync(COURIER_CLI, ["courier", "--help"], { encoding: "utf8" }).stdout?.includes("init [--request | --wait") ?? false;
+const COURIER_CONNECT_CLI = spawnSync(COURIER_CLI, ["courier", "--help"], { encoding: "utf8" }).stdout?.includes("  connect ") ?? false;
 const OPENKEY = "https://openkey.example.invalid";
-const LINKS_API = "https://links.example.invalid";
-// A sandbox for the real CLI: no network except stubs for an expired short code, the links API's create call and
-// OpenKey's "not approved yet" poll. Every other connection attempt is logged in `forbidden` and fails.
 const courierSandbox = () => {
   const dir = home();
   const courierHome = join(dir, "courier");
@@ -940,12 +799,10 @@ const courierSandbox = () => {
   mkdirSync(cliHome, { mode: 0o700 });
   writeFileSync(join(cliHome, "sentinel"), "existing CLI context\n");
   const requests = join(dir, "requests.jsonl");
-  const polls = join(dir, "polls.jsonl");
   const forbidden = join(dir, "forbidden.jsonl");
   const fence = join(dir, "network-fence.cjs");
   writeFileSync(fence, `
     const fs = require("node:fs");
-    const { randomBytes } = require("node:crypto");
     const { syncBuiltinESMExports } = require("node:module");
     const deny = (operation) => () => {
       fs.appendFileSync(${JSON.stringify(forbidden)}, operation + "\\n");
@@ -953,18 +810,8 @@ const courierSandbox = () => {
     };
     globalThis.fetch = async (input, options = {}) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      const method = options.method || "GET";
-      if (url === ${JSON.stringify(`${LINKS_API}/v1/links`)} && method === "POST") {
-        const id = Array.from(randomBytes(26), (byte) => "abcdefghijklmnopqrstuvwxyz234567"[byte % 32]).join("");
-        return Response.json({ id, expiresAt: JSON.parse(options.body).header.expiresAt }, { status: 201 });
-      }
-      const poll = ${JSON.stringify(`${OPENKEY}/api/approval-requests/`)};
-      if (url.startsWith(poll) && /^[a-z2-7]{26}\\/result$/.test(url.slice(poll.length)) && method === "POST") {
-        fs.appendFileSync(${JSON.stringify(polls)}, JSON.stringify({ url }) + "\\n");
-        return new Response(null, { status: 202 });
-      }
       if (url !== ${JSON.stringify(`${OPENKEY}/api/delegation-codes/abcd-efgh`)}) return deny("fetch " + url)();
-      fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ url, method, redirect: options.redirect }) + "\\n");
+      fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ url, method: options.method || "GET", redirect: options.redirect }) + "\\n");
       return new Response("{}", { status: 404 });
     };
     for (const name of ["http", "https"]) {
@@ -979,9 +826,9 @@ const courierSandbox = () => {
   `);
   const env = {
     PATH: process.env.PATH, HOME: dir, TC_HOME: cliHome, TC_PROFILE: "existing-owner",
-    COURIER_HOME: courierHome, COURIER_TEST: "1", COURIER_TEST_HOME: dir,
-    COURIER_HOST: "https://node.example.invalid", COURIER_OPENKEY_HOST: OPENKEY, COURIER_OPENKEY_API_HOST: OPENKEY,
-    TC_LINKS_API_ORIGIN: LINKS_API, TC: COURIER_CLI, NODE_OPTIONS: `--require=${fence}`, FORCE_COLOR: "0",
+    COURIER_HOME: courierHome, COURIER_HOST: "https://node.example.invalid",
+    COURIER_OPENKEY_HOST: OPENKEY, COURIER_OPENKEY_API_HOST: OPENKEY,
+    TC: COURIER_CLI, NODE_OPTIONS: `--require=${fence}`, FORCE_COLOR: "0",
   };
   const run = (script, code) => spawnSync("sh", ["-c", script], {
     env: { ...env, ...(code === undefined ? {} : { COURIER_CODE: code }) },
@@ -992,85 +839,44 @@ const courierSandbox = () => {
     assert.deepEqual(readdirSync(cliHome), ["sentinel"]);
     assert.equal(readFileSync(join(cliHome, "sentinel"), "utf8"), "existing CLI context\n");
   };
-  return { courierHome, requests, polls, run, untouched };
+  return { courierHome, requests, run, untouched };
 };
 
 for (const surface of COURIER_SURFACES) {
-
-  test(`Courier fallback imports a non-TTY code in the background with the real CLI: ${surface}`, () => {
+  test(`Courier connect step 1 creates profile & session key with zero network calls, and step 2 rejects bad grants cleanly: ${surface}`, {
+    skip: COURIER_CONNECT_CLI ? false : "needs CLI with unified courier connect",
+  }, () => {
     const { request, redeem } = courierSetup(surface);
     const { courierHome, requests, run, untouched } = courierSandbox();
-    const approval = requested(run(request), courierHome, surface);
-    const url = new URL(approval.openkeyUrl);
+    const approval = requested(run(request), courierHome, "bot", surface);
+    const url = new URL(approval.approvalUrl);
     assert.equal(url.origin, OPENKEY);
-    assert.equal(url.searchParams.has("callback"), false);
-    assert.equal("d" in approval.publicJwk, false);
-    assert.equal(JSON.parse(readFileSync(join(courierHome, "profile.json"), "utf8")).courierDid, approval.courierDid);
-    const keyDigest = () => createHash("sha256").update(readFileSync(join(courierHome, "key.json"))).digest("hex");
+    assert.equal(url.pathname, "/delegate");
+    assert.equal("d" in JSON.parse(Buffer.from(url.searchParams.get("jwk"), "base64url").toString("utf8")), false);
+    const profileDir = join(courierHome, "profiles/bot");
+    assert.equal(JSON.parse(readFileSync(join(profileDir, "profile.json"), "utf8")).agentId, approval.agentId);
+    const keyPath = join(profileDir, "session-key.json");
+    assert.equal(statSync(keyPath).mode & 0o777, 0o600);
+    const keyDigest = () => createHash("sha256").update(readFileSync(keyPath)).digest("hex");
     const originalKey = keyDigest();
-    // The import must return to the agent at once and finish in the background, with its result in files
-    // private to the owner, so a tool time limit can never kill it after the one-time code is spent.
-    const importResult = (code) => {
-      const rcPath = join(courierHome, "import.rc");
-      const started = Date.now();
-      const result = run(redeem, code);
-      assert.ifError(result.error);
-      assert.equal(result.stderr, "");
-      assert.equal(result.stdout, "IMPORT_STARTED\n", `${surface}: the import step must start the import and return`);
-      assert.ok(Date.now() - started < 1500, `${surface}: the import step waited for the import`);
-      const deadline = Date.now() + 15000;
-      while (readFileSync(rcPath, "utf8") === "") {
-        assert.ok(Date.now() < deadline, `${surface}: the background import never wrote import.rc`);
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-      }
-      for (const name of ["import.rc", "import.out", "import.err"]) assert.equal(statSync(join(courierHome, name)).mode & 0o777, 0o600);
-      assert.equal(readFileSync(join(courierHome, "import.out"), "utf8"), "");
-      return { status: Number(readFileSync(rcPath, "utf8")), err: readFileSync(join(courierHome, "import.err"), "utf8") };
-    };
-    const malformed = importResult("not-a-grant");
-    assert.equal(malformed.status, 1, malformed.err);
-    assert.match(malformed.err, /^tinycloud courier: \[bad-grant\]/m);
+    // Asking again returns the same approval URL and keeps the key.
+    assert.equal(requested(run(request), courierHome, "bot", surface).approvalUrl, approval.approvalUrl);
+    assert.equal(keyDigest(), originalKey);
     assert.equal(existsSync(requests), false);
-    const expired = importResult("ABCD-EFGH");
-    assert.equal(expired.status, 1, expired.err);
-    assert.match(expired.err, /^tinycloud courier: \[code-not-found\]/m);
+
+    const malformed = run(redeem, "not-a-grant");
+    assert.equal(malformed.status, 1, malformed.stderr);
+    assert.match(malformed.stderr, /^error\[bad-grant\]:/m);
+    assert.equal(existsSync(requests), false);
+
+    const expired = run(redeem, "ABCD-EFGH");
+    assert.equal(expired.status, 1, expired.stderr);
+    assert.match(expired.stderr, /^error\[code-not-found\]:/m);
     assert.deepEqual(readFileSync(requests, "utf8").trim().split("\n").map((line) => JSON.parse(line)), [{
       url: `${OPENKEY}/api/delegation-codes/abcd-efgh`, method: "GET", redirect: "error",
     }]);
     assert.equal(keyDigest(), originalKey);
-    assert.equal(existsSync(join(courierHome, "grant.json")), false);
-    untouched();
-  });
-
-  // Needs a CLI with js-sdk #821. Re-run after the CLI/Courier pin bump; until then node:test reports it as skipped.
-  test(`Courier setup requests a short link and the real CLI's wait exits 8 with it: ${surface}`, {
-    skip: COURIER_SHORT_LINK ? false : "needs js-sdk #821's `courier init --wait`; re-run after the CLI/Courier pin bump",
-  }, () => {
-    const { request, wait } = courierSetup(surface);
-    const { courierHome, polls, run, untouched } = courierSandbox();
-    const issued = run(request);
-    const { openkeyUrl } = requested(issued, courierHome, surface);
-    // The CLI's stderr note shows the same link alone on one line.
-    assert.ok(issued.stderr.split("\n").includes(openkeyUrl), issued.stderr);
-    assert.match(openkeyUrl, /^https:\/\/openkey\.example\.invalid\/a\/[a-z2-7]{26}#v=4&/);
-    assert.equal(statSync(join(courierHome, "approval-pending.json")).mode & 0o777, 0o600);
-    // Asking again while the request is open returns the same link.
-    assert.equal(requested(run(request), courierHome, surface).openkeyUrl, openkeyUrl);
-    // The guide's 60 s wait, shortened so the test is quick; the owner never approves.
-    assert.equal(wait.split("--timeout 60s").length, 2);
-    const started = Date.now();
-    const waited = run(wait.replace("--timeout 60s", "--timeout 2s"));
-    assert.ifError(waited.error);
-    assert.equal(waited.status, 8, waited.stderr);
-    assert.ok(Date.now() - started < 10000);
-    const lines = waited.stdout.trimEnd().split("\n");
-    const { pending } = JSON.parse(lines.slice(0, -1).join("\n"));
-    assert.deepEqual({ ...pending, expiresAt: typeof pending.expiresAt }, { step: 1, of: 1, approvalUrl: openkeyUrl, expiresAt: "string" });
-    const id = new URL(openkeyUrl).pathname.split("/").pop();
-    const polled = readFileSync(polls, "utf8").trim().split("\n").map((line) => JSON.parse(line).url);
-    assert.ok(polled.length > 0);
-    assert.deepEqual([...new Set(polled)], [`${OPENKEY}/api/approval-requests/${id}/result`]);
-    assert.equal(existsSync(join(courierHome, "grant.json")), false);
+    assert.equal(existsSync(join(profileDir, "grant.json")), false);
     untouched();
   });
 }

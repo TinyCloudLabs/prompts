@@ -73,7 +73,7 @@ test("the readiness check passes for the pinned CLI and only for a CLI whose onb
   writeFileSync(join(config, "agent-env.mjs"), readFileSync(join(root, "scripts/agent-env.mjs")));
   const fakes = [["  --timeout <duration>  Wait at most this long", true], ["  --code <code>  Manual fallback", false]].map(([help, ready]) => {
     const cli = join(base, `tinycloud-${ready}`);
-    writeFileSync(cli, `#!/bin/sh\ncase "$*" in --version) echo 1.16.0 ;; "onboard --help") printf '%s\\n' 'Usage: tinycloud onboard [options]' '${help}' ;; esac\n`, { mode: 0o700 });
+    writeFileSync(cli, `#!/bin/sh\ncase "$*" in --version) echo 1.20.0 ;; "onboard --help") printf '%s\\n' 'Usage: tinycloud onboard [options]' '${help}' ;; esac\n`, { mode: 0o700 });
     return [cli, ready];
   });
   for (const [cli, ready] of [[CLI, true], ...fakes]) {
