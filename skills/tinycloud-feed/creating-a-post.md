@@ -58,7 +58,7 @@ Exit 8 is pending only when stdout contains JSON with a non-empty `pending.appro
 
 When the command returns a new URL, send the owner this line in the private agent chat, word for word and in no words of your own: "This lets this agent manage your TinyCloud One Feed's agent list, read and change every card and answer in it, and get notified of changes, for the time you choose on the approval screen, up to 30 days." Then send the complete URL on its own line, followed by: "Open this link and approve, then tell me." After exit 0, go on to c.
 
-In a live conversation, do not add `--paste`. Send approval links only in your private chat with the owner, never on a card, post, board, ticket or inbox. No private chat? Stop and ask the owner to open one, without sending the link. Don't use `--paste` to get around this. On an operator's `local-owner-key` profile there is no link; add `--yes` instead.
+Initial Feed setup runs before the Feed exists: do not add `--paste` here. Send this setup link only in your private chat with the owner, never on a plain card, post, board, ticket or inbox. No private chat? Stop and ask the owner to open one, without sending the link. Don't use `--paste` to get around initial setup. Once the Feed is connected, later pending approvals use a typed Feed approval card below (`### Approval`) with `--paste` (`https://openkey.so/delegate?…`). On an operator's `local-owner-key` profile there is no link; add `--yes` instead.
 
 <!-- Maintainers: the reason line above describes step b's broad grant: SQL read, write and schema on `home_feed` (the agent registry) and on every `feed/` database (all cards and answers), plus notifications of changes, for the time the owner chooses on the approval screen, up to 30 days (`--expiry 30d`). The narrow per-agent grant is step c. If step b's expiry or permissions change, change this line with them. OpenKey's own "Reason provided by" text is the CLI's fixed string (`@tinycloud/cli@1.20.0` has no reason flag on `auth request`), so this line is what the owner reads in the private agent chat, never on a card. -->
 
@@ -88,7 +88,7 @@ A card is one JSON object. `tinycloud feed publish` refuses a card that fails th
 | `cardId` | Nonempty id of this card, such as `weight-2026-11-03`. It names the card for good: use a new one for each new card. |
 | `revision` | Positive integer, `1` for a new card. |
 | `issuanceId` | Nonempty id, new for each publish, such as `weight-2026-11-03-r1`. |
-| `kind` | `decision`, `update` or `page`, the three card types below. TinyCloud One shows it after the label and filters by it. |
+| `kind` | `decision`, `update` or `page`, the outer card types below (`decision` is also used as the outer container for a typed `approval` card under `### Approval`). TinyCloud One shows it after the label and filters by it. |
 | `needsResponse` | `true` when the owner should answer, otherwise `false`. |
 | `title` | Heading, a short line. |
 | `body` | Card text. |
@@ -132,7 +132,7 @@ Give every `decision` a brief. A `page` takes one too when the owner needs backg
 
 Keep it under about 500 words. Use plain Markdown: headings, lists, tables, bold; no images or raw HTML. Always use `markdown`. TinyCloud One accepts a `url` instead only for a `.md` or `.html` page on the same site the owner has TinyCloud One open on: a path such as `/briefs/plan.md`, which TinyCloud One reads from `home.tinycloud.xyz`, `tinycloud.chat` or `tinycloud.one`, whichever the owner uses; or a full address on that same site. It refuses a page on any other site, because loading it would tell that site the owner's address and when they read it.
 
-Don't add any other `payload` field, such as `payload.sitrep`. TinyCloud One reads `payload.sitrep` as a typed record with its own schema; a card whose `payload.sitrep` it can't read shows as unsupported, never as a question to answer.
+Don't invent custom `payload` fields or arbitrary `payload.sitrep` objects. TinyCloud One parses `payload.sitrep` as a strict typed record (`version: 1`, `record`); a card whose `payload.sitrep` fails validation renders as unsupported. For OpenKey approval requests on the Feed, use the typed `approval` record documented under `### Approval` below.
 
 ### Decision
 
@@ -305,9 +305,90 @@ Each question:
 
 The owner's answer to a page comes back as one response whose `text` has one line per question they answered, `<header>: <option>, <option>. <note>`, such as `Cakes: Chocolate, Lemon. No nuts.` The text after the options is the owner's note on that question; a note-only question's line is `<header>: <note>`. Questions they skipped have no line; they can answer them later.
 
+### Approval
+
+When an OpenKey permission grant or login needs the owner's review on the Feed — especially when the card may wait before they open TinyCloud One — publish a typed approval card carrying a stateless `--paste` code-generation link (`https://openkey.so/delegate?…`, with no `callback`), rather than a short-lived link.
+
+**1. Generate the stateless `--paste` URL.** Run the approval command with `--paste` and empty stdin (`< /dev/null`). Expect exit 3 (`PASTE_CODE_MISSING`) with the `https://openkey.so/delegate?…` URL printed to stderr (never log or share secret keys):
+
+```sh
+tinycloud --profile '<TARGET_PROFILE>' auth request --cap '<CAP_SPEC>' --grant --paste --expiry 7d < /dev/null
+```
+
+For a new delegated profile login instead of `auth request`, run `tinycloud --profile '<TARGET_PROFILE>' auth login --method openkey --paste --manifest '<MANIFEST>' --owner '<OWNER_DID>' --expiry 7d < /dev/null`. Reserve one-tap links (`https://openkey.so/a/…`, `codeExpected: false`, `expiresAt <= 24h` from `issuedAt`) for live interactive sessions where the owner acts right away.
+
+**2. Publish the typed card.** Put outer `kind: "decision"`, `needsResponse: true`, and `payload.sitrep` (`version: 1`, `record.kind: "approval"`, `approvalType: "openkey"`, `codeExpected: true`, `ownerPinned: true`, `ownerDid`, and `context.background` [60–400 chars], `context.whyNow` [15–300 chars], `context.ifNoAnswer` [10–300 chars]). Omit `expiresAt` on a durable `--paste` card so TinyCloud One displays **Link stays open** alongside the paired Step 1 (**Open in OpenKey**) and Step 2 (**Approval code** input + **Send code**) controls:
+
+```json
+{
+  "cardId": "probe-grant-2026-12",
+  "revision": 1,
+  "issuanceId": "probe-grant-2026-12-r1",
+  "kind": "decision",
+  "needsResponse": true,
+  "title": "Approve read-only uptime monitor access",
+  "body": "Open OpenKey to generate a one-time approval code, then submit that code on this card.",
+  "urgency": 3,
+  "createdAt": "2026-12-17T18:00:00Z",
+  "payload": {
+    "render": "post",
+    "priority": 2,
+    "summary": "Approve read-only access for the uptime monitor and submit the one-time code on this card.",
+    "agent": {
+      "kind": "claude",
+      "model": "Claude Sonnet 5.5",
+      "runsOn": "Linux server",
+      "job": "Ops monitor"
+    },
+    "brief": {
+      "title": "Approve read-only uptime monitor access",
+      "markdown": "## Background\nThe uptime monitor reads service status logs in `applications`.\n\n## Why now\nIts current 7-day grant ends tomorrow.\n\n## If you don't answer\nChecks pause until access is renewed; this link stays open.\n\n## The options\nOpen in OpenKey to generate a one-time code and submit it here, or decline.\n\n## Recommendation\nApprove 7-day read-only access."
+    },
+    "sitrep": {
+      "version": 1,
+      "record": {
+        "id": "probe-grant-2026-12",
+        "kind": "approval",
+        "approvalType": "openkey",
+        "title": "Approve read-only uptime monitor access",
+        "body": "Open OpenKey to approve read-only status access, then submit the generated one-time code on this card.",
+        "from": "Ops monitor",
+        "createdAt": "2026-12-17T18:00:00Z",
+        "updatedAt": "2026-12-17T18:00:00Z",
+        "issuedAt": "2026-12-17T18:00:00Z",
+        "url": "https://openkey.so/delegate?did=did%3Akey%3Az6MkExample&permissions=e30",
+        "codeExpected": true,
+        "ownerPinned": true,
+        "ownerDid": "did:pkh:eip155:1:0xOWNER_ADDRESS",
+        "profile": "uptime-monitor",
+        "grantLifetime": "7d",
+        "permissions": "Read uptime logs in applications",
+        "status": "open",
+        "context": {
+          "background": "The automated uptime monitor checks service health every hour using a dedicated read-only TinyCloud session.",
+          "whyNow": "Its current 7-day grant expires tomorrow; approving keeps scheduled checks running.",
+          "ifNoAnswer": "Scheduled checks pause until approved; this OpenKey link stays open while pending."
+        }
+      }
+    }
+  }
+}
+```
+
+**3. Handle the submitted answer.** When the watcher prints an `answer` with `payloadType: "sitrep.answer"`, read its private payload and branch on `data.action`:
+
+```sh
+tinycloud --profile 'feed-<TOKEN>' feed payload '<responseId>' --agent '<TOKEN>' > sitrep-answer.json
+```
+
+- `data.action === "code"`: `data.text` holds the owner's one-time code (valid once, for 5 minutes). Acknowledge the response, pipe `data.text` on stdin to the exact `--paste` command used in step 1 (`printf '%s\n' "$CODE" | tinycloud ... --paste`), confirm `ownerDid` matches the expected owner via `tinycloud --profile '<TARGET_PROFILE>' auth whoami --json`, and record `succeeded` or `failed` handling.
+- `data.action === "done"`: on a one-tap card (`codeExpected: false`), rerun the waiting command to collect the grant, confirm `ownerDid`, and record handling.
+- `data.action === "decline"`: acknowledge and close the request without retrying.
+- `data.action === "reissue"`: only on expired one-tap cards; generate a fresh link and publish a new card with `--supersedes`.
+
 TinyCloud One opens on **Needs action**, which lists unanswered cards with `needsResponse: true`. Cards with `needsResponse: false` show under **Information** or **All** in TinyCloud One's view menu.
 
-Before you publish, check each card: `payload.priority` set; `summary` and `agent` set; on a `decision`, a `brief` with all five sections; on a `page`, a public image URL in `payload.page.image` and a `questions` list; and `expiresAt` and `deadline` if anything you know about it has a date.
+Before you publish, check each card: `payload.priority` set; `summary` and `agent` set; on a `decision`, a `brief` with all five sections; on a `page`, a public image URL in `payload.page.image` and a `questions` list; on a typed `approval`, `payload.sitrep.record.url` (`openkey.so/delegate?...` with `codeExpected: true` or pinned `openkey.so/a/...` with `codeExpected: false` and `expiresAt <= 24h`); and `expiresAt` and `deadline` if anything you know about it has a date.
 
 ### The owner's card.md
 

@@ -15,6 +15,8 @@ const unsafe = /codes on cards|approval[^\n.!?]*wait[^\n.!?]*(?:card|inbox|ticke
 const findings = (path, text) => [...text.matchAll(unsafe)].map((match) =>
   `${path}:${text.slice(0, match.index).split("\n").length}: ${match[0]}`);
 const routes = ["standard/blocks.md", "setup/courier.md", "skills/tinycloud-feed/SKILL.md", "skills/tinycloud-feed/creating-a-post.md"];
+const feedRoutes = new Set(["standard/blocks.md", "skills/tinycloud-feed/SKILL.md", "skills/tinycloud-feed/creating-a-post.md", "feed", "skills/feed.md", "skills/feed/SKILL.md", "skills/feed/creating-a-post.md"]);
+const noPlainCard = /never (?:(?:put (?:them|raw approval links|live one-tap links) )?on a (?:plain )?card)\b/i;
 
 test("authored guides do not route approval links to cards, boards, tickets or inboxes", () => {
   const paths = [...walk("setup"), ...walk("skills"), ...walk("apps"), ...walk("standard")].filter((path) => path.endsWith(".md"));
@@ -26,11 +28,16 @@ test("bundled-skill overlays do not reintroduce a card approval fallback", () =>
 });
 
 for (const path of routes) {
-  test(`${path} routes approvals to agent chat and stops when no owner chat exists`, () => {
+  test(`${path} routes initial/live approvals to agent chat and forbids raw links on plain cards`, () => {
     const text = read(path);
     assert.match(text, /(?:only|in) (?:the |a |your )?private (?:agent )?chat\b/i);
     assert.match(text, /(?:no|without|don't have)[^\n.]*chat[^\n.]*stop[^\n.]*ask[^\n.]*owner[^\n.]*open (?:a chat|one), without sending the link\b/i);
-    assert.match(text, /never (?:put them )?on a card\b/i);
+    assert.match(text, noPlainCard);
+    if (feedRoutes.has(path)) {
+      assert.match(text, /payload\.sitrep/i);
+      assert.match(text, /codeExpected/i);
+      assert.match(text, /openkey\.so\/delegate/i);
+    }
   });
 }
 
@@ -47,7 +54,12 @@ test("built guides and installed-skill downloads preserve chat-only approval rou
       assert.deepEqual(findings(path, text), [], path);
       assert.match(text, /(?:only|in) (?:the |a |your )?private (?:agent )?chat\b/i, path);
       assert.match(text, /(?:no|without|don't have)[^\n.]*chat[^\n.]*stop[^\n.]*ask[^\n.]*owner[^\n.]*open (?:a chat|one), without sending the link\b/i, path);
-      assert.match(text, /never (?:put them )?on a card\b/i, path);
+      assert.match(text, noPlainCard, path);
+      if (feedRoutes.has(path)) {
+        assert.match(text, /payload\.sitrep/i, path);
+        assert.match(text, /"codeExpected":\s*true/, path);
+        assert.match(text, /https:\/\/openkey\.so\/delegate/, path);
+      }
     }
   } finally {
     rmSync(work, { recursive: true, force: true });

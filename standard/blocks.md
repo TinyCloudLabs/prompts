@@ -8,9 +8,9 @@
 <!-- std:errors -->
 **Exit codes and owner lines.** This table applies to the CLI approval commands `onboard`, `auth grant`, `auth login` without `--paste`, and `auth request --grant`. Codes named by a guide itself, such as `SPACE_SETUP_PENDING`, follow that guide. Commands under **Exceptions** have their own codes.
 
-**Approval links: agent chat only.** Send OpenKey approval links only in your private chat with the owner. Never put them on a card, Feed post, board, ticket or inbox: TinyCloud One removes them from cards, and anyone signed in to OpenKey who sees a link can approve it. If you have no private chat with the owner, stop and ask the owner to open one, without sending the link. Don't use `--paste` to get around this. In a live conversation use one-tap approval, without `--paste`; `onboard` has no code flow.
+**Approval links: agent chat vs. Feed cards.** For live chat approvals, onboarding, Feed setup, Courier, or live renewals, send one-tap OpenKey links only in your private chat with the owner. Never put raw approval links on a plain card, post, board, ticket or inbox: TinyCloud One removes raw links from plain card fields. If you have no private chat with the owner, stop and ask the owner to open one, without sending the link. Don't use `--paste` to get around having no private chat for onboarding or initial setup. `onboard` has no code flow.
 
-Only if the owner chooses the manual code flow in chat, run `auth login --paste` or `auth request --grant --paste`; send its link only in that chat. The owner sends back a code (valid once, for 5 minutes); rerun the same command with the code on stdin, then check that the approving account is the expected owner and stop if not: `tinycloud --profile <profile> auth whoami --json` shows `ownerDid`; for Courier it is in the `"state": "active"` JSON `connect` prints.
+When the owner already has a connected TinyCloud One Feed and an approval can sit pending before they act, publish a typed Feed approval card (`payload.sitrep` `kind: "approval"`, `codeExpected: true`) carrying a stateless `--paste` code-generation URL (`https://openkey.so/delegate?…`, produced by `tinycloud … --paste < /dev/null`) as shown in https://agents.tinycloud.xyz/skills/feed.md. The card's link stays open until the owner approves and submits the generated one-time code on the card (valid once, for 5 minutes). Redeem the submitted code via stdin with the same `--paste` command, or if the owner chooses manual code entry in chat run `auth login --paste` or `auth request --grant --paste` there and redeem from stdin once the owner returns the code; then check that the approving account is the expected owner and stop if not: `tinycloud --profile <profile> auth whoami --json` shows `ownerDid`; for Courier it is in the `"state": "active"` JSON `connect` prints.
 
 | Exit | Means | Do |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Only if the owner chooses the manual code flow in chat, run `auth login --paste`
 
 **Exceptions: commands with other codes.**
 
-- `auth login --paste` and `auth request --grant --paste` (the manual code flow, only when explicitly chosen in agent chat): exit 3 `PASTE_CODE_MISSING` is the expected first stop, with the link printed and no code yet, not an expired link. These flows ask the owner for the code OpenKey shows after they approve. It works once, for 5 minutes; a used or expired code ends as exit 1, “Delegation code not found or expired”.
+- `auth login --paste` and `auth request --grant --paste` (used for typed Feed approval cards or when chosen in agent chat): exit 3 `PASTE_CODE_MISSING` is the expected first stop, with the stateless `https://openkey.so/delegate?…` URL printed and no code yet, not an expired link. OpenKey displays the one-time code after the owner approves. It works once, for 5 minutes; a used or expired code ends as exit 1, “Delegation code not found or expired”.
 - `auth login --device` (the older apps sign-in): 3 is `DEVICE_AUTH_EXPIRED` and 5 is `DEVICE_AUTH_DENIED`, as above. Each new run counts toward OpenKey's limit of 5 device sign-ins per 10 minutes; over it, exit 1 `DEVICE_AUTH_RATE_LIMITED`.
 - Data commands (`kv`, `sql`, `share`, `secrets get`, `feed`): exit 3 is `AUTH_REQUIRED`, a missing or expired session, so sign in again as the guide says; there is no link to resend. Exit 5 is `PERMISSION_DENIED` or `KV_ALREADY_EXISTS`, not the owner declining. Branch on the code.
 - `secrets wait`: exit 8 means a named secret was still missing when the wait ended.
@@ -40,7 +40,7 @@ Only if the owner chooses the manual code flow in chat, run `auth login --paste`
 
 Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `"changed": true` means the grant is saved; `"changed": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid.
 
-Send the link as in "Approval links: agent chat only" above.
+Send live-chat links as in "Approval links: agent chat vs. Feed cards" above.
 - Meetings (`tinychat-retrieval`): it reports statuses, not these codes, and still asks for the code OpenKey shows. The meetings guide says how.
 - Helper scripts (`agent-env.mjs`, the apps skill's `.sh` helpers) have their own exit codes, listed where they run. For example, `layout.sh` exits 3 when `jq` is missing.
 
