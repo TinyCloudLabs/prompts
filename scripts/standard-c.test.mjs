@@ -112,7 +112,7 @@ test("the CLI 1.6.3 table matches the approval exits, including one-line error r
   assert.match(other[2], /Any code not mapped above is an error/);
   assert.match(other[2], /Do not treat it as pending or retry/);
   const courier = errors.split("\n").find((line) => line.startsWith("- Courier (`tinycloud courier …`):"));
-  assert.match(courier, /Courier 0\.12\.0 exits 0 \(done\), 1 \(`error\[code\]` failure\), 2 \(`error\[usage\]`\), or 3 \(`unconnected`, `awaiting-grant`, or `grant-expired`\); exit 6 is not a Courier code/);
+  assert.match(courier, /Courier 0\.13\.3 exits 0 \(done\), 1 \(`error\[code\]` failure\), 2 \(`error\[usage\]`\), or 3 \(`unconnected`, `awaiting-grant`, or `grant-expired`\); exit 6 is not a Courier code/);
   assert.match(courier, /`connect` prints JSON with `approvalUrl` on exit 0 while awaiting a grant, and installs it when rerun with `--grant <code>`/);
   const courierGuide = read("setup/courier.md");
   assert.doesNotMatch(courierGuide, /exit 6/i);
@@ -139,7 +139,7 @@ test("seven grant-request surfaces copy the CLI 1.16.0 pending block byte-for-by
 test("tc-apps catalog keeps request artifacts separate from the blocking app grant", () => {
   const catalog = read("skills/tc-apps/TINY-APPS.md");
   assert.match(catalog, /auth request --preset apps-agent --write --app xyz\.tinycloud\.sample\.healthlog --emit/);
-  assert.match(catalog, /`auth grant` in CLI `1\.20\.0` prints a short OpenKey link and waits until the owner approves it/);
+  assert.match(catalog, /`auth grant` in CLI `1\.25\.2` prints a short OpenKey link and waits until the owner approves it/);
   assert.match(catalog, /Do not close stdin, hide stderr, or run it as a non-interactive one-shot shell call/);
 });
 
@@ -188,7 +188,7 @@ test("the real built onboarding block sends exit 3 through the agent-side expiry
   writeFileSync(join(home, ".agents/skills/tinycloud-cli/SKILL.md"), "installed");
   const cli = join(work, "fake-tinycloud");
   writeFileSync(cli, `#!/bin/sh
-if [ "$*" = "--version" ]; then echo 1.20.0; exit 0; fi
+if [ "$*" = "--version" ]; then echo 1.25.2; exit 0; fi
 if [ "$*" = "onboard --timeout 1s" ]; then
   printf '%s\\n' "$PENDING_JSON"
   exit 3
@@ -297,14 +297,19 @@ test("every claim about how long the OpenKey code lasts says 5 minutes, as the p
   assert.doesNotMatch(read("skills/tc-secrets/SKILL.md"), /valid for 10 minutes/);
 });
 
-test("Courier 0.12.0 setup guide and served skills align on connect --grant, viewer origin, and exit handling", () => {
+test("Courier 0.13.3 setup guide and served skills align on rooms, watch, backups, connect --grant, viewer origin, and exit handling", () => {
   for (const [surface, text] of [["setup/courier.md", read("setup/courier.md")], ["skills/courier/SKILL.md", served("skills/courier/SKILL.md")], ["skills/courier/start.md", served("skills/courier/start.md")]]) {
     const section = text.split("\n## Set up Courier once\n")[1]?.split("\n## ")[0] ?? "";
     assert.ok(section.includes("courier connect"), `${surface}: connect command`);
     assert.ok(section.includes("--grant"), `${surface}: grant flag`);
     assert.ok(text.includes("COURIER_LINK_ORIGIN=https://courier.tinycloud.xyz"), `${surface}: unified viewer origin`);
-    for (const stale of ["share.tinycloud.xyz/courier", "--wake", "--notify", "--install-systemd", "--install-launchd", "invite serve"]) {
+    for (const stale of ["share.tinycloud.xyz/courier", "invite serve", "channel create", "--recipient", "--admitter"]) {
       assert.equal(text.includes(stale), false, `${surface}: unexpected stale string ${stale}`);
     }
   }
+  const guide = read("setup/courier.md");
+  for (const want of ["courier room create", "--person", "--webhook", "--wake", "--install-systemd", "--install-launchd", "grant-renewal", "courier backup", "courier restore"]) {
+    assert.ok(guide.includes(want), `setup/courier.md: missing ${want}`);
+  }
+  assert.equal(guide.includes("never runs a model or shell command directly"), false, "setup/courier.md: stale watch note");
 });

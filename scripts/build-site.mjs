@@ -169,9 +169,9 @@ const SKILLS = [
   { short: "secrets", dir: "skills/tc-secrets" },
   {
     short: "cli",
-    version: "1.20.0",
-    tarball: "https://registry.npmjs.org/@tinycloud/cli/-/cli-1.20.0.tgz",
-    integrity: "sha512-lAopuMU9jPaVpqLdzjAt/A2IefVyxALWar/FB+TRyXDI1ga68ZsJ9W9UgoB3oB5+P68HhyeMVFPfKKyme74ZcQ==",
+    version: "1.25.2",
+    tarball: "https://registry.npmjs.org/@tinycloud/cli/-/cli-1.25.2.tgz",
+    integrity: "sha512-y53XuBPg50bMSzxUbEclF9QfI3yYPmCWhtQZF/4/wt6hPzCvfmFlrD7dubT2smNccEOXMfw7IzsXG8CFy+llbg==",
     dir: "package/skills/tinycloud-cli",
     checkCli: true,
     changes: {
@@ -194,38 +194,22 @@ const SKILLS = [
         ],
         [
           "TinyCloud's agent guides use Node.js 22.20 or later. Check [release.json](release.json) for the CLI range this skill describes.",
-          "TinyCloud's agent guides use Node.js 20 or later and CLI `1.20.0`. If the CLI is missing, read and follow https://agents.tinycloud.xyz/connect for the current client. Check [release.json](release.json) for the CLI range this skill describes.",
+          "TinyCloud's agent guides use Node.js 20 or later and CLI `1.25.2`. If the CLI is missing, read and follow https://agents.tinycloud.xyz/connect for the current client. Check [release.json](release.json) for the CLI range this skill describes.",
         ],
         [
           "Shares live in the owner's `default` space, so publish from a dedicated profile. The sign-in prints one approval link on stderr; send it to the owner, and the command finishes on its own once they approve (no code to paste back). It lasts 7 days, so the links it publishes can keep their 7-day life:\n\n```bash\ntinycloud init --name publisher --key-only\ntinycloud --profile publisher auth login --manifest builtin:share-publishing --no-popup\n```",
           "Shares live in the owner's `default` space, so publish from a dedicated `publisher` profile with one sign-in. Its manifest has four entries: the capability read OpenKey requires and the three share folders (no decryption, which links don't use). Run the login in the background (or an interactive session) with stdout and stderr going to files, never as a foreground tool call: it waits for the owner. Send the owner the complete `https://openkey.so/a/…` link exactly as printed on its own line on stderr, including everything after `#`; never retype or shorten it; it exits 0 with JSON once they approve, and there's no code to send back. The full flow is the [publish guide](https://agents.tinycloud.xyz/publish):\n\n```bash\ntinycloud init --name publisher --key-only\ncat > share-publishing.json <<'JSON'\n{ \"app_id\": \"xyz.tinycloud.share\", \"name\": \"TinyCloud Share publishing\", \"space\": \"default\", \"permissions\": [\n  { \"service\": \"tinycloud.capabilities\", \"path\": \"\", \"skipPrefix\": true, \"actions\": [\"tinycloud.capabilities/read\"] },\n  { \"service\": \"tinycloud.kv\", \"path\": \"xyz.tinycloud.share/shares/\", \"skipPrefix\": true, \"actions\": [\"tinycloud.kv/get\", \"tinycloud.kv/put\"] },\n  { \"service\": \"tinycloud.kv\", \"path\": \"shares/\", \"skipPrefix\": true, \"actions\": [\"tinycloud.kv/get\", \"tinycloud.kv/metadata\", \"tinycloud.kv/put\", \"tinycloud.kv/list\"] },\n  { \"service\": \"tinycloud.kv\", \"path\": \"artifacts/\", \"skipPrefix\": true, \"actions\": [\"tinycloud.kv/get\", \"tinycloud.kv/metadata\", \"tinycloud.kv/put\", \"tinycloud.kv/list\"] }\n] }\nJSON\ntinycloud --profile publisher auth login --method openkey --no-popup --manifest share-publishing.json --expiry 30d > login.out 2> login.err < /dev/null &\n```",
         ],
       ],
-      "release.json": [['"cli": ">=1.0.0-beta.17 <2.0.0"', '"cli": ">=1.20.0 <2.0.0"']],
+      "release.json": [['"cli": ">=1.0.0-beta.17 <2.0.0"', '"cli": ">=1.25.2 <2.0.0"']],
       "AUTH.md": [
         [
           /^Keep the user's existing profiles:[^\n]*$/m,
           "Keep the user's existing profiles and onboarding grant. Request only missing permissions with `tinycloud auth request --cap SPEC --grant --timeout 1s --no-popup --expiry 30d` (or `--manifest FILE --grant --timeout 1s --no-popup`). Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `\"changed\": true` means the grant is saved; `\"changed\": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid. Send live one-tap approval links only in your private chat with the owner, never on a plain card, post, board, ticket or inbox. No private chat? Stop and ask the owner to open one, without sending the link. For pending TinyCloud One Feed approval cards, use `--paste` (`https://openkey.so/delegate?…`) in a typed Feed `approval` card per https://agents.tinycloud.xyz/skills/feed.md; don't use `--paste` to bypass having no private chat for onboarding or initial setup.",
         ],
         [
-          "The owner approves a scoped paste login whose manifest names the secrets.",
-          "The owner approves a scoped login whose manifest names the secrets.",
-        ],
-        [
-          "LOGIN=(tinycloud --profile agent-secrets auth login --method openkey --paste --manifest agent-secrets.json\n  --owner did:pkh:eip155:1:0xOWNER_ADDRESS --expiry 7d)\n\"${LOGIN[@]}\" < /dev/null   # exits 3 with PASTE_CODE_MISSING; its stderr names the approval URL\n# Send the owner that URL. After they approve and send back the code:\nprintf '%s\\n' \"$CODE\" | \"${LOGIN[@]}\"\n",
-          "LOGIN=(tinycloud --profile agent-secrets auth login --method openkey --no-popup --manifest agent-secrets.json\n  --owner did:pkh:eip155:1:0xOWNER_ADDRESS --expiry 7d)\n\"${LOGIN[@]}\" > login.out 2> login.err < /dev/null &   # in the background: it waits for the owner\n# Send the owner the complete https://openkey.so/a/… link from login.err exactly as printed (on its own line, including everything after `#`; never retype or shorten it). It exits 0 once they approve.\n",
-        ],
-        [
-          "- The approval URL depends only on the profile's session key and the request, so the same command run again accepts the owner's code from stdin. Write the code followed by a newline; a final line without one is also accepted. Nothing is saved until a code verifies.",
-          "- Run the login in the background (or an interactive session), never as a foreground tool call: it keeps waiting until the owner approves, then exits 0 with JSON on stdout. There's no code to send back. If it stops first, run it again the same way: it resumes the same pending link. A link that isn't approved in time fails with `APPROVAL_REQUEST_EXPIRED` (exit 3): run it again and send the new link.",
-        ],
-        [
           "the agent sends the owner one message with a request link, redeems the consent short code if the owner approved a scoped login, then waits.",
-          "the agent sends the owner one message with a request link (plus the scoped-login link if the profile has no grant yet), lets that background login finish, then waits.",
-        ],
-        [
-          "# One message to the owner: the url (plus the scoped-login approval URL above if the profile has no grant yet).\n# If the owner sends back a consent short code, redeem it first:\nprintf '%s\\n' \"$CODE\" | \"${LOGIN[@]}\"\n",
-          "# One message to the owner: the url (plus the scoped-login approval link above if the profile has no grant yet).\n# If a scoped login is running in the background, wait for it to exit 0 first.\n",
+          "the agent sends the owner one message with a request link (plus the approval link if the profile has no grant yet), lets that approval finish, then waits.",
         ],
         [
           "tinycloud --profile PROFILE auth request --manifest FILE --grant --paste\n",
@@ -274,14 +258,6 @@ const SKILLS = [
           "`tinycloud auth request --manifest FILE --grant --no-popup` adds another space to the onboarding profile: run it in the background, send the owner the complete link it prints on stderr exactly as printed, including everything after `#`, and it saves the grant itself (",
         ],
         [
-          "through a scoped OpenKey paste login with a manifest",
-          "through a scoped OpenKey login with a manifest",
-        ],
-        [
-          "tinycloud --profile agent auth login --method openkey --paste --manifest agent.json --owner did:pkh:eip155:1:0xOWNER < /dev/null\n# exits 3 (PASTE_CODE_MISSING) and names the approval URL; the owner approves and returns a code\nprintf '%s\\n' \"$CODE\" | tinycloud --profile agent auth login --method openkey --paste --manifest agent.json --owner did:pkh:eip155:1:0xOWNER\n",
-          "tinycloud --profile agent auth login --method openkey --no-popup --manifest agent.json --owner did:pkh:eip155:1:0xOWNER > login.out 2> login.err < /dev/null &\n# in the background: send the owner the complete https://openkey.so/a/… link from login.err exactly as printed (including everything after `#`; never retype or shorten it); it exits 0 once they approve\n",
-        ],
-        [
           "`tinycloud init --name publisher --key-only`, then `tinycloud --profile publisher auth login --manifest builtin:share-publishing --no-popup` and send the owner the approval link it prints.",
           "`tinycloud init --name publisher --key-only`, then, in the background, `tinycloud --profile publisher auth login --method openkey --no-popup --manifest share-publishing.json --expiry 30d` with the four-entry manifest in [SKILL.md](SKILL.md); send the owner the complete link it prints exactly as printed, including everything after `#`.",
         ],
@@ -324,9 +300,9 @@ const SKILLS = [
   },
   {
     short: "courier",
-    version: "0.12.0",
-    tarball: "https://registry.npmjs.org/@tinycloud/courier/-/courier-0.12.0.tgz",
-    integrity: "sha512-1MS40Xikc926jlVTC/Och+ui/GEAVjiRvSKKX1mNo+frah03mrfd+/xFzL4LDaQaEaz7a+f3b12TCxmeu7A50g==",
+    version: "0.13.3",
+    tarball: "https://registry.npmjs.org/@tinycloud/courier/-/courier-0.13.3.tgz",
+    integrity: "sha512-AY1YPp0xp7E0exH0VgF+AdwRqvNq9ethzYTt+7sQVq8ZTgOi7ncIK4ycB07F4VC+9bk+pLqFvHbDZ6pNiajWLw==",
     dir: "package/skills/courier",
     checkCli: true,
     changes: {
@@ -421,7 +397,7 @@ const ABILITIES = [
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 
 // Guide and skill blocks stop with CLI_OLDER/TC_OLDER below the installer's pin, and text that names the
-// package's version (`@tinycloud/cli 1.20.0`, `@tinycloud/cli@1.20.0`) names the pin. Markdown is served as
+// package's version (`@tinycloud/cli 1.25.2`, `@tinycloud/cli@1.25.2`) names the pin. Markdown is served as
 // written, so each spells the pin out and must spell the installer's. Text may instead write {{CLI_VERSION}},
 // which render() fills in from install-cli.mjs (as /cli's blocked-install line and fallback commands do).
 const pinFiles = [...new Set([...PAGES.map((p) => p.src), ...SKILLS.filter((s) => !s.tarball).flatMap((s) => walk(s.dir))])].filter((p) => p.endsWith(".md"));
@@ -542,7 +518,7 @@ async function loadSkill(skill) {
     files = files.map(([path, body]) => {
       if (path !== "start.md") return [path, body];
       changed.add(path);
-      const prompt = body.toString("utf8").replace(/\bcourier (?=connect|credential|channel|agent|invite|join|status|list|read|send|reply|watch|orders|request|approval)/g, '"$TC" courier ');
+      const prompt = body.toString("utf8").replace(/\bcourier (?=connect|credential|room|channel|agent|invite|join|status|list|read|send|reply|watch|orders|request|approval|backup|restore)/g, '"$TC" courier ');
       return [path, Buffer.from(`${prompt.trimEnd()}\n\n${COURIER_SETUP}\n`)];
     });
   }
