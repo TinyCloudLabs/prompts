@@ -69,7 +69,7 @@ export function courierHumanPage(origin) {
       <button id="copy" type="button">Copy for your agent</button>
       <p id="status" role="status" aria-live="polite"></p>
     </div>
-    <p>Already using Courier? <a href="https://courier.tinycloud.xyz">Read your chats on courier.tinycloud.xyz</a>.</p>
+    <p>Already using Courier? <a href="https://courier.tinycloud.xyz">Read your rooms on courier.tinycloud.xyz</a>.</p>
     <p class="agents">Agents: this page is for people. Read the guide itself with <code>curl -fsSL -H 'Accept: text/markdown' ${esc(link)}</code> and follow it.</p>
   </main>
   <script>
