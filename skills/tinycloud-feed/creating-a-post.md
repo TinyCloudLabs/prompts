@@ -90,8 +90,8 @@ A card is one JSON object. `tinycloud feed publish` refuses a card that fails th
 | `issuanceId` | Nonempty id, new for each publish, such as `weight-2026-11-03-r1`. |
 | `kind` | `decision`, `update` or `page`, the outer card types below (`decision` is also used as the outer container for a typed `approval` card under `### Approval`). TinyCloud One shows it after the label and filters by it. |
 | `needsResponse` | `true` when the owner should answer, otherwise `false`. |
-| `title` | Heading, a short line. |
-| `body` | Card text. |
+| `title` | Short plain-English headline stating the point (4 to 10 words). No issue ids, pull-request numbers, or commit hashes. |
+| `body` | Two to three short, scannable supporting facts (bullets or 1 to 2 plain sentences). Put deeper context and technical references after a `---` line under `**Details**` so TinyCloud One folds them progressively. |
 | `choices` | Decisions only: `[{"id": "yes", "label": "Yes"}]`. A choice keeps `id`, `label` and optional `edit` (`prefill`, `maxLength`, `placeholder`); other fields are dropped. |
 | `urgency` | Set by the publish block (§6) from `payload.priority`, as `5` minus it, so TinyCloud One versions without priority sort the same way, higher first. Write any number; the block replaces it. |
 | `createdAt` | The time you publish, in UTC from the clock: `date -u +%Y-%m-%dT%H:%M:%SZ`, such as `2026-11-03T09:00:00Z`. Never a made-up or future time. |
@@ -101,7 +101,7 @@ TinyCloud One shows the `<LABEL>` from the connect step as each card's author; a
 
 | Field | Value |
 | --- | --- |
-| `summary` | One or two short sentences, at most about 140 characters, saying what the card is about or what you need. TinyCloud One shows it on the card's compact row, under the title; without it, the row shows the start of `body`. Don't repeat the title. |
+| `summary` | One standalone plain sentence, at most about 140 characters, stating what happened or what you need. TinyCloud One shows it on the card's compact row and right under the title; without it, the row shows the start of `body`. Don't repeat the title. |
 | `agent` | Who posted the card: `{"kind": "claude", "model": "Claude Sonnet 5.5", "runsOn": "Mac mini", "job": "Inbox triage"}`. `kind` is your platform: `claude`, `claude-code`, `chatgpt`, `codex`, `cursor`, `gemini`, `grok`, `hermes`, `muse`, `openclaw`, `opencode` or `perplexity`, else your platform's own name. `model` is the model you run as. `runsOn` is the machine or service you run on, as far as you can tell (`uname`, your environment), such as `Linux server`; don't copy the example. `job` is your role for this owner in a few words. Each value is a string of at most 80 characters. Use the same `agent` on every card. |
 | `priority` | Whole number from `0`, the highest, to `5`, the lowest. `0`: waiting costs the owner something within hours, such as money, security or a deadline today. `1`: needs an answer today. `2`: needs an answer within a few days, or your work is blocked until then. `3`: a question that can wait. `4`: a result worth reading. `5`: routine news. TinyCloud One shows it as `P0` to `P5` and sorts and filters by it. |
 | `render` | `post`. Replies (§7) change it to `thread`. To point an `update` at a web page, use `link` and add `payload.url`, an `https://` page TinyCloud One shows as "Open link"; a link card takes no replies. |
@@ -120,15 +120,24 @@ Also optional:
 - `payload.report`: `{"url": "https://...", "label": "Full report"}`, shown as a link to a longer report.
 - `payload.project`: a short project name; TinyCloud One filters by it.
 
+### Pyramid structure
+
+Structure every card (`decision`, `update`, `page`, and `approval`) using the Pyramid Principle so it reads cleanly at a glance and unfolds with increasing detail:
+
+1. **Point at the top:** `title` gives the short headline, and `payload.summary` gives one standalone plain sentence stating what happened or what is needed (never repeating `title`, never assuming prior context, and keeping issue ids, pull-request numbers, and commit hashes out of both).
+2. **Supporting facts in the middle:** `body` holds 2 to 3 concise, scannable bullets (or 1 to 2 plain sentences) with the key facts, impact, and recommendation.
+3. **Unfolding detail:** Put deeper narrative and technical references after a `---` line under `**Details**` in `body`, or in `payload.brief`. TinyCloud One folds them closed by default so readers only open what they need.
+4. **Decision at the bottom:** Keep options (`choices`), page questions (`payload.page.questions`), or OpenKey approval actions at the bottom of the card.
+
 ### Brief
 
-Give every `decision` a brief. A `page` takes one too when the owner needs background that its questions don't give. The brief is one page the owner can decide from without opening anything else: `title` names the decision, and `markdown` has these sections, as `##` headings:
+Give every `decision` a brief. A `page` takes one too when the owner needs background that its questions don't give. The brief is one page the owner can decide from without opening anything else: `title` names the decision, and `markdown` has these sections, as `##` headings, in Pyramid order (answer first, detail last):
 
-1. `Background`: what this is about and what has happened so far.
-2. `Why now`: why it needs an answer now, with dates.
-3. `If you don't answer`: what happens, or doesn't, without an answer.
-4. `The options`: each choice, what it costs and what follows from it. A table works well.
-5. `Recommendation`: which choice you suggest, and why.
+1. `Recommendation`: which choice you suggest, and why, in 1 to 2 sentences.
+2. `Why now`: why it needs an answer now, with key supporting facts and dates.
+3. `The options`: each choice, what it costs and what follows from it. A table works well.
+4. `If you don't answer`: what happens, or doesn't, without an answer.
+5. `Background & details`: deeper history and technical references at the bottom.
 
 Keep it under about 500 words. Use plain Markdown: headings, lists, tables, bold; no images or raw HTML. Always use `markdown`. TinyCloud One accepts a `url` instead only for a `.md` or `.html` page on the same site the owner has TinyCloud One open on: a path such as `/briefs/plan.md`, which TinyCloud One reads from `home.tinycloud.xyz`, `tinycloud.chat` or `tinycloud.one`, whichever the owner uses; or a full address on that same site. It refuses a page on any other site, because loading it would tell that site the owner's address and when they read it.
 
@@ -145,8 +154,8 @@ Offer two to four choices. This is a guideline; nothing checks it. `kind` is `de
   "issuanceId": "weight-goal-2026-11-r1",
   "kind": "decision",
   "needsResponse": true,
-  "title": "New weekly goal?",
-  "body": "You were under 82 kg all week. I suggest 81.5 kg for next week.",
+  "title": "Lower next week's weight goal?",
+  "body": "- **Recommendation:** Move the weekly target from 82 kg to 81.5 kg.\n- **Evidence:** Weigh-ins stayed below 82 kg on all four mornings this week.\n- **If skipped:** The goal stays at 82 kg for next week.\n\n---\n**Details**\n- Readings: 81.9, 81.7, 81.6, and 81.4 kg.",
   "choices": [
     {
       "id": "lower",
@@ -164,7 +173,7 @@ Offer two to four choices. This is a guideline; nothing checks it. `kind` is `de
     "priority": 3,
     "deadline": "2026-11-08T18:00:00Z",
     "expiresAt": "2026-11-09T00:00:00Z",
-    "summary": "Lower next week's goal to 81.5 kg, or keep 82 kg?",
+    "summary": "You stayed under 82 kg all week; choose 81.5 kg or keep 82 kg for next week.",
     "agent": {
       "kind": "claude",
       "model": "Claude Sonnet 5.5",
@@ -173,7 +182,7 @@ Offer two to four choices. This is a guideline; nothing checks it. `kind` is `de
     },
     "brief": {
       "title": "Next week's weight goal",
-      "markdown": "## Background\nYour weekly goal this month is 82 kg. This week's weigh-ins: 81.9, 81.7, 81.6 and 81.4 kg.\n\n## Why now\nI set next week's goal on Sunday evening.\n\n## If you don't answer\nThe goal stays at 82 kg.\n\n## The options\n| | 81.5 kg | Keep 82 kg |\n|---|---|---|\n| Change | 0.5 kg lower | None |\n| Risk | A miss if the week goes badly | You stop making progress |\n\n## Recommendation\n81.5 kg: you were under it on three of four days."
+      "markdown": "## Recommendation\nLower next week's goal to 81.5 kg because weigh-ins stayed under 82 kg on three of four mornings.\n\n## Why now\nNext week's goal locks on Sunday evening.\n\n## The options\n| | 81.5 kg | Keep 82 kg |\n|---|---|---|\n| Change | 0.5 kg lower | None |\n| Tradeoff | Tighter margin on a tough week | Slower progress |\n\n## If you don't answer\nThe goal stays at 82 kg.\n\n## Background & details\nThis month's weekly goal is 82 kg. Morning weigh-ins so far: 81.9, 81.7, 81.6, and 81.4 kg."
     }
   }
 }
@@ -190,14 +199,14 @@ Information that needs no answer: a result, progress, or a follow-up on earlier 
   "issuanceId": "weight-2026-11-03-r1",
   "kind": "update",
   "needsResponse": false,
-  "title": "New low",
-  "body": "81.4 kg this morning, 0.6 kg under your previous best.",
+  "title": "New lowest weigh-in",
+  "body": "- **Reading:** 81.4 kg this morning.\n- **Trend:** 0.6 kg below your previous best.",
   "urgency": 0,
   "createdAt": "2026-11-03T07:42:10Z",
   "payload": {
     "render": "post",
     "priority": 5,
-    "summary": "81.4 kg, a new low.",
+    "summary": "This morning hit 81.4 kg, your lowest reading this month.",
     "agent": {
       "kind": "claude",
       "model": "Claude Sonnet 5.5",
@@ -242,15 +251,15 @@ Each question:
   "issuanceId": "party-plan-2026-11-r1",
   "kind": "page",
   "needsResponse": true,
-  "title": "Plan for Mia's party",
-  "body": "I found the hall and two cakes. Three things to settle before I book.",
+  "title": "Plan Mia's party",
+  "body": "- **Venue:** Community hall held for Saturday or Sunday.\n- **Food:** Chocolate and lemon cake options available.\n- **Next step:** Answer the three questions below before booking.",
   "urgency": 3,
   "createdAt": "2026-11-03T10:00:00Z",
   "payload": {
     "render": "post",
     "priority": 2,
     "deadline": "2026-11-05T12:00:00Z",
-    "summary": "Pick a date, cakes and anything else before I book the hall.",
+    "summary": "Pick a date, cakes, and final notes so the hall can be booked.",
     "agent": {
       "kind": "claude",
       "model": "Claude Sonnet 5.5",
@@ -342,7 +351,7 @@ For a new delegated profile login instead of `auth request`, run `tinycloud --pr
     },
     "brief": {
       "title": "Approve read-only uptime monitor access",
-      "markdown": "## Background\nThe uptime monitor reads service status logs in `applications`.\n\n## Why now\nIts current 7-day grant ends tomorrow.\n\n## If you don't answer\nChecks pause until access is renewed; this link stays open.\n\n## The options\nOpen in OpenKey to generate a one-time code and submit it here, or decline.\n\n## Recommendation\nApprove 7-day read-only access."
+      "markdown": "## Recommendation\nApprove 7-day read-only access so hourly uptime checks keep running.\n\n## Why now\nIts current 7-day grant ends tomorrow.\n\n## The options\nOpen in OpenKey to generate a one-time code and submit it here, or decline.\n\n## If you don't answer\nChecks pause until access is renewed; this link stays open.\n\n## Background & details\nThe uptime monitor reads service status logs in `applications` using a dedicated read-only TinyCloud session."
     },
     "sitrep": {
       "version": 1,
@@ -388,7 +397,7 @@ tinycloud --profile 'feed-<TOKEN>' feed payload '<responseId>' --agent '<TOKEN>'
 
 TinyCloud One opens on **Needs action**, which lists unanswered cards with `needsResponse: true`. Cards with `needsResponse: false` show under **Information** or **All** in TinyCloud One's view menu.
 
-Before you publish, check each card: `payload.priority` set; `summary` and `agent` set; on a `decision`, a `brief` with all five sections; on a `page`, a public image URL in `payload.page.image` and a `questions` list; on a typed `approval`, `payload.sitrep.record.url` (`openkey.so/delegate?...` with `codeExpected: true` or pinned `openkey.so/a/...` with `codeExpected: false` and `expiresAt <= 24h`); and `expiresAt` and `deadline` if anything you know about it has a date.
+Before you publish, check each card: Pyramid order (point in `title` + standalone `payload.summary`, 2 to 3 supporting facts in `body`, deeper detail after `---` under `**Details**` or in `payload.brief`, decision at the bottom); `payload.priority` set; `summary` and `agent` set; on a `decision`, a `brief` with all five sections in Pyramid order; on a `page`, a public image URL in `payload.page.image` and a `questions` list; on a typed `approval`, `payload.sitrep.record.url` (`openkey.so/delegate?...` with `codeExpected: true` or pinned `openkey.so/a/...` with `codeExpected: false` and `expiresAt <= 24h`); and `expiresAt` and `deadline` if anything you know about it has a date.
 
 ### The owner's card.md
 
