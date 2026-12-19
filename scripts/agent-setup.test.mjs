@@ -740,10 +740,10 @@ test("Courier create rooms and invite participants block passes --person cleanly
   assert.ok(section.includes("courier invite list"), "documents invite list");
   assert.ok(section.includes("courier invite off"), "documents invite off");
   for (const [extra, expected] of [
-    [{}, ["courier", "invite", "rm-1", "--consent", "--profile", "owner"]],
+    [{}, ["courier", "invite", "rm-1", "--profile", "owner"]],
     [
       { PERSON: "alice@example.com" },
-      ["courier", "invite", "rm-1", "--person", "alice@example.com", "--consent", "--profile", "owner"],
+      ["courier", "invite", "rm-1", "--person", "alice@example.com", "--profile", "owner"],
     ],
   ]) {
     const dir = home();
@@ -884,12 +884,15 @@ for (const surface of COURIER_SURFACES) {
     assert.match(malformed.stderr, /^error\[bad-grant\]:/m);
     assert.equal(existsSync(requests), false);
 
-    const expired = run(redeem, "ABCD-EFGH");
-    assert.equal(expired.status, 1, expired.stderr);
-    assert.match(expired.stderr, /^error\[code-not-found\]:/m);
-    assert.deepEqual(readFileSync(requests, "utf8").trim().split("\n").map((line) => JSON.parse(line)), [{
+    // The owner may paste the code with its hyphen, without it, or with a space: each is redeemed as XXXX-XXXX.
+    for (const code of ["ABCD-EFGH", "abcdefgh", "abcd efgh"]) {
+      const expired = run(redeem, code);
+      assert.equal(expired.status, 1, expired.stderr);
+      assert.match(expired.stderr, /^error\[code-not-found\]:/m, code);
+    }
+    assert.deepEqual(readFileSync(requests, "utf8").trim().split("\n").map((line) => JSON.parse(line)), Array(3).fill({
       url: `${OPENKEY}/api/delegation-codes/abcd-efgh`, method: "GET", redirect: "error",
-    }]);
+    }));
     assert.equal(keyDigest(), originalKey);
     assert.equal(existsSync(join(profileDir, "grant.json")), false);
     untouched();

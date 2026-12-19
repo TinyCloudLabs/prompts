@@ -313,11 +313,13 @@ test("Courier setup guide and served skills align on rooms, watch, backups, conn
     "grant-renewal", "courier backup", "courier restore",
     "tinycloud.courier/room.create", "tinycloud.courier/room.post", "tinycloud.courier/room.join",
     "tinycloud.hooks/subscribe", "COURIER_HOME", "credential acquire --email", "--code-stdin",
-    "8-digit", "External Commit", "did:pkh:eip155", "encrypted MLS vault", "older Courier version", "fresh invite link",
+    "8-digit", "External Commit", "did:pkh:eip155", "encrypted MLS vault", "older Courier version", "fresh invite link", "--reset", "tinycloud.courier/room.remove", "tinycloud.courier/invite.issue", "tinycloud.courier/agent.add", "tinycloud.courier/room.admit",
   ]) {
     assert.ok(guide.includes(want), `setup/courier.md: missing ${want}`);
   }
   assert.match(guide, /zero extra approvals/i, "setup/courier.md: missing zero extra approvals note");
+  assert.equal(/optionally `tinycloud\.courier\/room\.remove`/.test(guide), false, "setup/courier.md: Room Manager requests all six abilities");
+  assert.doesNotMatch(guide, /courier invite[^\n]*--consent|^\s*--consent \\\n\s*--profile "\$\{COURIER_PROFILE:-owner\}"/m, "setup/courier.md: invite takes no --consent");
   const versionLabel = /\bCourier v\d|\bv[2-5]\b/;
   for (const [surface, text] of [["setup/courier.md", guide], ["standard/blocks.md", read("standard/blocks.md")], ["skills/courier/SKILL.md", served("skills/courier/SKILL.md")], ["skills/courier/start.md", served("skills/courier/start.md")]]) {
     assert.doesNotMatch(text, versionLabel, `${surface}: internal v2/v3/v4/v5 label`);
