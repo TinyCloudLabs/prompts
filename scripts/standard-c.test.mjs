@@ -314,10 +314,10 @@ test("Courier setup guide and served skills align on rooms, watch, backups, conn
     "tinycloud.courier/room.create", "tinycloud.courier/room.post", "tinycloud.courier/room.join",
     "tinycloud.hooks/subscribe", "COURIER_HOME", "credential acquire --email", "--code-stdin",
     "8-digit", "External Commit", "did:pkh:eip155", "encrypted MLS vault", "older Courier version", "fresh invite link", "--reset",
-    "https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.27.0#...",
+    "https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.28.0#...",
     'This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Run: npx -y -p @tinycloud/cli@<cli> tinycloud courier join "<link>" --consent',
     "This link is from an older Courier version, please ask for a new invite.",
-    "${EMAIL_CODE:?Ask the person for the 8-digit code}", "tinycloud.courier/room.remove", "tinycloud.courier/invite.issue", "tinycloud.courier/agent.add", "tinycloud.courier/room.admit",
+    "${EMAIL_CODE:?Ask the person for the 8-digit code}", "INVITATION_URL='<exact link>'", "### Invite needs a newer CLI", "strictly higher", "tinycloud.courier/room.remove", "tinycloud.courier/invite.issue", "tinycloud.courier/agent.add", "tinycloud.courier/room.admit",
   ]) {
     assert.ok(guide.includes(want), `setup/courier.md: missing ${want}`);
   }
