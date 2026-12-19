@@ -53,7 +53,7 @@ function setup(version, where) {
 echo "$*" >> ${JSON.stringify(calls)}
 case "$*" in
   --version) echo ${version} ;;
-  "courier --help") printf '%s\\n' '  connect [--owner [--rebind]]' '  invite [channel-id]' '  join link --consent' ;;
+  "courier --help") printf '%s\\n' '  connect [--owner]' '  invite [channel-id]' '  join link --consent' ;;
   "onboard --help") echo --timeout ;;
   onboard*) echo '{"onboarded": true}' ;;
 esac

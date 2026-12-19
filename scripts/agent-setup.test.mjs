@@ -623,7 +623,7 @@ test("Courier preview resolver preserves an explicitly selected binary and check
     writeFileSync(join(dir, ".agents/skills/courier/SKILL.md"), "");
     const body = `case "$*" in
       --version) ${scenario === "broken" ? "exit 23" : `echo ${scenario === "old" ? "1.5.2" : "1.25.2"}`} ;;
-      "courier --help") printf '%s\\n' '  connect [--owner [--rebind]]' '  invite [channel-id]' ${scenario === "no-join" ? "" : "'  join link --consent'"} ;;
+      "courier --help") printf '%s\\n' '  connect [--owner]' '  invite [channel-id]' ${scenario === "no-join" ? "" : "'  join link --consent'"} ;;
       *) exit 90 ;;
     esac`;
     if (scenario !== "missing") executable(selected, body);
@@ -713,6 +713,8 @@ test("Courier watcher uses supported SSE watch commands and documents 0.13 flags
   assert.ok(watchSection.includes("--wake claude"), "supports --wake");
   assert.ok(watchSection.includes("--install-systemd"), "supports --install-systemd");
   assert.ok(watchSection.includes("--install-launchd"), "supports --install-launchd");
+  assert.ok(watchSection.includes("COURIER_HOME"), "documents COURIER_HOME in service setup");
+  assert.match(watchSection, /zero extra approvals/i, "documents zero extra approvals for watch");
   assert.ok(watchSection.includes("grant-renewal"), "documents grant-renewal event");
   assert.ok(!served.includes("COURIER_WATCH_VERSION"), "no watcher pin token");
   assert.ok(!served.includes("share.tinycloud.xyz/courier"), "unified web app origin only");
@@ -759,8 +761,8 @@ test("Courier incoming invitation block emits admitted/pending NEXT lines or JOI
   const joinBlock = block(guide, "## Incoming invitation takes priority");
   for (const [exit, stdout, stderr, last] of [
     [0, '{"status":"admitted","room":"rm-1"}\n', "", "NEXT: joined; continue."],
-    [0, '{"status":"pending","room":"rm-1"}\n', "", "NEXT: awaiting admission; a room agent admits guests automatically, or ask the owner to open courier.tinycloud.xyz or run courier list / watch --once, then run this block again."],
-    [0, '{"status":"pending-owner","channel":"ch-1"}\n', "", "NEXT: awaiting admission; a room agent admits guests automatically, or ask the owner to open courier.tinycloud.xyz or run courier list / watch --once, then run this block again."],
+    [0, '{"status":"pending","room":"rm-1"}\n', "", "NEXT: awaiting fallback admission; any online member with room.admit (or opening courier.tinycloud.xyz) admits guests automatically, then run this block again."],
+    [0, '{"status":"pending-owner","channel":"ch-1"}\n', "", "NEXT: awaiting fallback admission; any online member with room.admit (or opening courier.tinycloud.xyz) admits guests automatically, then run this block again."],
     [1, "", "error[expired]: expired\n", "JOIN_EXIT 1"],
     [2, "", "Usage: tinycloud courier join ...\n", "JOIN_EXIT 2"],
   ]) {
