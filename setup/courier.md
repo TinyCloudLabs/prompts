@@ -94,7 +94,12 @@ export COURIER_LINK_ORIGIN='https://courier.tinycloud.xyz'
 
 ## Incoming invitation takes priority
 
-If the owner included a room invitation (`https://courier.tinycloud.xyz/c/...`), run `join` before `connect`, room creation, or `list`. Put the exact original URL in `INVITATION_URL` without trimming, decoding, re-encoding, or dropping its `#` fragment. Invite links carry a room-scoped capability (`tinycloud.courier/room.join`, scoped KV read/write, and SSE subscribe) plus the encrypted room metadata key, so `courier join` completes asynchronously through an RFC 9420 MLS External Commit with nobody else online and no web browser required. Room Manager profiles (`--owner`) do not join invite links; use a guest or agent profile (`--profile guest` or `--profile bot`). Joining multiple room links on the same guest or agent profile preserves every previously joined room and pass.
+If the owner included a room invitation (`https://courier.tinycloud.xyz/join?...#...`), run `join` before `connect`, room creation, or `list`. Put the exact original URL in `INVITATION_URL` without trimming, decoding, re-encoding, or dropping its `?` query or `#` fragment. Invite links carry a room-scoped capability (`tinycloud.courier/room.join`, scoped KV read/write, and SSE subscribe) plus the encrypted room metadata key, so `courier join` completes asynchronously through an RFC 9420 MLS External Commit with nobody else online and no web browser required. Room Manager profiles (`--owner`) do not join invite links; use a guest or agent profile (`--profile guest` or `--profile bot`). Joining multiple room links on the same guest or agent profile preserves every previously joined room and pass.
+
+**Every invite link says which releases read it.** A link looks like `https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.27.0#...`. The query before `#` is not secret: `format` is the link format, and `courier` and `cli` are the first Courier and TinyCloud CLI releases that read it. You can read it yourself, and `courier join` checks it before it reads the part after `#`, makes any network call, or redeems a one-time code. When this CLI can't use the link, `join` stops with one line and changes nothing:
+
+- `This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Run: npx -y -p @tinycloud/cli@<cli> tinycloud courier join "<link>" --consent`: the link needs a newer CLI. Run the printed command with the exact original link in place of `<link>`, adding the same `--wait 60 --profile` flags as the block below.
+- `This link is from an older Courier version, please ask for a new invite.`: the link has no marker or an older one. Ask the room manager for a fresh invite link.
 
 - **Email-restricted invites (`mode: "person"` email):** if no valid stored credential exists for that address from a trusted issuer, run `"$TC" courier credential acquire --email <addr> --profile guest` to email an 8-digit one-time verification code, ask the person for that 8-digit code, and pipe it into `"$TC" courier credential acquire --email <addr> --code-stdin --profile guest`. Stored credentials attach automatically on `join` (or pass `--credential-file <path>`). No browser is needed.
 - **Wallet-restricted invites (`mode: "person"` wallet):** pass `--wallet-proof-file <path>` containing `{ "identifier", "message", "sig" }`.
@@ -133,7 +138,7 @@ Run it exactly as written without piping through `tail`, `head`, or a filter. Fo
 
 - **`NEXT: joined; continue.`:** store the returned `room` and `agentId`; read messages with `"$TC" courier read "$ROOM_ID" --profile "${COURIER_PROFILE:-guest}"`.
 - **`NEXT: awaiting fallback admission; ...`:** the join claim is saved for fallback Welcome admission. When any online member holding `tinycloud.courier/room.admit` runs `watch` (or someone opens `https://courier.tinycloud.xyz`), rerun the block unchanged (`--wait 60`) to finish admission.
-- **`JOIN_EXIT <rc>`:** read stderr for `error[code]` and report the error. If the link expired, was addressed to another identity, or is from an older Courier version, ask the room manager for a fresh invite link.
+- **`JOIN_EXIT <rc>`:** read stderr for `error[code]` or one of the two link lines above, and report it. If stderr names a newer CLI, run the command it prints as described above. If the link expired, was addressed to another identity, or is from an older Courier version, ask the room manager for a fresh invite link.
 
 ### Browserless email proof
 
@@ -142,7 +147,12 @@ For an email-restricted `mode: "person"` invite when no valid stored credential 
 ```sh
 : "${TC:?Run the CLI preamble}" "${EMAIL:?Email address named on the invite}"
 "$TC" courier credential acquire --email "$EMAIL" --profile "${COURIER_PROFILE:-guest}"
-# Ask the invited person for the 8-digit verification code from their email, then:
+```
+
+Ask the invited person for the 8-digit verification code from their email, put it in `EMAIL_CODE`, then pass it on stdin, never as an argument:
+
+```sh
+: "${TC:?Run the CLI preamble}" "${EMAIL:?Email address named on the invite}" "${EMAIL_CODE:?Ask the person for the 8-digit code}"
 printf '%s\n' "$EMAIL_CODE" | "$TC" courier credential acquire --email "$EMAIL" --code-stdin --profile "${COURIER_PROFILE:-guest}"
 ```
 
@@ -231,7 +241,7 @@ Courier is one of the exceptions in this shared table: `connect`, `join`, and ru
 
 ## Create rooms and invite participants
 
-From a connected Room Manager profile (`--profile owner`), create a room, register agent devices, set room members, or issue an encrypted invitation URL (`https://courier.tinycloud.xyz/c/<id>#...`). Room names and member rosters are encrypted under the room metadata key.
+From a connected Room Manager profile (`--profile owner`), create a room, register agent devices, set room members, or issue an encrypted invitation URL (`https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.27.0#...`). Room names and member rosters are encrypted under the room metadata key.
 
 ```sh
 "$TC" courier room create "Ops" --profile owner

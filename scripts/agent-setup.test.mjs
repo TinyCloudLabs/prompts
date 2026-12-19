@@ -756,6 +756,24 @@ test("Courier create rooms and invite participants block passes --person cleanly
   }
 });
 
+test("Courier browserless email proof never sends an empty code and keeps it off argv", () => {
+  const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
+  const section = guide.split("### Browserless email proof")[1].split("\n## ")[0];
+  const [send, redeem] = [...section.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((m) => m[1]);
+  assert.ok(send && redeem, "two blocks: send the code, then redeem it");
+  assert.doesNotMatch(send, /EMAIL_CODE/, "the send block needs no code");
+  for (const [code, calls] of [[undefined, []], ["", []], ["12345678", ["courier credential acquire --email a@example.com --code-stdin --profile guest|12345678"]]]) {
+    const dir = home();
+    const log = join(dir, "calls");
+    executable(join(dir, "tc"), `printf '%s|%s\\n' "$*" "$(cat)" >> "$CALLS"`);
+    const env = { HOME: dir, TC: join(dir, "tc"), EMAIL: "a@example.com", CALLS: log, ...(code === undefined ? {} : { EMAIL_CODE: code }) };
+    const result = shell(redeem, env);
+    assert.equal(result.status === 0, calls.length > 0, `${JSON.stringify(code)}: ${result.stderr}`);
+    if (!calls.length) assert.match(result.stderr, /Ask the person for the 8-digit code/);
+    assert.deepEqual(existsSync(log) ? readFileSync(log, "utf8").trimEnd().split("\n") : [], calls);
+  }
+});
+
 test("Courier incoming invitation block emits admitted/pending NEXT lines or JOIN_EXIT", () => {
   const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
   const joinBlock = block(guide, "## Incoming invitation takes priority");
@@ -765,16 +783,19 @@ test("Courier incoming invitation block emits admitted/pending NEXT lines or JOI
     [0, '{"status":"pending-owner","channel":"ch-1"}\n', "", "NEXT: awaiting fallback admission; any online member with room.admit (or opening courier.tinycloud.xyz) admits guests automatically, then run this block again."],
     [1, "", "error[expired]: expired\n", "JOIN_EXIT 1"],
     [2, "", "Usage: tinycloud courier join ...\n", "JOIN_EXIT 2"],
+    [1, "", "This link is from an older Courier version, please ask for a new invite.\n", "JOIN_EXIT 1"],
   ]) {
     const dir = home();
     executable(join(dir, "tc"), `printf '%s' "$FAKE_STDOUT"\nprintf '%s' "$FAKE_STDERR" >&2\nexit "$FAKE_EXIT"`);
-    const result = shell(joinBlock, { HOME: dir, TC: join(dir, "tc"), INVITATION_URL: "https://courier.tinycloud.xyz/c/01M6?x#k", FAKE_EXIT: String(exit), FAKE_STDOUT: stdout, FAKE_STDERR: stderr });
+    const result = shell(joinBlock, { HOME: dir, TC: join(dir, "tc"), INVITATION_URL: "https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.27.0#k", FAKE_EXIT: String(exit), FAKE_STDOUT: stdout, FAKE_STDERR: stderr });
     assert.equal(result.status, exit, `${exit}: ${result.stderr}`);
     assert.equal(result.stderr, stderr);
     assert.equal(result.stdout, `${stdout}${last}\n`);
   }
   const start = readFileSync(join(root, "_site/skills/courier/start.md"), "utf8");
   assert.ok(start.includes(`"$TC" courier join '<exact link>' --consent --wait 60 --profile guest`));
+  assert.ok(start.includes("https://courier.tinycloud.xyz/join?...#..."), "start.md: invite links use /join");
+  assert.match(start, /visible `format`, `courier` and `cli` marker first/, "start.md: marker is checked first");
   assert.ok(start.includes("https://courier.tinycloud.xyz"));
   assert.doesNotMatch(start, /invite serve|--mode same-owner/);
 });

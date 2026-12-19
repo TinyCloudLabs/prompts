@@ -313,13 +313,18 @@ test("Courier setup guide and served skills align on rooms, watch, backups, conn
     "grant-renewal", "courier backup", "courier restore",
     "tinycloud.courier/room.create", "tinycloud.courier/room.post", "tinycloud.courier/room.join",
     "tinycloud.hooks/subscribe", "COURIER_HOME", "credential acquire --email", "--code-stdin",
-    "8-digit", "External Commit", "did:pkh:eip155", "encrypted MLS vault", "older Courier version", "fresh invite link", "--reset", "tinycloud.courier/room.remove", "tinycloud.courier/invite.issue", "tinycloud.courier/agent.add", "tinycloud.courier/room.admit",
+    "8-digit", "External Commit", "did:pkh:eip155", "encrypted MLS vault", "older Courier version", "fresh invite link", "--reset",
+    "https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.27.0#...",
+    'This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Run: npx -y -p @tinycloud/cli@<cli> tinycloud courier join "<link>" --consent',
+    "This link is from an older Courier version, please ask for a new invite.",
+    "${EMAIL_CODE:?Ask the person for the 8-digit code}", "tinycloud.courier/room.remove", "tinycloud.courier/invite.issue", "tinycloud.courier/agent.add", "tinycloud.courier/room.admit",
   ]) {
     assert.ok(guide.includes(want), `setup/courier.md: missing ${want}`);
   }
   assert.match(guide, /zero extra approvals/i, "setup/courier.md: missing zero extra approvals note");
   assert.equal(/optionally `tinycloud\.courier\/room\.remove`/.test(guide), false, "setup/courier.md: Room Manager requests all six abilities");
   assert.doesNotMatch(guide, /courier invite[^\n]*--consent|^\s*--consent \\\n\s*--profile "\$\{COURIER_PROFILE:-owner\}"/m, "setup/courier.md: invite takes no --consent");
+  assert.equal(guide.includes("courier.tinycloud.xyz/c/"), false, "setup/courier.md: invite links use /join?...#...");
   const versionLabel = /\bCourier v\d|\bv[2-5]\b/;
   for (const [surface, text] of [["setup/courier.md", guide], ["standard/blocks.md", read("standard/blocks.md")], ["skills/courier/SKILL.md", served("skills/courier/SKILL.md")], ["skills/courier/start.md", served("skills/courier/start.md")]]) {
     assert.doesNotMatch(text, versionLabel, `${surface}: internal v2/v3/v4/v5 label`);

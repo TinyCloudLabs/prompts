@@ -212,6 +212,7 @@ test("no served guide sends an agent to /cli when TC_BIN is unset", () => {
   assert.match(served("courier"), /If no CLI is found, skip the CLI setup: the next check writes a launcher/);
 });
 
+const NEWER_INVITE_LINE = '`This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Run: npx -y -p @tinycloud/cli@<cli> tinycloud courier join "<link>" --consent`';
 test("every npx form in the served guides carries the pinned version and nothing resolves a moving tag", () => {
   const files = ["agent", "apps", "courier", "feed", "skills/apps/SKILL.md", "skills/feed/SKILL.md", "skills/feed/creating-a-post.md", "skills/publish/SKILL.md", "skills/secrets/SKILL.md", "skills/courier/SKILL.md"];
   let seen = 0;
@@ -219,6 +220,8 @@ test("every npx form in the served guides carries the pinned version and nothing
     const text = served(file);
     assert.doesNotMatch(text, /\{\{CLI_VERSION\}\}/, file);
     for (const [, spec] of text.matchAll(/(?:npx -y|-y -p) (@tinycloud\/cli@\S+?)[\s`"']/g)) {
+      // The Courier guide quotes the CLI's own newer-invite line, whose <cli> the CLI fills with an exact release.
+      if (file === "courier" && spec === "@tinycloud/cli@<cli>" && text.includes(NEWER_INVITE_LINE)) continue;
       seen++;
       assert.equal(spec, `@tinycloud/cli@${CLI_VERSION}`, file);
     }
