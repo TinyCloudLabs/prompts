@@ -112,7 +112,7 @@ test("the CLI 1.6.3 table matches the approval exits, including one-line error r
   assert.match(other[2], /Any code not mapped above is an error/);
   assert.match(other[2], /Do not treat it as pending or retry/);
   const courier = errors.split("\n").find((line) => line.startsWith("- Courier (`tinycloud courier …`):"));
-  assert.match(courier, /Courier v2 exits 0 \(done\), 1 \(`error\[code\]` failure\), 2 \(`error\[usage\]`\), or 3 \(`unconnected`, `awaiting-grant`, or `grant-expired`\); exit 6 is not a Courier code/);
+  assert.match(courier, /Courier exits 0 \(done\), 1 \(`error\[code\]` failure\), 2 \(`error\[usage\]`\), or 3 \(`unconnected`, `awaiting-grant`, or `grant-expired`\); exit 6 is not a Courier code/);
   assert.match(courier, /`connect` prints JSON with `approvalUrl` on exit 0 while awaiting a grant, and saves it when rerun with `--grant <code>`/);
   const courierGuide = read("setup/courier.md");
   assert.doesNotMatch(courierGuide, /exit 6/i);
@@ -297,7 +297,7 @@ test("every claim about how long the OpenKey code lasts says 5 minutes, as the p
   assert.doesNotMatch(read("skills/tc-secrets/SKILL.md"), /valid for 10 minutes/);
 });
 
-test("Courier v2 setup guide and served skills align on rooms, watch, backups, connect --grant, viewer origin, and exit handling", () => {
+test("Courier setup guide and served skills align on rooms, watch, backups, connect --grant, viewer origin, and exit handling", () => {
   for (const [surface, text] of [["setup/courier.md", read("setup/courier.md")], ["skills/courier/SKILL.md", served("skills/courier/SKILL.md")], ["skills/courier/start.md", served("skills/courier/start.md")]]) {
     const section = text.split("\n## Set up Courier once\n")[1]?.split("\n## ")[0] ?? "";
     assert.ok(section.includes("courier connect"), `${surface}: connect command`);
@@ -313,11 +313,17 @@ test("Courier v2 setup guide and served skills align on rooms, watch, backups, c
     "grant-renewal", "courier backup", "courier restore",
     "tinycloud.courier/room.create", "tinycloud.courier/room.post", "tinycloud.courier/room.join",
     "tinycloud.hooks/subscribe", "COURIER_HOME", "credential acquire --email", "--code-stdin",
-    "8-digit", "External Commit", "v3", "0.12", "v4", "v2",
+    "8-digit", "External Commit", "did:pkh:eip155", "encrypted MLS vault", "older Courier version", "fresh invite link",
   ]) {
     assert.ok(guide.includes(want), `setup/courier.md: missing ${want}`);
   }
   assert.match(guide, /zero extra approvals/i, "setup/courier.md: missing zero extra approvals note");
+  const versionLabel = /\bCourier v\d|\bv[2-5]\b/;
+  for (const [surface, text] of [["setup/courier.md", guide], ["standard/blocks.md", read("standard/blocks.md")], ["skills/courier/SKILL.md", served("skills/courier/SKILL.md")], ["skills/courier/start.md", served("skills/courier/start.md")]]) {
+    assert.doesNotMatch(text, versionLabel, `${surface}: internal v2/v3/v4/v5 label`);
+  }
+  const intro = guide.split("\n## For the agent\n")[0];
+  assert.doesNotMatch(intro, /did:pkh|RFC 9420|External Commit|tinycloud\.courier\//, "setup/courier.md: protocol terms belong below For the agent");
   for (const forbidden of ["--rebind", "error[conflict]", "error[superseded]", "—", "1.20.0", "1.24.0", "1.16.0"]) {
     assert.equal(guide.includes(forbidden), false, `setup/courier.md: unexpected ${forbidden}`);
   }
