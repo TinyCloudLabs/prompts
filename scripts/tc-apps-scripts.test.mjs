@@ -976,7 +976,7 @@ const blockAfter = (text, marker) => {
   return text.slice(open + 6, text.indexOf("\n```", open));
 };
 // A CLI that prints the alias's notice on stderr for every call, then behaves like `kv get` / `kv list`.
-const aliasStub = (dir, name, version = "1.25.2") => {
+const aliasStub = (dir, name, version = "1.28.0") => {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, name);
   writeFileSync(file, `#!/usr/bin/env node

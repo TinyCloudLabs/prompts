@@ -27,8 +27,8 @@ function fresh() {
   writeFileSync(tc, `#!/bin/sh
 echo "$*" >> ${JSON.stringify(join(dir, "calls"))}
 case "$*" in
-  --version) echo 1.25.2 ;;
-  "courier --help") printf '%s\\n' '  connect [--owner [--rebind]]' '  invite [channel-id]' '  join link --consent' ;;
+  --version) echo 1.28.0 ;;
+  "courier --help") printf '%s\\n' '  connect [--owner]' '  invite [channel-id]' '  join link --consent' ;;
   "onboard --timeout 1s") echo '{"onboarded": true}' ;;
 esac
 `, { mode: 0o700 });
