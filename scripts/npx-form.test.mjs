@@ -138,7 +138,7 @@ test("onboarding preserves saved and broken explicit executable selections", () 
   const check = firstBlock(served("onboarding.md"), "## CLI");
   const { home, run, calls } = sandbox();
   const cli = join(home, "saved CLI");
-  writeFileSync(cli, '#!/bin/sh\ncase "$*" in --version) echo 1.25.2 ;; *) echo "--timeout" ;; esac\n', { mode: 0o700 });
+  writeFileSync(cli, '#!/bin/sh\ncase "$*" in --version) echo 1.28.0 ;; *) echo "--timeout" ;; esac\n', { mode: 0o700 });
   const config = join(home, ".config/tinycloud");
   mkdirSync(config, { recursive: true });
   writeFileSync(join(config, "agent-env.mjs"), `console.log(${JSON.stringify(cli)});\n`);
@@ -212,7 +212,7 @@ test("no served guide sends an agent to /cli when TC_BIN is unset", () => {
   assert.match(served("courier"), /If no CLI is found, skip the CLI setup: the next check writes a launcher/);
 });
 
-const NEWER_INVITE_LINE = '`This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Run: npx -y -p @tinycloud/cli@<cli> tinycloud courier join "<link>" --consent`';
+const NEWER_INVITE_LINE = '`This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Set INVITATION_URL to the invite link, then run: npx --prefix "$HOME" -y -p @tinycloud/cli@<cli> tinycloud courier join "$INVITATION_URL" --consent`';
 test("every npx form in the served guides carries the pinned version and nothing resolves a moving tag", () => {
   const files = ["agent", "apps", "courier", "feed", "skills/apps/SKILL.md", "skills/feed/SKILL.md", "skills/feed/creating-a-post.md", "skills/publish/SKILL.md", "skills/secrets/SKILL.md", "skills/courier/SKILL.md"];
   let seen = 0;

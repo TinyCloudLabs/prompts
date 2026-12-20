@@ -139,7 +139,7 @@ test("seven grant-request surfaces copy the CLI 1.16.0 pending block byte-for-by
 test("tc-apps catalog keeps request artifacts separate from the blocking app grant", () => {
   const catalog = read("skills/tc-apps/TINY-APPS.md");
   assert.match(catalog, /auth request --preset apps-agent --write --app xyz\.tinycloud\.sample\.healthlog --emit/);
-  assert.match(catalog, /`auth grant` in CLI `1\.25\.2` prints a short OpenKey link and waits until the owner approves it/);
+  assert.match(catalog, /`auth grant` in CLI `1\.28\.0` prints a short OpenKey link and waits until the owner approves it/);
   assert.match(catalog, /Do not close stdin, hide stderr, or run it as a non-interactive one-shot shell call/);
 });
 
@@ -188,7 +188,7 @@ test("the real built onboarding block sends exit 3 through the agent-side expiry
   writeFileSync(join(home, ".agents/skills/tinycloud-cli/SKILL.md"), "installed");
   const cli = join(work, "fake-tinycloud");
   writeFileSync(cli, `#!/bin/sh
-if [ "$*" = "--version" ]; then echo 1.25.2; exit 0; fi
+if [ "$*" = "--version" ]; then echo 1.28.0; exit 0; fi
 if [ "$*" = "onboard --timeout 1s" ]; then
   printf '%s\\n' "$PENDING_JSON"
   exit 3
@@ -277,14 +277,14 @@ test("no stray \"tell me when you're done\" or \"send back the code\" outside th
   assert.doesNotMatch(read("skills/tc-apps/announce.sh"), DONE_WORDING);
 });
 
-// OpenKey's short code lasts 5 minutes: CLI 1.6.3's `auth login --help` ("OpenKey return codes expire after 5 minutes")
+// OpenKey's short code lasts 5 minutes: the pinned CLI's `auth login --help` ("five-minute single-use code")
 // and OpenKey's apps/api/src/routes/delegation-codes.ts (CODE_TTL_MS = 5 * 60 * 1000).
 test("every claim about how long the OpenKey code lasts says 5 minutes, as the pinned CLI does", () => {
   const cliDistFiles = [
     join(root, "node_modules/@tinycloud/cli/dist/legacy-entry.js"),
     ...readdirSync(join(root, "node_modules/@tinycloud/cli/dist/chunks")).filter((f) => f.endsWith(".js")).map((f) => join(root, "node_modules/@tinycloud/cli/dist/chunks", f)),
   ];
-  assert.ok(cliDistFiles.some((file) => readFileSync(file, "utf8").includes("OpenKey return codes expire after 5 minutes")));
+  assert.ok(cliDistFiles.some((file) => readFileSync(file, "utf8").includes("five-minute single-use code")));
   const claims = [];
   for (const path of [...walk("skills/tc-secrets"), "setup/secrets.md", "setup/agent.md", "apps/tinychat/setup.md"]) {
     for (const sentence of read(path).split(/(?<=[.:;])\s+/)) {
@@ -297,7 +297,7 @@ test("every claim about how long the OpenKey code lasts says 5 minutes, as the p
   assert.doesNotMatch(read("skills/tc-secrets/SKILL.md"), /valid for 10 minutes/);
 });
 
-test("Courier setup guide and served skills align on rooms, watch, backups, connect --grant, viewer origin, and exit handling", () => {
+test("Courier setup guide and served skills align on rooms, watch, connect --grant, viewer origin, and exit handling", () => {
   for (const [surface, text] of [["setup/courier.md", read("setup/courier.md")], ["skills/courier/SKILL.md", served("skills/courier/SKILL.md")], ["skills/courier/start.md", served("skills/courier/start.md")]]) {
     const section = text.split("\n## Set up Courier once\n")[1]?.split("\n## ")[0] ?? "";
     assert.ok(section.includes("courier connect"), `${surface}: connect command`);
@@ -310,13 +310,13 @@ test("Courier setup guide and served skills align on rooms, watch, backups, conn
   const guide = read("setup/courier.md");
   for (const want of [
     "courier room create", "--person", "--webhook", "--wake", "--install-systemd", "--install-launchd",
-    "grant-renewal", "courier backup", "courier restore",
+    "grant-renewal", "courier run-approved", "courier room remove", "--anyone", "needs-email-code", "needs-wallet-signature", "--wallet-sig", "a person's post that names nobody (`message`)",
     "tinycloud.courier/room.create", "tinycloud.courier/room.post", "tinycloud.courier/room.join",
     "tinycloud.hooks/subscribe", "COURIER_HOME", "credential acquire --email", "--code-stdin",
     "8-digit", "External Commit", "did:pkh:eip155", "encrypted MLS vault", "older Courier version", "fresh invite link", "--reset",
     "https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.28.0#...",
-    'This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Run: npx -y -p @tinycloud/cli@<cli> tinycloud courier join "<link>" --consent',
-    "This link is from an older Courier version, please ask for a new invite.",
+    'This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Set INVITATION_URL to the invite link, then run: npx --prefix "$HOME" -y -p @tinycloud/cli@<cli> tinycloud courier join "$INVITATION_URL" --consent',
+    "This link is from an older Courier version. Ask for a new invite.",
     "${EMAIL_CODE:?Ask the person for the 8-digit code}", "INVITATION_URL='<exact link>'", "### Invite needs a newer CLI", "strictly higher", "tinycloud.courier/room.remove", "tinycloud.courier/invite.issue", "tinycloud.courier/agent.add", "tinycloud.courier/room.admit",
   ]) {
     assert.ok(guide.includes(want), `setup/courier.md: missing ${want}`);
@@ -337,4 +337,19 @@ test("Courier setup guide and served skills align on rooms, watch, backups, conn
   assert.doesNotMatch(guide, /\b(coming soon|not yet|beta|unverified)\b/i, "setup/courier.md: Principle #19 hedging");
   assert.doesNotMatch(guide, /\bsudo\b|npm\s+(?:i|install)\s+(?:-g|--global)/i, "setup/courier.md: Principle #21 forbidden command");
   assert.equal(guide.includes("never runs a model or shell command directly"), false, "setup/courier.md: stale watch note");
+  // Only commands and flags the pinned CLI ships.
+  for (const dropped of ["courier backup", "courier restore", "courier agent add", "courier agent pause", "courier agent resume", "courier room members", "connect --owner", "COURIER_OWNER", "--wait 60", "--credential-file", "--wallet-proof-file", "not-owner", "please ask for a new invite"]) {
+    assert.equal(guide.includes(dropped), false, `setup/courier.md: unexpected ${dropped}`);
+  }
+});
+
+// Drummer SF-3/SF-4: the served Courier skill carries no legacy /c/ invite links and no --rebind.
+test("served Courier SKILL.md and start.md carry no /c/ invite links and no --rebind", () => {
+  for (const surface of ["skills/courier/SKILL.md", "skills/courier/start.md"]) {
+    const text = served(surface);
+    assert.equal(text.includes("courier.tinycloud.xyz/c/"), false, `${surface}: /c/ invite link`);
+    assert.doesNotMatch(text, /\/c\/\.\.\./, `${surface}: /c/ invite link`);
+    assert.equal(text.includes("--rebind"), false, `${surface}: --rebind`);
+    assert.doesNotMatch(text, /courier agent (?:add|pause|resume)|courier room members|connect --owner|--wait 60/, `${surface}: command the pinned CLI does not ship`);
+  }
 });
