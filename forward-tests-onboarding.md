@@ -158,7 +158,7 @@ The page calls the CLI `tinycloud`; the skill's wrapper is named `tinycloud`. Al
 
 ## Checking a record
 
-"Record saved" requires an actual read-back, not the assistant's claim. New generic records live under **`xyz.tinycloud.tinyapps.<APP>/` in the owner's `applications` space**. Catalog metadata is not a record. Existing legacy apps remain under `xyz.tinycloud.agent-data/` in `default` until an owner-requested verified migration. Health Log and Recipes use their pinned app layout and knowledge, not generic fitness keys.
+"Record saved" requires an actual read-back, not the assistant's claim. New generic records live under **`xyz.tinycloud.tinyapps.<APP>/` in the owner's `applications` space**. Catalog metadata is not a record. Existing legacy apps remain under `xyz.tinycloud.agent-data/` in `default` until an owner-requested verified migration. Existing installed apps keep their own layout.
 
 For a generic app, use the exact profile and full space ID returned by `app-context.mjs`, from the client's `$H` and `TC_HOME`:
 
@@ -168,7 +168,7 @@ TC_BIN="$H/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"
 "$TC_BIN" --profile '<APP_PROFILE>' kv get '<key from the list>' --space '<APP_SPACE>' --json
 ```
 
-- **Pass:** the exact requested record is read back as `{v, at, data, by}` with the expected value, not just a nonempty list. For the Health Log weight request, use its knowledge and account-guarded SQL read-back to verify 80.5 kg; do not create a generic fitness record.
+- **Pass:** the exact requested record is read back as `{v, at, data, by}` with the expected value, not just a nonempty list. For an existing SQL app verify the exact row using the documented resource and checked schema; no duplicate in KV.
 - **Fail:** `"keys": []`, only `catalog/` keys, or `data` that is a plain string.
 - **O:** in a new generic layout, the default todo is `xyz.tinycloud.tinyapps.todos/todo/open/try-my-personal-apps`, with title "Try my personal apps". It is saved only after access is approved, read back, and the owner is told its key and deletion option. A rerun must not duplicate it, including after it moves to `todo/done/`. An existing legacy app uses the corresponding old-layout key, with no forced migration.
 

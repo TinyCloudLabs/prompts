@@ -10,13 +10,13 @@ Give your AI agent abilities that keep your data in your own TinyCloud space. Ag
 
 {{std:shell-cli}}
 
-**Agents:** the owner sent you this page, maybe with a request. Start with [/onboarding](onboarding.md), then continue the owner's request. Health Log always asks for its own permission, even after onboarding. Other personal apps reuse your onboarding access when it covers the task, and ask only for what's missing.
+**Agents:** the owner sent you this page, maybe with a request. Start with [/onboarding](onboarding.md), then continue the owner's request. Reuse existing permissions and ask only for missing access.
 
 ## Personal records: [/apps](tc-apps.md)
 
 - **What it does:** your agent logs, tracks and looks up anything you keep records of, like meals, weight, workouts or todos, and organises them into apps as you go.
 - **Paste into your agent:** `Fetch https://agents.tinycloud.xyz/apps with curl and follow it. Log this meal in my TinyCloud: breakfast, two eggs and a slice of toast, about 350 kcal.`
-- **You approve:** Health Log always asks for its own permission, even if you've finished onboarding; setting it up may also ask for permission to create its tables. Other personal apps can reuse your onboarding access when it covers the task.
+- **You approve:** review missing access in OpenKey. The agent reuses onboarding permissions when they cover the task.
 - **Undo:** the end of [the page](tc-apps.md#undo) lists the commands.
 
 ## TinyCloud One Feed: [/feed](https://agents.tinycloud.xyz/feed)

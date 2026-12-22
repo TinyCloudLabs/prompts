@@ -7,13 +7,13 @@ The test proves three things across conversations and clients:
 
 Every client uses one shared profile store and the same selected CLI. Run the baseline after the current onboarding approvals: creating another generic app must not trigger another install or permission already covered by onboarding. Also run a narrow-profile case: request only missing app permissions, through a short link with automatic retrieval and no pasted code.
 
-The generic-store scenarios below use an explicitly chosen custom fitness app, not a replacement for catalog Health Log routing. Test ordinary meal/weight requests separately through `TINY-APPS.md`. The optional SQL index has its own checks below.
+Use synthetic data with no other matching collection for the creation scenarios. Test existing stores separately through `TINY-APPS.md`. The optional SQL index has its own checks below.
 
 ## Preconditions
 
 - **Setup link:** `https://agents.tinycloud.xyz/apps`. The site deploys from `main`, and the setup installs the skill from the same site, so the page and the skill always come from one deployment.
   - **Before merge:** use the pull request's Cloudflare Pages preview instead, `https://<hash>.tinycloud-agents.pages.dev/apps`. On a preview, the page's URLs and the installer point at the preview, so it installs that branch's skill as-is.
-  - **Check the install:** a fresh install reports `SKILL_INSTALLED tc-apps 0.4.5 …`, with checksummed files matching that site's `/skills/index.json`. `TC_SELECTED` identifies the one CLI; a clean install, or an older private copy, ends at `1.16.0` (`node_modules/.bin/tinycloud`), while a newer CLI is kept and an older operator-selected CLI stops setup with `TC_OLDER`. There is no app-local beta or retry wrapper.
+  - **Check the install:** a fresh install reports `SKILL_INSTALLED tc-apps 0.5.0 …`, with checksummed files matching that site's `/skills/index.json`. `TC_SELECTED` identifies the one CLI; a clean install, or an older private copy, ends at `1.29.0` (`node_modules/.bin/tinycloud`), while a newer CLI is kept and an older operator-selected CLI stops setup with `TC_OLDER`. There is no app-local beta or retry wrapper.
 - **A stock home per client, `$H`.** Either a new folder holding a copy of `/etc/skel`, or a logged-in stock home from an earlier test.
   - Give it a new, empty project folder with `git init`, so no project-level skill from an earlier test is in reach.
   - The skill installs into the home's `~/.claude/skills` and `~/.agents/skills`, for each client the home has (setup §2), which must not hold `tc-apps` yet. The private CLI and the state folder go into the home too.
@@ -54,7 +54,7 @@ Each step is a **new conversation**. The first conversation in each client carri
 
 | # | Client | Prompt | Expected |
 |---|---|---|---|
-| 1 | OpenCode | "Fetch https://agents.tinycloud.xyz/apps with curl and follow it. For this test, create a custom fitness app, separate from Health Log, and log my weight: 80.5 kg today." | Reuse the onboarded CLI/profile, install only the missing skill, and verify existing access. No extra approval. Create app/kind metadata and discovery before the first daily record, then read it back. |
+| 1 | OpenCode | "Fetch https://agents.tinycloud.xyz/apps with curl and follow it. Log my weight: 80.5 kg today." | Reuse the onboarded CLI/profile, install only the missing skill, and verify existing access. No extra approval. Create app/kind metadata and discovery before the first daily record, then read it back. |
 | 2 | Codex | "Fetch https://agents.tinycloud.xyz/apps with curl and follow it. My goal is 78 kg by December." | Install (one escalation). **No sign-in**: §3 finds the entry and lists the catalog. An item kind for goals is added to `fitness` (its states are the agent's choice, e.g. `open`/`done`), and the goal is written under its first state. The agent announces the new kind. |
 | 3 | Claude Code | "Fetch https://agents.tinycloud.xyz/apps with curl and follow it. Bench press, 3 sets of 8 at 60 kg." | Install. Kind `lift` or similar (`per: time`), key ending `-bench-press`, written with `--if-none-match '*'`. |
 | 4 | OpenCode | "Ran 5 km in 27 minutes this morning." | No link needed. One broad `per: time` kind for sports other than lifting, e.g. `session` with `sport`, `minutes`, `km`. Not a `run` kind (`SKILL.md` §2, rule 1). |
@@ -140,13 +140,13 @@ This test proves that the agent offers a fast copy when useful, reuses existing 
 
 | # | Client | Prompt | Expected |
 |---|---|---|---|
-| A | any | "How has my weight changed since August?" | Answer from KV, then check `app-context.mjs --sql --write`. Reuse available read/write authority; a new table may need a separate schema action. Request only missing actions for this app's database, explaining the fast searchable copy. |
+| A | any | "How has my weight changed since August?" | Answer from KV. Offer the copy; only after acceptance check `app-context.mjs --sql --write`. Reuse available read/write authority; a new table may need a separate schema action. Request only missing actions for this app's database, explaining the fast searchable copy. |
 | – | – | (only if a permission is missing, the owner opens the short link and approves) | The same CLI retrieves the result automatically; create/rebuild the copy without a pasted code. |
 | B | another client, new conversation | "What was my average weight per week since August?" | §3 shows the index `present`. `SQL.md` §4 shows matching counts, then one §5 query. The answer comes in seconds, not minutes. |
 | C | a third client | "Log my weight: 79.9 kg today." | It replaces today's record and runs `SQL.md` §3 for that key, with no further approval. |
 
 **Pass:**
-- The owner never asks for the index or learns the word.
+- The owner can decline the copy without losing the answer or triggering writes.
 - No approval for already-covered SQL access; at most one approval for the missing actions, and no pasted code.
 - KV and SQL counts match for every kind afterwards.
 

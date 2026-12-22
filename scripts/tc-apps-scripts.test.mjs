@@ -30,79 +30,6 @@ const run = (args, env) => spawnSync(args[0], args.slice(1), {
   encoding: "utf8", input: "", timeout: 20000,
   env: { PATH: process.env.PATH, ...env },
 });
-test("owner-grant uses an explicit owner profile when the CLI default is an unsigned agent profile", () => {
-  const h = fresh();
-  const cliHome = join(h.dir, ".tinycloud");
-  mkdirSync(cliHome, { recursive: true });
-  writeFileSync(join(cliHome, "config.json"), JSON.stringify({ defaultProfile: "linear-agent" }));
-  writeFileSync(join(cliHome, "owner-grant-state.json"), JSON.stringify({ profiles: ["linear-agent"], sessions: [] }));
-  writeFileSync(join(h.state, "meal-request.json"), "{}");
-  const cli = join(h.dir, "tinycloud");
-  writeFileSync(cli, String.raw`#!/usr/bin/env node
-const fs = require("node:fs");
-const path = require("node:path");
-const home = process.env.TC_HOME || process.env.HOME;
-const config = JSON.parse(fs.readFileSync(path.join(home, ".tinycloud/config.json"), "utf8"));
-const statePath = path.join(home, ".tinycloud/owner-grant-state.json");
-const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
-const argv = process.argv.slice(2);
-const explicitProfile = argv[0] === "--profile" ? argv[1] : undefined;
-const profile = explicitProfile || config.defaultProfile || "default";
-const args = explicitProfile ? argv.slice(2) : argv;
-fs.appendFileSync(path.join(home, "owner-grant-calls.jsonl"), JSON.stringify({ argv, profile }) + "\n");
-const fail = (code, status) => { process.stderr.write(JSON.stringify({ error: { code } }) + "\n"); process.exit(status); };
-if (args[0] === "profile" && args[1] === "show") {
-  if (!state.profiles.includes(profile)) fail("PROFILE_NOT_FOUND", 4);
-  console.log(JSON.stringify({ profile }));
-} else if (args[0] === "init") {
-  const name = args[args.indexOf("--name") + 1];
-  if (name !== "owner" || !args.includes("--paste")) fail("UNEXPECTED_INIT", 2);
-  state.profiles.push(name);
-  state.sessions.push(name);
-  fs.writeFileSync(statePath, JSON.stringify(state));
-} else if (args[0] === "context") {
-  if (!state.sessions.includes(profile)) fail("AUTH_REQUIRED", 3);
-  console.log(JSON.stringify({ ownerDid: "did:pkh:eip155:1:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }));
-} else if (args[0] === "auth" && args[1] === "grant") {
-  if (!state.sessions.includes(profile)) fail("AUTH_REQUIRED", 3);
-  process.stdout.write("{\"ok\":true}\n");
-} else fail("UNEXPECTED_COMMAND", 2);
-`, { mode: 0o755 });
-  chmodSync(cli, 0o755);
-
-  const out = run(["sh", join(skill, "owner-grant.sh"), "healthlog"], {
-    HOME: h.dir,
-    TC_HOME: h.dir,
-    TC_APPS_STATE: h.state,
-    TC_BIN: cli,
-  });
-  assert.equal(out.status, 0, out.stderr + out.stdout);
-  const calls = readFileSync(join(h.dir, "owner-grant-calls.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
-  assert.deepEqual(calls, [
-    { argv: ["--profile", "owner", "profile", "show"], profile: "owner" },
-    { argv: ["init", "--name", "owner", "--paste"], profile: "linear-agent" },
-    { argv: ["--profile", "owner", "context", "--json"], profile: "owner" },
-    { argv: ["--profile", "owner", "auth", "grant", join(h.state, "meal-request.json")], profile: "owner" },
-  ]);
-  assert.equal(JSON.parse(readFileSync(join(cliHome, "config.json"), "utf8")).defaultProfile, "linear-agent");
-
-  const statePath = join(cliHome, "owner-grant-state.json");
-  const state = JSON.parse(readFileSync(statePath, "utf8"));
-  state.sessions = [];
-  writeFileSync(statePath, JSON.stringify(state));
-  const renewal = run(["sh", join(skill, "owner-grant.sh"), "healthlog"], {
-    HOME: h.dir,
-    TC_HOME: h.dir,
-    TC_APPS_STATE: h.state,
-    TC_BIN: cli,
-  });
-  assert.equal(renewal.status, 1);
-  assert.ok(renewal.stderr.includes("The agent must run owner auth login --method openkey --paste in an interactive session"), renewal.stderr);
-  assert.doesNotMatch(renewal.stderr, /linear-agent/);
-  assert.ok(!renewal.stderr.includes(`${cli} auth login --paste`), renewal.stderr);
-});
-
-
 // ---- migrate.sh: owner-device copy of one generic tiny app from `default` to its own `applications` root ----
 // A stand-in CLI keeps both spaces in one JSON file under the test home, records every call, and can be told to
 // misbehave (changed read-back, partial failure, late edits on the source). Its `status` and `context` describe one
@@ -245,7 +172,7 @@ test("migrate.sh --dry-run without an app lists the old catalog's apps", () => {
 });
 
 test("migrate.sh copies one app, reads it back, re-checks the source and only then records the move", () => {
-  const h = world({ "xyz.tinycloud.sample.healthlog/knowledge/index.md": "# pinned app" });
+  const h = world({ "org.example.arboretum/knowledge/index.md": "# installed app" });
   const sourceBefore = JSON.stringify(store(h).default);
   const out = runMigrate(h, ["fitness"]);
   assert.equal(out.status, 0, out.stderr + out.stdout);
@@ -259,7 +186,7 @@ test("migrate.sh copies one app, reads it back, re-checks the source and only th
   };
   for (const key of FITNESS_KEYS) assert.equal(after.applications[key], after.default[from[key]], key);
   assert.deepEqual(JSON.parse(after.applications["xyz.tinycloud.tinyapps.catalog/fitness/entry"]), { v: 1, app: "fitness", id: NEW("fitness"), title: "Fitness" });
-  assert.equal(after.applications["xyz.tinycloud.sample.healthlog/knowledge/index.md"], "# pinned app");
+  assert.equal(after.applications["org.example.arboretum/knowledge/index.md"], "# installed app");
   assert.equal(JSON.stringify(after.default), sourceBefore, "the old records are untouched");
   assert.equal(Object.keys(after.applications).some((k) => k.includes("fitness-extra") || k.includes("todos")), false);
   const receipt = JSON.parse(readFileSync(receiptPath(h, "fitness"), "utf8"));
@@ -370,7 +297,7 @@ test("migrate.sh with no old records for the app records nothing and switches no
 
 test("migrate.sh rejects app names that are not a plain slug or are reserved, before any CLI call", () => {
   const h = world();
-  for (const slug of ["Fitness", "../x", "a b", "-x", "1x", "catalog", "index-stale", "healthlog", "recipes"]) {
+  for (const slug of ["Fitness", "../x", "a b", "-x", "1x", "catalog", "index-stale"]) {
     const out = runMigrate(h, [slug]);
     assert.equal(out.status, 2, `${slug}: ${out.stderr}`);
   }
@@ -522,7 +449,7 @@ test("layout.sh (e): when the entry can't be read for want of a sign-in or grant
   }
 });
 
-test("layout.sh (TC-2915): a computer with no earlier sign-in for the old place goes on in the new layout, never ask", () => {
+test("layout.sh never infers an empty catalog from a missing sign-in", () => {
   const cases = [
     // Onboarded, entry absent, and no agent-data profile at all.
     { missingProfiles: ["agent-data"] },
@@ -535,7 +462,7 @@ test("layout.sh (TC-2915): a computer with no earlier sign-in for the old place 
     for (const app of ["fitness", "books"]) {
       const h = world();
       control(h, c);
-      assert.equal(runLayout(h, app).stdout.trim(), "new", `${app} ${JSON.stringify(c)}`);
+      assert.equal(runLayout(h, app).stdout.trim(), "ask", `${app} ${JSON.stringify(c)}`);
       assert.deepEqual(readdirSync(h.state), []);
     }
   }
@@ -545,11 +472,11 @@ test("layout.sh (TC-2915): a computer with no earlier sign-in for the old place 
     control(h, { failOldList });
     assert.equal(runLayout(h, "fitness").stdout.trim(), "ask", failOldList);
   }
-  // The entry can't be read (not onboarded) and the old catalog has no record of the app: new. If it holds the app, the layout can't be told: ask.
+  // Even an empty old catalog cannot settle a missing applications check.
   const n = world();
   control(n, { status: { activeProfile: null, profiles: [] } });
-  assert.equal(runLayout(n, "books").stdout.trim(), "new");
-  assert.equal(runLayout(n, "fitness").stdout.trim(), "ask");
+  assert.equal(runLayout(n, "books").stdout.trim(), "ask");
+  assert.deepEqual(legacyLists(n), []);
 });
 
 test("layout.sh (TC-2915): a CLI without `kv list --all` lists the old catalog once; a truncated listing is check-failed", () => {
@@ -620,8 +547,6 @@ test("layout.sh: another failure listing the old place is check-failed", () => {
   assert.equal(runLayout(h, "fitness").stdout.trim(), "check-failed");
 });
 
-// TC-2431: `ask` is never a question to the owner. A request that makes an app uses `new`; otherwise the agent
-// asks OpenKey for read-only access to the old catalog on the `agent-data` profile and runs §1a again.
 const askRule = () => {
   const text = readFileSync(join(skill, "SKILL.md"), "utf8");
   const start = text.indexOf("- `ask` →");
@@ -643,12 +568,10 @@ test("layout.sh (TC-2431): ask, then the read-only old-catalog grant decides leg
     for (const app of ["fitness", "books"]) assert.equal(runLayout(h, app).stdout.trim(), "ask", JSON.stringify(ctl));
     noWrites(h);
   }
-  // The agent text path for `ask`: no question to the owner; `new` for a request that makes an app; otherwise the grant block.
+  // An inaccessible catalog needs read-only access, not an implicit new store.
   const rule = askRule();
   assert.match(rule, /Never ask the owner whether the app is new/);
   assert.doesNotMatch(rule, /Ask whether this app had records|If the owner already said/);
-  assert.match(rule, /The request makes an app[^\n]*→ use `new`/);
-  assert.match(rule, /setup guide's default `todos` record → use `new`/);
   assert.match(rule, /run §1a again\. Write nothing until it prints `new` or `legacy`/);
   const manifest = JSON.parse(rule.match(/printf '%s\\n' '(\{.*\})' > "\$STATE\/agent-data-catalog\.json"/)[1]);
   assert.deepEqual(manifest.permissions, [{ service: "tinycloud.kv", path: "xyz.tinycloud.agent-data/catalog/", skipPrefix: true, actions: ["get", "list"] }]);
@@ -686,7 +609,7 @@ test("tc-apps (TC-2431): no guide or script tells the agent to ask the owner abo
 
 test("layout.sh rejects a name that is not a plain slug or is reserved, before any CLI call", () => {
   const h = world();
-  for (const slug of ["Fitness", "../x", "-x", "healthlog", "catalog", ""]) assert.equal(runLayout(h, slug).status, 2, slug);
+  for (const slug of ["Fitness", "../x", "-x", "catalog", ""]) assert.equal(runLayout(h, slug).status, 2, slug);
   assert.equal(cliCalls(h).length, 0);
 });
 
@@ -708,7 +631,7 @@ test("tc-apps scripts find the CLI like every skill: agent.env, then the shared 
   const fromPrivate = runLayout(own, "fitness", { TC_BIN: "" });
   assert.equal(fromPrivate.stdout.trim(), "legacy", fromPrivate.stderr);
   assert.deepEqual(ops(own), ["status", "context", "kv list", "kv get", "kv list"]);
-  for (const script of ["layout.sh", "migrate.sh", "owner-grant.sh", "owner-undo.sh", "SKILL.md"]) {
+  for (const script of ["layout.sh", "migrate.sh", "SKILL.md"]) {
     assert.doesNotMatch(readFileSync(join(skill, script), "utf8"), /cli-path/, script);
   }
 });

@@ -9,6 +9,20 @@ import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+test("no guide, skill or script stops processes by name or pattern", () => {
+  const files = [];
+  const walk = (dir) => { for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) walk(path); else files.push(path);
+  } };
+  for (const dir of ["setup", "skills", "apps", "functions"]) walk(join(root, dir));
+  const hits = files.flatMap((path) => readFileSync(path, "utf8").split("\n")
+    .map((line, i) => [line, i + 1]).filter(([line]) => /\b(pkill|killall|pgrep)\b/.test(line))
+    .map(([line, n]) => `${path.slice(root.length + 1)}:${n}: ${line.trim()}`));
+  assert.deepEqual(hits, []);
+});
+
 const helper = join(root, "scripts/agent-env.mjs");
 const homes = [];
 const home = () => { const dir = mkdtempSync(join(realpathSync(tmpdir()), "tc-agent-setup-")); homes.push(dir); return dir; };
@@ -158,29 +172,16 @@ test("hosted split pages route their CLI names to the new entry pages", () => {
   }
 });
 
-test("tc-apps onboards generic apps first and keeps Health Log on its dedicated profile", () => {
+test("tc-apps preserves the request across consent and onboarding", () => {
   const site = join(root, "_site");
   const onboarding = "https://agents.tinycloud.xyz/onboarding";
   for (const file of ["apps", "skills/apps/SKILL.md"]) {
     const rules = readFileSync(join(site, file), "utf8").split("\n").filter((line) => line.includes("`onboard-first`") && line.includes(onboarding));
     assert.equal(rules.length, 1, file);
-    assert.match(rules[0], /generic apps?/);
+    assert.match(rules[0], /wait for their yes/);
     assert.match(rules[0], /original request/);
     assert.match(rules[0], /rerun/);
   }
-  const catalog = readFileSync(join(site, "skills/apps/TINY-APPS.md"), "utf8");
-  assert.match(catalog, /Health Log always uses its own app-scoped profile and approval/);
-  assert.match(catalog, /never use the onboarded profile for Health Log/);
-  assert.match(catalog, /Check only the existing Health Log app grant on `agent-meal`, not a broad onboarding grant/);
-  assert.match(catalog, /--profile agent-meal auth request --preset apps-agent --write --app xyz\.tinycloud\.sample\.healthlog --emit/);
-  assert.match(catalog, /### Health Log's per-app access/);
-  const recipeOnboarding = catalog.split("\n\n").find((paragraph) => paragraph.includes("onboard-first") && paragraph.includes(onboarding));
-  assert.ok(recipeOnboarding);
-  assert.match(recipeOnboarding, /For Recipes, fetch the onboarding guide raw/);
-  assert.match(recipeOnboarding, /keeping the owner's original request/);
-  assert.match(recipeOnboarding, /Ask the owner first in one line \("I need to set up TinyCloud here/);
-  assert.match(recipeOnboarding, /rerun the check above/);
-  assert.match(recipeOnboarding, /Never use this check or its profile for Health Log/);
 });
 
 // Hero-route matching is deliberately small and static:
@@ -352,7 +353,6 @@ test("every home-page hero route supplies the local files its shell blocks read"
   };
   const knownGaps = [];
   const optional = [
-    { page: "apps", file: "owner-undo.sh", block: "OWNER_UNDO_PID", reason: "Undo is best-effort when the optional local helper is installed." },
     { page: "apps", file: "session-check.sh", block: "session-check.sh\" remove", reason: "Undo removes optional local session instructions only when installed." },
     { page: "skills/apps.md", file: "migrate.sh", block: "migrate.sh\" --dry-run", reason: "Migration runs only after an explicit move request." },
   ];
@@ -396,7 +396,7 @@ test("every home-page hero route supplies the local files its shell blocks read"
   assert.deepEqual([...failures], [], [...failures].join("\n"));
 });
 
-test("apps route reaches every file needed for a first meal without a local skill", () => {
+test("apps discovery without a local skill reads the served guide in full", () => {
   const site = join(root, "_site");
   const guide = readFileSync(join(site, "apps"), "utf8");
   const skill = readFileSync(join(site, "skills/apps.md"), "utf8");
@@ -406,63 +406,16 @@ test("apps route reaches every file needed for a first meal without a local skil
   const dir = home();
 
   assert.match(guide, /https:\/\/agents\.tinycloud\.xyz\/skills\/apps\.md/);
-  const catalogSection = skill.split("**Meal, food, calorie, body-weight and recipe requests: catalog first.**")[1]
-    .split("**Read installed skill files with the shell, never your client's file-read tool.**")[0];
-  const catalogReads = [...catalogSection.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((match) => match[1]);
-  assert.equal(catalogReads.length, 2);
-  const readResults = catalogReads.map((script) => shell(script.replaceAll(remote, local), { HOME: dir }));
-  for (const result of readResults) assert.equal(result.status, 0, result.stderr);
-  assert.equal(readResults.map((result) => result.stdout).join(""), catalog);
-
-  const state = join(dir, "state");
-  const partial = join(dir, ".agents/skills/tc-apps");
-  mkdirSync(partial, { recursive: true });
-  writeFileSync(join(partial, "owner-grant.sh"), "partial local helper\n");
-  const resolverBlock = block(catalog, "**Resolve the Health Log helper files once per conversation.**");
-  const resolver = resolverBlock.replaceAll("<STATE>", state).replaceAll(remote, local);
-  const resolved = shell(resolver, { HOME: dir });
-  assert.equal(resolved.status, 0, resolved.stderr);
-  const skillDir = resolved.stdout.trim();
-  assert.notEqual(skillDir, partial);
-  for (const file of ["announce.sh", "app-context.mjs", "healthlog-context.mjs", "owner-grant.sh"]) {
-    assert.deepEqual(readFileSync(join(skillDir, file)), readFileSync(join(site, "skills/apps", file)), file);
-  }
-
-  const failedHome = home();
-  const failedState = join(failedHome, "state");
-  const failed = shell(
-    resolverBlock.replaceAll("<STATE>", failedState).replaceAll(remote, `file://${join(failedHome, "missing")}`),
-    { HOME: failedHome },
-  );
-  assert.notEqual(failed.status, 0);
-  assert.equal(existsSync(join(failedState, "served-skill")), false);
-  assert.equal(readdirSync(failedState).some((name) => name.startsWith("served-skill.")), false);
-
-  const firstMealBlocks = [...catalog.split("\n## 5. The generic store\n")[0].matchAll(/```sh\n([\s\S]*?)\n```/g)].map((match) => match[1]);
-  const helperConsumers = new Map([
-    ["announce.sh", ["sh '<SKILL_DIR>/announce.sh'"]],
-    ["owner-grant.sh", ["sh '<SKILL_DIR>/owner-grant.sh'", "G='<SKILL_DIR>/owner-grant.sh'"]],
-  ]);
-  for (const [file, needles] of helperConsumers) {
-    for (const needle of needles) {
-      const script = firstMealBlocks.find((candidate) => candidate.includes(needle));
-      assert.ok(script, `${file}: ${needle}`);
-      assert.doesNotMatch(script, /for d in/, file);
-    }
-  }
-  const announce = firstMealBlocks.find((script) => script.includes("sh '<SKILL_DIR>/announce.sh'"));
-  const announced = shell(announce.replaceAll("<STATE>", state).replaceAll("<SKILL_DIR>", skillDir), { HOME: dir });
-  assert.equal(announced.status, 0, announced.stderr);
-  assert.match(announced.stdout, /^STATE: FIRST$/m);
-  const firstMealPath = catalog.split("\n## 5. The generic store\n")[0];
-  const referencedHelpers = new Set([...firstMealPath.matchAll(/\b([a-z][a-z-]+\.(?:mjs|sh))\b/g)].map((match) => match[1]));
-  assert.deepEqual(referencedHelpers, new Set(["announce.sh", "app-context.mjs", "healthlog-context.mjs", "owner-grant.sh"]));
+  const script = block(skill, "**Find the records before choosing a name.**");
+  const result = shell(script.replaceAll(remote, local), { HOME: dir });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, catalog);
 });
 
 test("apps paths without a local skill read CONTEXT.md and run layout.sh, app-context.mjs and session-check.sh from the served files", () => {
   const site = join(root, "_site");
   const remote = "https://agents.tinycloud.xyz/skills/apps";
-  const pages = Object.fromEntries(["skills/apps.md", "skills/apps/CONTEXT.md", "skills/apps/SQL.md", "skills/apps/TINY-APPS.md"]
+  const pages = Object.fromEntries(["skills/apps.md", "skills/apps/CONTEXT.md", "skills/apps/SQL.md"]
     .map((page) => [page, readFileSync(join(site, page), "utf8")]));
   const servedBlock = (page, needle) => {
     const found = [...pages[page].matchAll(/^ {0,3}```sh\n([\s\S]*?)\n {0,3}```/gm)].map((match) => match[1]).filter((body) => body.includes(needle));
@@ -486,7 +439,6 @@ test("apps paths without a local skill read CONTEXT.md and run layout.sh, app-co
     { page: "skills/apps/CONTEXT.md", needle: "context --sql", dir: "served-app-context", files: ["app-context.mjs"] },
     { page: "skills/apps/CONTEXT.md", needle: "session-check.sh\" remove", dir: "served-session-check", files: ["session-check.sh"], stdout: /^$/ },
     { page: "skills/apps/SQL.md", needle: "'<APP>' --sql --write", dir: "served-app-context", files: ["app-context.mjs"] },
-    { page: "skills/apps/TINY-APPS.md", needle: "recipes --catalog --write", dir: "served-app-context", files: ["app-context.mjs"] },
   ];
   for (const { page, needle, dir, files, stdout } of helpers) {
     const script = servedBlock(page, needle);

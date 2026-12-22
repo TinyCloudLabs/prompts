@@ -13,9 +13,9 @@ Part of the `tc-apps` skill: `SKILL.md` has the sign-in, the write and read bloc
 - **Never secrets,** in context or anywhere else: passwords, API keys, tokens, recovery codes, private keys. They belong in TinyCloud Secrets.
 - **A pasted secret.** If the owner pastes a password, key or token into the chat, don't save it anywhere and never repeat it back, not even in part. Tell them in one or two lines that it is now in this chat's history, so they should replace it with a new one, and add the new one to TinyCloud Secrets: with the `tc-secrets` skill's add link if that skill is set up here, otherwise through <https://agents.tinycloud.xyz/secrets>.
 - **Sensitive things go to their own app, not here:** health data, money and account or card numbers, government or ID numbers, an exact home address, and private details about other people. If the owner asks to keep one of these in context, say in one short line why not ("Any agent that reads your context sends it to the company that runs its AI model."), and offer the right place, with its own approval:
-  - meals, calories and body weight → Health Log (`TINY-APPS.md`); other health records → their own app (`SKILL.md` §2);
+  - health records → their own records, following discovery in `SKILL.md` §0;
   - an account, card or ID number → TinyCloud Secrets, as for a secret;
-  - money, an address, details about another person → their own app (`SKILL.md` §2).
+  - money, an address, details about another person → their own app (`SKILL.md` §0).
 
   Save it in context only if the owner then insists in so many words.
 - **What fits:** "my coffee order is a flat white", "I live in Lisbon", "keep replies short", "we chose the hotel in Alfama".

@@ -132,7 +132,7 @@ test("the SQL helper reports index presence separately from session state", () =
 });
 
 test("app-context helper commands search the plugin, user skill installs, and setup download copy", () => {
-  for (const path of ["SKILL.md", "CONTEXT.md", "SQL.md", "TINY-APPS.md"]) {
+  for (const path of ["SKILL.md", "CONTEXT.md", "SQL.md"]) {
     const guide = readFileSync(new URL(`../skills/tc-apps/${path}`, import.meta.url), "utf8");
     for (const line of guide.split("\n").filter((value) => value.includes('"$d/app-context.mjs"'))) {
       assert.match(line, /for d in "\$\{CLAUDE_SKILL_DIR:-\}" "\$\{CLAUDE_CONFIG_DIR:-\$HOME\/\.claude\}\/skills\/tc-apps" "\$HOME\/\.agents\/skills\/tc-apps" "\$HOME\/\.local\/share\/tc-apps\/skill"; do if \[ -n "\$d" \]/, path);
@@ -207,26 +207,22 @@ test("a fresh key-only profile is sent to onboarding first, keeping the scoped s
   assert.deepEqual(w.reads, []);
 });
 
-test("no profile at all sends generic and catalog apps to onboarding first", () => {
+test("no profile at all sends record requests to onboarding first", () => {
   const w = world([], { selected: "default" });
   assert.deepEqual(appContext("/cli", "todos", { env: {}, run: w.run, write: true }), {
     status: "onboard-first", profile: "tinyapp-todos", missing: appPermissions("todos", { write: true }),
   });
-  for (const app of ["healthlog", "recipes"]) {
-    assert.deepEqual(appContext("/cli", app, { env: {}, run: w.run, catalog: true, write: true }), { status: "onboard-first" });
-    assert.deepEqual(appContext("/cli", app, { env: {}, run: w.run, catalog: true }), { status: "onboard-first" });
-  }
   assert.deepEqual(w.writes, []);
   assert.deepEqual(w.reads, []);
 });
 
-test("a key-only default profile without an owner is not onboarded for a catalog app", () => {
+test("a key-only default profile without an owner is not onboarded", () => {
   const p = profile("default", []);
   p.ownerDid = null;
   p.authenticated = false;
   p.session.present = false;
   const w = world([p], { selected: "default" });
-  assert.deepEqual(appContext("/cli", "healthlog", { env: {}, run: w.run, catalog: true, write: true }), { status: "onboard-first" });
+  assert.equal(appContext("/cli", "notes", { env: {}, run: w.run, write: true }).status, "onboard-first");
 });
 
 test("a signed-out onboarded profile signs in again instead of onboarding", () => {
@@ -353,19 +349,19 @@ test("SQL reuses existing grants but asks separately for absent schema authority
   assert.deepEqual(context.missing.map((entry) => entry.actions), [["schema"]]);
 });
 
-test("catalog apps reuse onboarding access without creating a second owner grant", () => {
-  const w = world([profile("owner", [cap(), cap("", ["read", "write"], "tinycloud.sql")])]);
-  const result = appContext("/cli", "healthlog", { env: {}, run: w.run, catalog: true, write: true });
-  assert.equal(result.status, "ready");
-  assert.equal(result.profile, "owner");
-  assert.deepEqual(w.writes, []);
-});
-
-test("catalog fallback never asks for a broader grant than a narrow existing app setup", () => {
-  const w = world([profile("owner", [cap("xyz.tinycloud.sample.healthlog/")])]);
-  assert.deepEqual(appContext("/cli", "healthlog", { env: {}, run: w.run, catalog: true, write: true }), { status: "use-scoped-catalog-flow" });
-  assert.deepEqual(w.writes, []);
-  assert.deepEqual(w.reads, []);
+test("formerly reserved names use the owner's ordinary record roots and grants", () => {
+  for (const app of ["healthlog", "recipes"]) {
+    const w = world([profile("owner", [cap(`xyz.tinycloud.tinyapps.${app}/`, ["get", "list"])])]);
+    const read = appContext("/cli", app, { env: {}, run: w.run });
+    assert.equal(read.status, "ready");
+    assert.ok(w.reads[0].args.includes(`xyz.tinycloud.tinyapps.${app}/catalog/`));
+    const write = appContext("/cli", app, { env: {}, run: w.run, write: true });
+    assert.deepEqual(write.missing, [
+      { service: "tinycloud.kv", space, path: `xyz.tinycloud.tinyapps.${app}/`, actions: ["put"] },
+      { service: "tinycloud.kv", space, path: `xyz.tinycloud.tinyapps.catalog/${app}/entry`, actions: ["get", "put"] },
+    ]);
+    assert.deepEqual(w.writes, []);
+  }
 });
 
 test("a profile whose context reports renewed is ready, not signed out", () => {
