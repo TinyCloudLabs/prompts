@@ -139,7 +139,7 @@ test("seven grant-request surfaces copy the CLI 1.16.0 pending block byte-for-by
 test("tc-apps catalog keeps request artifacts separate from the blocking app grant", () => {
   const catalog = read("skills/tc-apps/TINY-APPS.md");
   assert.match(catalog, /auth request --preset apps-agent --write --app xyz\.tinycloud\.sample\.healthlog --emit/);
-  assert.match(catalog, /`auth grant` in CLI `1\.28\.0` prints a short OpenKey link and waits until the owner approves it/);
+  assert.match(catalog, /`auth grant` in CLI `1\.29\.0` prints a short OpenKey link and waits until the owner approves it/);
   assert.match(catalog, /Do not close stdin, hide stderr, or run it as a non-interactive one-shot shell call/);
 });
 
@@ -188,7 +188,7 @@ test("the real built onboarding block sends exit 3 through the agent-side expiry
   writeFileSync(join(home, ".agents/skills/tinycloud-cli/SKILL.md"), "installed");
   const cli = join(work, "fake-tinycloud");
   writeFileSync(cli, `#!/bin/sh
-if [ "$*" = "--version" ]; then echo 1.28.0; exit 0; fi
+if [ "$*" = "--version" ]; then echo 1.29.0; exit 0; fi
 if [ "$*" = "onboard --timeout 1s" ]; then
   printf '%s\\n' "$PENDING_JSON"
   exit 3
@@ -314,7 +314,10 @@ test("Courier setup guide and served skills align on rooms, watch, connect --gra
     "tinycloud.courier/room.create", "tinycloud.courier/room.post", "tinycloud.courier/room.join",
     "tinycloud.hooks/subscribe", "COURIER_HOME", "credential acquire --email", "--code-stdin",
     "8-digit", "External Commit", "did:pkh:eip155", "encrypted MLS vault", "older Courier version", "fresh invite link", "--reset",
-    "https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.28.0#...",
+    "https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#...",
+    "https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#k=...&t=...&a=...",
+    "https://openkey.so/delegate?preset=courier-manager.1&did=...", "the most `connect --expiry` accepts",
+    "error[inactive]", "error[damaged]", "error[unreachable]",
     'This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Set INVITATION_URL to the invite link, then run: npx --prefix "$HOME" -y -p @tinycloud/cli@<cli> tinycloud courier join "$INVITATION_URL" --consent',
     "This link is from an older Courier version. Ask for a new invite.",
     "${EMAIL_CODE:?Ask the person for the 8-digit code}", "INVITATION_URL='<exact link>'", "### Invite needs a newer CLI", "strictly higher", "tinycloud.courier/room.remove", "tinycloud.courier/invite.issue", "tinycloud.courier/agent.add", "tinycloud.courier/room.admit",
@@ -322,6 +325,9 @@ test("Courier setup guide and served skills align on rooms, watch, connect --gra
     assert.ok(guide.includes(want), `setup/courier.md: missing ${want}`);
   }
   assert.match(guide, /zero extra approvals/i, "setup/courier.md: missing zero extra approvals note");
+  for (const [surface, text] of [["setup/courier.md", guide], ["_site/skills/courier/SKILL.md", read("_site/skills/courier/SKILL.md")]]) {
+    assert.equal(/format=[0-3]&/.test(text), false, `${surface}: only format-4 invite links`);
+  }
   assert.equal(/optionally `tinycloud\.courier\/room\.remove`/.test(guide), false, "setup/courier.md: Room Manager requests all six abilities");
   assert.doesNotMatch(guide, /courier invite[^\n]*--consent|^\s*--consent \\\n\s*--profile "\$\{COURIER_PROFILE:-owner\}"/m, "setup/courier.md: invite takes no --consent");
   assert.equal(guide.includes("courier.tinycloud.xyz/c/"), false, "setup/courier.md: invite links use /join?...#...");

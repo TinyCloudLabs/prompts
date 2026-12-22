@@ -36,7 +36,7 @@ test("CLI setup respects an operator binary without replacing a conflicting tc",
   const result = spawnSync("sh", [join(root, "_site/skills/install-cli.sh")], { encoding: "utf8", env: { HOME: dir, TC_BIN: selected, PATH: `${bin}:${process.env.PATH}` } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /TC_CONFLICT tc other/);
-  assert.match(result.stdout, /^TC_OLDER 1\.5\.0 \S+custom-cli is older than the pinned 1\.28\.0; keeping this operator-selected CLI$/m);
+  assert.match(result.stdout, /^TC_OLDER 1\.5\.0 \S+custom-cli is older than the pinned 1\.29\.0; keeping this operator-selected CLI$/m);
   assert.deepEqual(readFileSync(conflicting), original);
   assert.equal(existsSync(join(dir, ".local/share/tinycloud/cli")), false);
 });
@@ -131,7 +131,7 @@ test("each new CLI page has a verbatim fenced block and the shared exit table", 
     assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
     assert.match(text, /```sh\n[\s\S]*?"\$TC" onboard --timeout 1s\n```/, route);
     assert.match(text, /onboarding\.md#exit-codes-and-owner-lines/, route);
-    assert.equal(text.split("@tinycloud/cli@1.28.0").length - 1, 1, `${route}: one pinned version`);
+    assert.equal(text.split("@tinycloud/cli@1.29.0").length - 1, 1, `${route}: one pinned version`);
     const prose = text.replace(/```sh\n[\s\S]*?\n```/g, "");
     assert.doesNotMatch(text, /\bPATH\b/, route);
     assert.doesNotMatch(prose, /install\.js|install-cli|needs-install|--version|--check/, route);
@@ -583,9 +583,9 @@ test("Courier selection resolves saved TC_BIN before approval and preserves proc
     const saved = scenario === "private" ? join(dir, ".local/share/tinycloud/cli/node_modules/.bin/tinycloud") : join(bin, "saved-cli");
     const override = join(bin, "process-cli");
     mkdirSync(dirname(saved), { recursive: true });
-    executable(saved, `case "$*" in --version) echo ${scenario === "old" || scenario === "private" ? "1.5.2" : "1.28.0"} ;; esac`);
-    executable(override, 'case "$*" in --version) echo 1.28.0 ;; esac');
-    executable(join(bin, "npx"), `case "$*" in "--prefix ${dir} -y -p @tinycloud/cli@1.28.0 tinycloud --version") echo 1.28.0 ;; *) exit 90 ;; esac`);
+    executable(saved, `case "$*" in --version) echo ${scenario === "old" || scenario === "private" ? "1.5.2" : "1.29.0"} ;; esac`);
+    executable(override, 'case "$*" in --version) echo 1.29.0 ;; esac');
+    executable(join(bin, "npx"), `case "$*" in "--prefix ${dir} -y -p @tinycloud/cli@1.29.0 tinycloud --version") echo 1.29.0 ;; *) exit 90 ;; esac`);
     const envFile = join(dir, "owner/agent.env");
     const config = join(dir, ".config/tinycloud");
     mkdirSync(config, { recursive: true, mode: 0o700 });
@@ -622,7 +622,7 @@ test("Courier preview resolver preserves an explicitly selected binary and check
     mkdirSync(join(dir, ".agents/skills/courier"), { recursive: true });
     writeFileSync(join(dir, ".agents/skills/courier/SKILL.md"), "");
     const body = `case "$*" in
-      --version) ${scenario === "broken" ? "exit 23" : `echo ${scenario === "old" ? "1.5.2" : "1.28.0"}`} ;;
+      --version) ${scenario === "broken" ? "exit 23" : `echo ${scenario === "old" ? "1.5.2" : "1.29.0"}`} ;;
       "courier --help") printf '%s\\n' '  connect [--owner]' '  invite [channel-id]' ${scenario === "no-join" ? "" : "'  join link --consent'"} ;;
       *) exit 90 ;;
     esac`;
@@ -652,7 +652,7 @@ test("Courier without TC_BIN uses the pinned home-prefix CLI for probes and setu
 printf '%s\\n' "$*" >> ${JSON.stringify(calls)}
 shift 6
 case "$*" in
-  --version) echo 1.28.0 ;;
+  --version) echo 1.29.0 ;;
   "courier --help") printf '%s\\n' '  connect ' '  invite ' '  join ' ;;
   "courier connect --profile owner") echo '{"state":"awaiting-grant","approvalUrl":"https://openkey.so/delegate?test=1"}' ;;
   *) exit 90 ;;
@@ -662,7 +662,7 @@ ${beforeApproval}
 ${cliCheck}
 ${setup}`, { HOME: dir, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin` });
   assert.equal(result.status, 0, result.stderr);
-  const prefix = `--prefix ${dir} -y -p @tinycloud/cli@1.28.0 tinycloud`;
+  const prefix = `--prefix ${dir} -y -p @tinycloud/cli@1.29.0 tinycloud`;
   assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), [
     `${prefix} --version`,
     `${prefix} --version`,
@@ -784,7 +784,7 @@ test("Courier browserless email proof never sends an empty code and keeps it off
   }
 });
 
-const LITERAL_LINK = "https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.28.0#k=$(touch \"$HOME/RAN\")`touch \"$HOME/RAN2\"`";
+const LITERAL_LINK = "https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#k=$(touch \"$HOME/RAN\")`touch \"$HOME/RAN2\"`";
 
 test("Courier join and newer-CLI blocks pass INVITATION_URL through literally", () => {
   const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
@@ -800,9 +800,9 @@ test("Courier join and newer-CLI blocks pass INVITATION_URL through literally", 
     assert.equal(existsSync(join(dir, "RAN")) || existsSync(join(dir, "RAN2")), false, "nothing in the link runs");
   }
   for (const [needed, current, runs] of [
-    ["1.29.0", "1.28.0", true], ["1.28.10", "1.28.9", true], ["2.0.0", "1.99.99", true],
-    ["1.28.0", "1.28.0", false], ["1.27.9", "1.28.0", false], ["1.9.0", "1.28.0", false],
-    ["1.29", "1.28.0", false], ["1.29.0;x", "1.28.0", false], ["latest", "1.28.0", false],
+    ["1.30.0", "1.29.0", true], ["1.29.10", "1.29.9", true], ["2.0.0", "1.99.99", true],
+    ["1.29.0", "1.29.0", false], ["1.28.9", "1.29.0", false], ["1.9.0", "1.29.0", false],
+    ["1.30", "1.29.0", false], ["1.30.0;x", "1.29.0", false], ["latest", "1.29.0", false],
   ]) {
     const dir = home();
     const calls = join(dir, "calls");
@@ -832,7 +832,7 @@ test("Courier incoming invitation block emits the joined NEXT line or JOIN_EXIT"
   ]) {
     const dir = home();
     executable(join(dir, "tc"), `printf '%s' "$FAKE_STDOUT"\nprintf '%s' "$FAKE_STDERR" >&2\nexit "$FAKE_EXIT"`);
-    const result = shell(joinBlock, { HOME: dir, TC: join(dir, "tc"), INVITATION_URL: "https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.28.0#k", FAKE_EXIT: String(exit), FAKE_STDOUT: stdout, FAKE_STDERR: stderr });
+    const result = shell(joinBlock, { HOME: dir, TC: join(dir, "tc"), INVITATION_URL: "https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#k", FAKE_EXIT: String(exit), FAKE_STDOUT: stdout, FAKE_STDERR: stderr });
     assert.equal(result.status, exit, `${exit}: ${result.stderr}`);
     assert.equal(result.stderr, stderr);
     assert.equal(result.stdout, `${stdout}${last}\n`);
@@ -938,7 +938,12 @@ for (const surface of COURIER_SURFACES) {
     const url = new URL(approval.approvalUrl);
     assert.equal(url.origin, OPENKEY);
     assert.equal(url.pathname, "/delegate");
-    assert.equal("d" in JSON.parse(Buffer.from(url.searchParams.get("jwk"), "base64url").toString("utf8")), false);
+    // The short preset link: the preset id and this device's did:key (plus `host` for a non-default node), with no permission list or key JSON.
+    const host = url.searchParams.has("host");
+    assert.deepEqual([...url.searchParams.keys()], host ? ["preset", "did", "host"] : ["preset", "did"]);
+    assert.equal(url.searchParams.get("preset"), "courier-manager.1");
+    assert.match(url.searchParams.get("did"), /^did:key:z[1-9A-HJ-NP-Za-km-z]+$/);
+    assert.ok(approval.approvalUrl.length <= (host ? 200 : 130), `${surface}: approval link is ${approval.approvalUrl.length} characters`);
     const profileDir = join(courierHome, "profiles/owner");
     assert.equal(JSON.parse(readFileSync(join(profileDir, "profile.json"), "utf8")).agentId, approval.device);
     const keyPath = join(profileDir, "session-key.json");
