@@ -58,7 +58,7 @@ Every key starts with `xyz.tinycloud.agent-data/`, written `<R>/` below:
    - Name a kind for the category and put the specifics in fields: `session` with a `sport` field, not `run` and `bouldering`. The next sport is then a new value, not a new kind.
    - Make a new kind only when the records have a different shape, meaning other main fields, not just another subject. Running and bouldering share `session` (`sport`, `minutes`, `km`); strength exercises with `sets`, `reps` and `kg` are their own kind, like `lift` above.
    - Ask the owner only when two apps fit, or when nothing clearly fits and the request is ambiguous.
-   - Otherwise create what's missing, and tell the owner in one line, e.g. "I started a `books` app." or "I added a `goal` kind to `fitness`."
+   - Only for a requested write after discovery, create what's missing, and tell the owner in one line, e.g. "I started a `books` app." or "I added a `goal` kind to `fitness`."
 2. **Catalog first.** Write a new app's record and its first kind record, or a new kind record, before the first record that uses them.
 3. **New details become new fields.** When the owner gives a detail the kind doesn't have yet, add it to the kind's `fields` with "(added <date>)", then use it. Older records simply lack it.
 4. **Never rename a field or change its unit or meaning.** Add a new field instead. Convert the owner's units to the kind's (pounds to `kg`), and say so. If a kind truly has to change shape, raise its `v` and describe the old version under `history`; never rewrite old records to match.
@@ -71,12 +71,12 @@ Every key starts with `xyz.tinycloud.agent-data/`, written `<R>/` below:
 ```sh
 TC_BIN='<TC_BIN>'; umask 077
 "$TC_BIN" --version
-"$TC_BIN" kv list --prefix xyz.tinycloud.agent-data/catalog/ --space default --json --profile agent-data
+"$TC_BIN" kv list --prefix xyz.tinycloud.agent-data/catalog/ --all --space default --json --profile agent-data
 "$TC_BIN" context --json --profile agent-data-sql 2>&1 | grep -oE '"state": "[a-z]+"|PROFILE_NOT_FOUND'
 ```
 
 - The first line must be `1.29.0` or newer. Otherwise follow the CLI-version rule in `SKILL.md` §1.
-- The list prints `"keys"` → you're signed in. The keys are the catalog: `<R>/catalog/<app>` for each app and `<R>/catalog/<app>/<kind>` for each of its kinds. `"keys": []` means there are no apps yet.
+- Require a complete listing with no truncation or continuation cursor. The list prints `"keys"` → you're signed in. The keys are the catalog: `<R>/catalog/<app>` for each app and `<R>/catalog/<app>/<kind>` for each of its kinds. `"keys": []` means there are no apps yet.
 - `PROFILE_NOT_FOUND`, `AUTH_REQUIRED`, `AUTH_EXPIRED`, `AUTH_UNAUTHORIZED` or `PERMISSION_DENIED` from the list, or `ERROR` with "persisted SIWE is expired" (the approval duration is over) → §4.
 - `SPACE_NOT_HOSTED` → a new account's `default` space is still being set up in the background after sign-in. Tell the owner "Your TinyCloud is still being set up…", then rerun only the command that failed, after 5, 10, 20, 40 and 60 seconds (about 2¼ minutes in all), stopping as soon as it succeeds. If it still fails, tell the owner plainly that their TinyCloud space isn't ready yet and to try again in a few minutes, and stop. Never make up a `/delegate` link, a second or more powerful sign-in, `--replace-session` or `tc space host`.
 - The last line is the fast copy's state (§7). Carry on whatever it says:
@@ -88,12 +88,12 @@ Then read the catalog records of the app or apps the request is about, with §5'
 
 ## 4. Sign in
 
-Do this when §3 or §8 sends you here. The block writes the request, creates the profile if it doesn't exist yet (`PROFILE_NOT_FOUND`), and asks OpenKey for approval. The CLI prints a link and a code, then keeps running until the owner approves, for at most 10 minutes.
+Use this sign-in only for an identified legacy app and only when signed out. For a live profile lacking access, use `SKILL.md` §4's `auth request` with the verified host, `agent-data`, space `default`, and just the missing paths and actions. Never replace a live session. The manifest below is read-only. Add `put` to the data path for a requested write, `put` to the catalog path only for a catalog change, and `del` to the data path only for a requested deletion or state move. Explain that exact scope before approval. The CLI prints a link and a code, then keeps running until the owner approves, for at most 10 minutes.
 
 ```sh
 TC_BIN='<TC_BIN>'; STATE='<STATE>'; umask 077
 mkdir -p "$STATE"
-printf '%s\n' '{"manifest_version":1,"app_id":"xyz.tinycloud.agent-data","name":"Personal apps (agent)","space":"default","defaults":false,"permissions":[{"service":"tinycloud.kv","path":"xyz.tinycloud.agent-data/","skipPrefix":true,"actions":["get","put","list","del"]}]}' > "$STATE/agent-data.json"
+printf '%s\n' '{"manifest_version":1,"app_id":"xyz.tinycloud.agent-data","name":"Personal apps (agent)","space":"default","defaults":false,"permissions":[{"service":"tinycloud.kv","path":"xyz.tinycloud.agent-data/catalog/","skipPrefix":true,"actions":["get","list"]},{"service":"tinycloud.kv","path":"xyz.tinycloud.agent-data/<APP>/","skipPrefix":true,"actions":["get","list"]}]}' > "$STATE/agent-data.json"
 "$TC_BIN" context --json --profile agent-data 2>&1 | grep -q PROFILE_NOT_FOUND && "$TC_BIN" init --name agent-data --key-only > /dev/null
 "$TC_BIN" auth login --device --manifest "$STATE/agent-data.json" --expiry 30d --profile agent-data
 ```
@@ -105,11 +105,11 @@ Its first line is `Approve on your phone: <link> (code <code>)`; the CLI needs a
 
 The message, with the link and code from that line:
 
-> Open <link> and approve the request on OpenKey. It should show the code <code>. It lets the agents on this computer keep your records under `xyz.tinycloud.agent-data/` for up to 30 days. Approve it, then tell me.
+> Open <link> and review the request on OpenKey. It should show the code <code>. It lets agents on this computer <requested actions and paths> for up to 30 days. If you approve it, let me know.
 
 When the command exits, its output ends with JSON:
 - `"authenticated": true` and `"declined": []` → run §3 again, then carry on with the request.
-- `"declined"` lists `xyz.tinycloud.agent-data/` → the owner unchecked it, so nothing can be read or saved. Tell them, and stop.
+- Any declined permission → tell the owner and stop.
 - An error code → §8.
 
 Run one sign-in at a time, and never retry in a loop: OpenKey allows 5 per 10 minutes. Don't open the link yourself. If the owner writes while the command is still running, tell them you're waiting for their approval.
@@ -134,7 +134,7 @@ What's in one or more folders, side by side:
 ```sh
 TC_BIN='<TC_BIN>'; umask 077
 D=$(mktemp -d)
-printf '%s\n' '<prefix>' '<prefix>' | xargs -P 8 -I{} sh -c 'f="$2/$(printf %s "$1" | tr / %)"; "$0" kv list --prefix "$1" --space default --json --profile agent-data > "$f.json" 2> "$f.err"' "$TC_BIN" {} "$D"
+printf '%s\n' '<prefix>' '<prefix>' | xargs -P 8 -I{} sh -c 'f="$2/$(printf %s "$1" | tr / %)"; "$0" kv list --prefix "$1" --all --space default --json --profile agent-data > "$f.json" 2> "$f.err"' "$TC_BIN" {} "$D"
 cat "$D"/*.json; cat "$D"/*.err >&2; rm -rf "$D"
 ```
 
@@ -157,16 +157,16 @@ To answer a question:
 - **List only the months the question covers.** Keep the keys whose id falls in the range and, for `per: time` kinds, whose slug matches. Then read only those.
 - **More than about 40 records**, or a question over many months:
   - If §3 showed the index `present`, answer from it (§7).
-  - Otherwise read the records here, in blocks of up to 40 keys, and answer. Then, in the same reply, ask for the fast copy (§7).
-- Say how many records your answer covers.
+  - Otherwise read the records here, in blocks of up to 40 keys, and answer. You may offer a fast copy (§7), but do not request extra access or create it unless the owner accepts.
+- Require complete lists and successful reads for a complete answer. Say how many records your answer covers and disclose any gaps.
 
 ## 6. Write
 
-One record. The same block writes catalog records.
+One record. The same block writes catalog records. Keep the create-only condition for new keys. On `KV_ALREADY_EXISTS` read the existing record and reconcile it; never blindly overwrite or duplicate it. Omit the condition only for an intended update after reading the current value.
 
 ```sh
 TC_BIN='<TC_BIN>'; umask 077
-"$TC_BIN" kv put '<key>' --stdin --space default --json --profile agent-data <<'EOF'
+"$TC_BIN" kv put '<key>' --if-none-match '*' --stdin --space default --json --profile agent-data <<'EOF' &&
 <record>
 EOF
 "$TC_BIN" kv get '<key>' --space default --json --profile agent-data
@@ -176,22 +176,28 @@ EOF
 - Always write the record through `--stdin` like this. Never pass it as an argument: it would be stored as text and read back as a string.
 - For several records, catalog records included, repeat the `kv put` command with its own `EOF` lines inside the block. Then add one `kv get` line for each key you wrote, after the last `EOF`.
 - Report the values you read back, not the ones you sent.
-- **A key that already has a record** (§5 listed it): a new value for a `per: day` record is what the owner asked for. Write it without asking, and tell them it replaced the earlier record. Change other existing records only when the owner asks.
+- Read the current value, preserve unrelated fields and tell the owner what changed. Replace a daily value only for a kind defined as once per day. Ask if the replacement is ambiguous.
 
 An item's status changes (a todo is done, a goal is reached): write the record under the new state, with any new fields such as `"done":"2026-10-07"`, then delete the old key.
 
 ```sh
 TC_BIN='<TC_BIN>'; umask 077
-"$TC_BIN" kv put '<new key>' --stdin --space default --json --profile agent-data <<'EOF' &&
+"$TC_BIN" kv put '<new key>' --if-none-match '*' --stdin --space default --json --profile agent-data <<'EOF' &&
 <record>
 EOF
-"$TC_BIN" kv get '<new key>' --space default --json --profile agent-data &&
+"$TC_BIN" kv get '<new key>' --space default --json --profile agent-data
+```
+
+Only after comparing the read-back and confirming that the old key has not changed:
+
+```sh
+TC_BIN='<TC_BIN>'; umask 077
 "$TC_BIN" kv delete '<old key>' --space default --json --profile agent-data
 ```
 
-The old key is deleted only after the new record was written and read back. If the block stops before the delete, the old record is still there: report the error and don't delete it some other way.
+If the write or read-back fails, report it and keep the old record. Only resume a state move when the destination matches the intended change.
 
-If an id shows up under two states, the later state in the kind's `states` wins; delete the other. Delete any other record only when the owner asks, with `kv delete` as above.
+If an id shows up under two states, count it only once and report any conflicting data. Never delete on a read. Delete only at the owner's request.
 
 If §3 showed the `agent-data-sql` profile, `present` or `expired`, follow `LEGACY-SQL.md` §3 after every write, status change and delete.
 
@@ -199,9 +205,7 @@ If §3 showed the `agent-data-sql` profile, `present` or `expired`, follow `LEGA
 
 The index keeps a copy of every record in a SQLite database, `xyz.tinycloud.agent-data.index`, so a question over many records takes one query, not minutes of reads. The KV records stay the truth: the index can always be rebuilt from them. It needs its own approval on OpenKey. The owner approves there and tells the agent; the agent finishes the sign-in (`LEGACY-SQL.md` §1b).
 
-**The owner never has to ask for it, or know the words.** You ask for its permission yourself, once per conversation, the first time an answer needed more than about 40 records while §3 showed no index (`PROFILE_NOT_FOUND`) or an `expired` one:
-- first write your answer from the records you read;
-- only then run `LEGACY-SQL.md` §1a, and put its message after the answer, in the same reply.
+After answering from the originals, you may offer a fast copy. Only if the owner accepts, run `LEGACY-SQL.md` §1a.
 
 When talking to the owner, call it "a fast, searchable copy of your records". Never say "index", "SQL" or "database"; OpenKey's own page names it, and the message tells them what they'll see there. If they don't approve, carry on without it: everything still works, only slower.
 
@@ -222,7 +226,7 @@ The CLI prints `{"error":{"code":…}}` on stderr. Branch on the code:
 - `PROFILE_NOT_FOUND`, `AUTH_REQUIRED`, `AUTH_EXPIRED` or `PERMISSION_DENIED` → §4.
 - `ERROR` with "persisted SIWE is expired": the approval duration is over. For profile `agent-data` → §4; for `agent-data-sql` → `LEGACY-SQL.md` §7.
 - `AUTH_UNAUTHORIZED` → if the key starts with `xyz.tinycloud.agent-data/` and has no `?`, `#`, space or non-ASCII letter, the sign-in has expired or lost its scope: §4. Otherwise fix the key.
-- `NETWORK_ERROR` → TinyCloud didn't answer, even after `<TC_BIN>`'s own retries. Run the command once more. If it fails again, tell the owner that TinyCloud isn't reachable right now. Ignore the error's hint to switch profiles: the profiles are right.
+- `NETWORK_ERROR` → retry only a read. For an uncertain write, read back the same key before deciding whether a retry is safe. Report unresolved failures; never switch profiles.
 - `DEVICE_AUTH_EXPIRED` → nobody approved within 10 minutes. Tell the owner, and run §4 again only when they ask.
 - `DEVICE_AUTH_DENIED` → the owner declined. Stop.
 - `DEVICE_AUTH_RATE_LIMITED` → too many sign-ins from this network. Tell the owner to ask again in 10 minutes.

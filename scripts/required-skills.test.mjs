@@ -62,7 +62,7 @@ test("skill-owned onboard-first routes still ask the owner before onboarding", (
   const goAhead = "Ask the owner first in one line (\"I need to set up TinyCloud here to finish this. OK?\") and wait for their yes; onboarding tells you the rest.";
   for (const [source, served] of [
     ["skills/tc-apps/SKILL.md", "_site/skills/apps/SKILL.md"],
-    ["skills/tc-apps/TINY-APPS.md", "_site/skills/apps/TINY-APPS.md"],
+    ["setup/tc-apps.md", "_site/apps"],
   ]) {
     for (const file of [source, served]) {
       const routes = readFileSync(join(root, file), "utf8").split("\n\n")

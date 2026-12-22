@@ -14,7 +14,7 @@ Use the same literal `<TC_BIN>` and `<STATE>` as `SKILL.md`. Copy `<INDEX_PROFIL
 
 ## 1. Reuse access or ask for the fast copy
 
-Run `app-context.mjs` from the installed skill, or the published copy when no skill is installed, with `--sql --write`:
+For a requested index setup only, run `app-context.mjs` from the installed skill, or the published copy when no skill is installed, with `--sql --write`:
 
 ```sh
 for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps" "$HOME/.agents/skills/tc-apps" "$HOME/.local/share/tc-apps/skill"; do if [ -n "$d" ] && [ -f "$d/app-context.mjs" ]; then node "$d/app-context.mjs" '<TC_BIN>' '<APP>' --sql --write; exit; fi; done
@@ -104,12 +104,11 @@ Before you answer from the index, check every kind the question covers. Repeat t
 TC_BIN='<TC_BIN>'; umask 077
 "$TC_BIN" --profile '<APP_PROFILE>' --host '<APP_HOST>' kv list --prefix 'xyz.tinycloud.tinyapps.<APP>/index-stale/' --space '<APP_SPACE>' --all --json
 "$TC_BIN" --profile '<INDEX_PROFILE>' --host '<APP_HOST>' sql query --db xyz.tinycloud.tinyapps.<APP>/index --space '<APP_SPACE>' --json --params '["<kind>/"]' -- "SELECT count(*) AS n FROM records WHERE instr(key, ?) = 1"
-"$TC_BIN" --profile '<APP_PROFILE>' --host '<APP_HOST>' kv list --prefix 'xyz.tinycloud.tinyapps.<APP>/<kind>/' --space '<APP_SPACE>' --all --json | grep '"count"'
+"$TC_BIN" --profile '<APP_PROFILE>' --host '<APP_HOST>' kv list --prefix 'xyz.tinycloud.tinyapps.<APP>/<kind>/' --space '<APP_SPACE>' --all --json
 ```
 
-- **The kind isn't under `index-stale/`, and `n` equals `"count"`** → the index is in step for that kind: §5.
-- **Otherwise** → rebuild that kind (§6), then answer.
-- **`ERROR` "SIWE is expired", or `AUTH_REQUIRED`** → the fast copy needs a new approval. Answer from KV (`SKILL.md` §5), then ask for it with §1, at most once per conversation.
+- **The listings are complete, the kind isn't under `index-stale/`, and `n` equals `"count"`** → the index is in step for that kind: §5.
+- **Otherwise, including incomplete lists or missing index access**, answer from the original KV records (§5 of the calling guide). Do not request write access or rebuild an index for a read-only question.
 
 ## 5. Query
 

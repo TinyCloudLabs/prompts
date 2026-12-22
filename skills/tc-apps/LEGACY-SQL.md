@@ -13,7 +13,7 @@ Run the blocks as `SKILL.md` says: literal `<TC_BIN>` and `<STATE>` from its §1
 
 ## 1. Ask for the fast copy
 
-`LEGACY.md` §7 sends you here when an answer needed many records and the index is missing or expired, or when the owner asks about it. It takes two steps: you ask in 1a, and finish in 1b once the owner says they approved.
+`LEGACY.md` §7 sends you here for a requested fast copy. Ask in 1a and finish in 1b once the owner says they approved.
 
 When talking to the owner, it's "a fast, searchable copy of your records". Don't say "index", "SQL" or "database"; OpenKey's own page names it, and the message below tells them what they'll see there.
 
@@ -109,14 +109,13 @@ Before you answer from the index, check every app and kind the question covers. 
 
 ```sh
 TC_BIN='<TC_BIN>'; umask 077
-"$TC_BIN" kv list --prefix xyz.tinycloud.agent-data/index-stale/ --space default --json --profile agent-data
+"$TC_BIN" kv list --prefix xyz.tinycloud.agent-data/index-stale/ --all --space default --json --profile agent-data
 "$TC_BIN" sql query --db xyz.tinycloud.agent-data.index --space default --json --profile agent-data-sql --params '["xyz.tinycloud.agent-data/<app>/<kind>/"]' -- "SELECT count(*) AS n FROM records WHERE instr(key, ?) = 1"
-"$TC_BIN" kv list --prefix 'xyz.tinycloud.agent-data/<app>/<kind>/' --space default --json --profile agent-data | grep '"count"'
+"$TC_BIN" kv list --prefix 'xyz.tinycloud.agent-data/<app>/<kind>/' --all --space default --json --profile agent-data
 ```
 
-- **The kind isn't under `index-stale/`, and `n` equals `"count"`** → the index is in step for that kind: §5.
-- **Otherwise** → rebuild that kind (§6), then answer.
-- **`ERROR` "SIWE is expired", or `AUTH_REQUIRED`** → the fast copy needs a new approval. Answer from KV (`LEGACY.md` §5), then ask for it with §1, at most once per conversation.
+- **The listings are complete, the kind isn't under `index-stale/`, and `n` equals `"count"`** → the index is in step for that kind: §5.
+- **Otherwise, including incomplete lists or missing index access**, answer from the original KV records (§5 of the calling guide). Do not request write access or rebuild an index for a read-only question.
 
 ## 5. Query
 

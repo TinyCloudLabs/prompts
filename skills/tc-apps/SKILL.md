@@ -2,7 +2,7 @@
 name: tc-apps
 description: Keep the owner's personal records and context (facts and preferences, decisions, handoffs between agents) in their own TinyCloud storage, organised into apps you create and extend as they go. Use when the owner asks you to log, record, track, add, look up, list or sum up something about their life, tells you to remember something about them, asks about something they told an agent before, or asks you to continue or pick up an earlier task, even if they don't mention TinyCloud. The owner approves any missing access through OpenKey; the agent runs every command and verifies saved records.
 metadata:
-  version: "0.4.5"
+  version: "0.5.0"
 ---
 
 > **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/skills/apps.md` and follow that text. Summaries drop the shell blocks you must run.
@@ -11,7 +11,7 @@ metadata:
 
 **CLI rule (stable `1.29.0`): start with §1 and run its block before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from §1 means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.29.0`, and stop. Any other older CLI: §1 prints `CLI_OLDER`; stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
 
-**Not onboarded yet? Onboard first for generic apps.** When a generic app access check returns `onboard-first`, fetch the onboarding guide raw with `curl -fsSL -H 'Accept: text/markdown' https://agents.tinycloud.xyz/onboarding` and follow it now, keeping the owner's original request. Ask the owner first in one line ("I need to set up TinyCloud here to finish this. OK?") and wait for their yes; onboarding tells you the rest. Then rerun that check and continue from its result. Health Log is the exception: always use its dedicated `agent-meal` profile and app-specific permission in `TINY-APPS.md`, even when onboarding is complete.
+**Not onboarded yet? Onboard first.** When an app access check returns `onboard-first`, fetch the onboarding guide raw with `curl -fsSL -H 'Accept: text/markdown' https://agents.tinycloud.xyz/onboarding` and follow it now, keeping the owner's original request. Ask the owner first in one line ("I need to set up TinyCloud here to finish this. OK?") and wait for their yes; onboarding tells you the rest. Then rerun that check and continue from its result.
 
 **What is and isn't secret:** a permission slip (a delegation or a grant file) and the code OpenKey shows after you approve are fine to paste, share and store. Private keys, session keys, the files in `~/.tinycloud`, API keys and secret values, and the part of a share link after `#` stay private. Full list: <https://agents.tinycloud.xyz/agent#what-is-and-isnt-secret>.
 
@@ -22,25 +22,15 @@ for d in "${CLAUDE_SKILL_DIR}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-ap
 curl -fsSL https://agents.tinycloud.xyz/skills/apps/CONTEXT.md
 ```
 
-**Meal, food, calorie, body-weight and recipe requests: catalog first.** If the owner asks to log or look up something in a catalog app's domain (`TINY-APPS.md` §1 lists them: meals, food, calories, body weight, recipes), STOP. Do not start any other sign-in or access request, including the per-app sign-in in §4. Read the catalog now and follow it, with these two shell calls in order; together they are the whole file:
+**Find the records before choosing a name.** After §1, read `TINY-APPS.md` for discovery, including existing installed apps. Use it for every personal-record request; the separate context instructions above are for agent memory, not a substitute for personal records.
 
 ```sh
-if [ -n "${CLAUDE_SKILL_DIR:-}" ] && [ -f "${CLAUDE_SKILL_DIR}/TINY-APPS.md" ]; then sed '/^## 4\. Logging/,$d' "${CLAUDE_SKILL_DIR}/TINY-APPS.md"; elif [ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps/TINY-APPS.md" ]; then sed '/^## 4\. Logging/,$d' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps/TINY-APPS.md"; elif [ -f "$HOME/.agents/skills/tc-apps/TINY-APPS.md" ]; then sed '/^## 4\. Logging/,$d' "$HOME/.agents/skills/tc-apps/TINY-APPS.md"; elif [ -f "$HOME/.local/share/tc-apps/skill/TINY-APPS.md" ]; then sed '/^## 4\. Logging/,$d' "$HOME/.local/share/tc-apps/skill/TINY-APPS.md"; else curl -fsSL https://agents.tinycloud.xyz/skills/apps/TINY-APPS.md | sed '/^## 4\. Logging/,$d'; fi
+if [ -n "${CLAUDE_SKILL_DIR:-}" ] && [ -f "$CLAUDE_SKILL_DIR/TINY-APPS.md" ]; then cat "$CLAUDE_SKILL_DIR/TINY-APPS.md"; elif [ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps/TINY-APPS.md" ]; then cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps/TINY-APPS.md"; elif [ -f "$HOME/.agents/skills/tc-apps/TINY-APPS.md" ]; then cat "$HOME/.agents/skills/tc-apps/TINY-APPS.md"; elif [ -f "$HOME/.local/share/tc-apps/skill/TINY-APPS.md" ]; then cat "$HOME/.local/share/tc-apps/skill/TINY-APPS.md"; else curl -fsSL https://agents.tinycloud.xyz/skills/apps/TINY-APPS.md; fi
 ```
 
-```sh
-if [ -n "${CLAUDE_SKILL_DIR:-}" ] && [ -f "${CLAUDE_SKILL_DIR}/TINY-APPS.md" ]; then sed -n '/^## 4\. Logging/,$p' "${CLAUDE_SKILL_DIR}/TINY-APPS.md"; elif [ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps/TINY-APPS.md" ]; then sed -n '/^## 4\. Logging/,$p' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps/TINY-APPS.md"; elif [ -f "$HOME/.agents/skills/tc-apps/TINY-APPS.md" ]; then sed -n '/^## 4\. Logging/,$p' "$HOME/.agents/skills/tc-apps/TINY-APPS.md"; elif [ -f "$HOME/.local/share/tc-apps/skill/TINY-APPS.md" ]; then sed -n '/^## 4\. Logging/,$p' "$HOME/.local/share/tc-apps/skill/TINY-APPS.md"; else curl -fsSL https://agents.tinycloud.xyz/skills/apps/TINY-APPS.md | sed -n '/^## 4\. Logging/,$p'; fi
-```
+If the instructions cannot be read in full, stop. Respect the client's file and tool permissions. Use only the selected `TC_BIN` from §1, never a bare `tc`.
 
-**Read installed skill files with the shell, never your client's file-read tool.** The skill folder is outside the project: Claude Code asks the owner before its file-read tool opens a file there, while a shell read goes ahead. A file over about 25 KB is read in parts, as above, so each output shows in full. If your client still saves an output to a file, read that saved file, not the skill.
-
-Sections 1 to 9 below apply only to a request that no catalog app owns (`TINY-APPS.md` §2). Which layout an app uses is decided by §1a.
-
-**For any request about the owner's data, read the catalog first:** use the two `TINY-APPS.md` shell calls above, unless you already ran them in this conversation.
-
-If a catalog app owns the domain, follow its fast path in `TINY-APPS.md`. Health Log checks only its dedicated `agent-meal` grant; never use an onboarding profile for Health Log. A live app-specific grant needs no new approval. Don't start the generic per-app sign-in (§4) for that request. Don't run a `tc` from the PATH; use the `TC_BIN` that §1 prints.
-
-An app is in one of two layouts, selected by §1a. **New layout:** records live in the owner's `applications` space under `xyz.tinycloud.tinyapps.<app>/`, with an app catalog and discovery entry. §3 reuses the selected onboarding profile when its current permissions cover the task; otherwise it checks an existing app-scoped profile for the same owner and host. Request only missing access. **Legacy mode:** records stay in `default` under `xyz.tinycloud.agent-data/`, through `LEGACY.md`, until the owner requests and verifies a move (§9). Never move or delete records merely to reuse a CLI.
+A generic app is in one of two layouts, selected by §1a. **New layout:** records live in the owner's `applications` space under `xyz.tinycloud.tinyapps.<app>/`, with an app catalog and discovery entry. §3 reuses the selected onboarding profile when its current permissions cover the task; otherwise it checks an existing app-scoped profile for the same owner and host. Request only missing access. **Legacy mode:** records stay in `default` under `xyz.tinycloud.agent-data/`, through `LEGACY.md`, until the owner requests and verifies a move (§9). Never move or delete records merely to reuse a CLI.
 
 Operator-set, never change or unset:
 - `TC_BIN`: the selected absolute TinyCloud CLI path. Without it, §1 uses the shared private CLI, then `tinycloud` on `PATH`. The same executable handles every layout. Never resolve a bare `tc`: it may be the Linux traffic-control tool.
@@ -48,19 +38,17 @@ Operator-set, never change or unset:
 - `TC_HOME`: the CLI profile store. Optional.
 - `TC_APPS_STATE`: this skill's state folder. Default `$HOME/.local/state/tc-apps`.
 
-Health Log never asks the owner for an address or timezone: the explicit owner's address is saved after sign-in. Use the page-saved timezone, then the saved host zone, then the host's local IANA zone, else UTC. Follow `TINY-APPS.md` for the account and clock guard before accessing meal rows.
-
 How to run the blocks:
 - Run each block as one shell tool call, exactly as written, after filling in the `'<…>'` values. Keep the single quotes. `<APP>` is the app's name: lowercase `a-z`, `0-9` and `-`, starting with a letter, such as `fitness`.
 - `<TC_BIN>` and `<STATE>` are the first two lines §1 prints, copied exactly. Keep the literal assignments before `umask 077` so clients can approve the actual executable. For generic app operations, copy `<APP_PROFILE>`, `<APP_HOST>` and `<APP_SPACE>` from §3 and use them unchanged for that request.
 - A command takes 4–10 s. A block that runs commands side by side (`xargs -P 8`) takes about as long as one. Wait up to 60 s.
 - Write files only through these blocks, never with a file-editing tool. Don't run `tinycloud` commands that aren't here.
 - The blocks that find this skill's own files look first in the folder that Claude Code fills in for this skill, including a plugin's; in other clients that first folder is empty and skipped. Run them as written.
-- Run §1 once per conversation, and §1a and §3 once per app per conversation.
+- Run §1 once per conversation. Repeat discovery per request and recheck access after any sign-in or approval.
 
 ## 0. Route the request
 
-The catalog in `TINY-APPS.md` decides the target. Use §1 to §9 only for domains no catalog app owns. Use only the selected profile and verified permissions; never read key or session files or arbitrarily choose another owner's profile. "Profile" here means the owner's CLI profile: the sign-in saved under a name such as `owner` or `agent-data`, and the files behind it. It never means an app's own records. Records an app calls "profile" (a Gene Keys profile, say) are ordinary records of that app: read and write them like any other.
+Use the owner’s matching records in place (`TINY-APPS.md`), including for questions and summaries. Use only the selected profile and verified permissions; never read key or session files or arbitrarily choose another owner's profile. "Profile" here means the owner's CLI profile: the sign-in saved under a name such as `owner` or `agent-data`, and the files behind it. It never means an app's own records. Records an app calls "profile" (a Gene Keys profile, say) are ordinary records of that app: read and write them like any other.
 
 ## 1. Read the paths and the time
 
@@ -88,7 +76,7 @@ fi
 ```
 
 It prints `<TC_BIN>`, `<STATE>`, `<NOW>`, `<UTC>` and the CLI version, one per line. If the selected path is `tc` (the legacy alias, which prints a notice on every call), the check uses the `tinycloud` beside it instead, when there is one.
-- `<NOW>` is this computer's local date, time and UTC offset, e.g. `2026-10-06T18:30+02:00`. Use it for "today", and for the time in an id, for generic apps. Health Log instead uses its validated owner timezone and fresh clock from `healthlog-context.mjs` (`TINY-APPS.md` §4).
+- `<NOW>` is this computer's local date, time and UTC offset, e.g. `2026-10-06T18:30+02:00`. Use it for "today", and for the time in an id, unless the owner or their verified data specifies another timezone.
 - `<UTC>` is the clock's time in UTC, from `date -u +%FT%TZ`, e.g. `2026-10-06T16:30:12Z`. It is what a record's `at` holds when the record is about right now. Never write a time from memory or an estimate: a time you didn't read from the clock or get from the owner is wrong. An id uses the local `<NOW>` and a "now" `at` uses UTC, on purpose: near local midnight the id's date and the `at` date can differ, and that is correct.
 - If no CLI is found, the check writes `~/.local/share/tinycloud/npx/tinycloud`, which runs the pinned CLI with `npx`, and uses it as `TC_BIN`.
 - `CLI_OLDER <version> <path>` (the block stops) → the CLI is older than `1.29.0`: stop and tell the owner what it printed.
@@ -96,7 +84,7 @@ It prints `<TC_BIN>`, `<STATE>`, `<NOW>`, `<UTC>` and the CLI version, one per l
 
 ## 1a. Which layout does this app use?
 
-Do this first for every app you are about to read or write, once per conversation, except `context`, which is always in the new layout (`CONTEXT.md`). `<APP>` is the app's name. It prints one word and creates no profile, grant or record. Without an installed skill it first fetches the published helpers into `<STATE>`; if that fails, stop and tell the owner:
+After discovery do this for each generic app you are about to read or write, once per conversation, except `context`, which is always in the new layout (`CONTEXT.md`). `<APP>` is the app's name. It prints one word and creates no profile, grant or record. Without an installed skill it first fetches the published helpers into `<STATE>`; if that fails, stop and tell the owner:
 
 ```sh
 for d in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps" "$HOME/.agents/skills/tc-apps"; do if [ -f "$d/layout.sh" ]; then sh "$d/layout.sh" '<APP>'; exit; fi; done
@@ -112,14 +100,14 @@ The CLI checks, in this order, and stops at the first that applies:
 3. The old catalog in `default` has the app's record, `xyz.tinycloud.agent-data/catalog/<APP>` → `legacy`.
 4. Otherwise → `new`.
 
-If step 2 or 3 cannot be read, it prints `ask` or `check-failed` instead of going on to the next step. Step 2 is skipped when this computer has no profile that can read `applications` (not onboarded yet). A computer that never signed in to the old place has nothing to read there, so step 3 ends in `new` for it. Step 3 prints `ask` only when an earlier sign-in for the old place expired or lacks the grant, or when step 2 was skipped and the old catalog holds the app. It runs with the CLI that §1 selected. If that CLI has no `kv list --all`, it lists the old catalog in one call, and if that listing says it was cut off, it prints `check-failed`.
+If the discovery entry or legacy catalog cannot be checked, the helper reports `ask` for missing access and `check-failed` for other failures, including incomplete listings. Neither means the app is absent.
 
 The output is the layout; use the same `<TC_BIN>` in either layout.
 - `legacy` → the app has records in `default` and no verified move exists on this computer. **Keep reading and writing the old layout exactly as before:** read `LEGACY.md` in full with the shell, `cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps/LEGACY.md"` (Claude Code) or `cat "$HOME/.agents/skills/tc-apps/LEGACY.md"` (Codex, OpenCode), and follow its §2 to §8, with `<TC_BIN>`. Request no new approval, create no new profile, and don't use §3 to §9 for this app. Once per conversation, tell the owner: "This app can move to its own folder: say "move my <APP> records" when you want it (nothing is deleted)." When the owner says it, follow §9. Until the move is verified, nothing about this app changes.
 - `new` → use §2 to §8 below with the same CLI. If the owner says they used this app before, with an earlier version on any computer, don't set it up as new. Request read-only access to the old catalog with the sign-in block under `ask` below, send its link as §4 says, and run §1a again.
-- `ask` → this computer has an earlier sign-in for the old place that is expired or lacks the grant, so it can't list the old catalog; or step 2 was skipped and the old catalog holds the app. **Never ask the owner whether the app is new or had earlier records:** their request is the go-ahead, and they can't know what an earlier version or another client stored.
-  - The request makes an app ("make me a Gene Keys app", "start a reading log"), or it is the setup guide's default `todos` record → use `new`.
-  - Otherwise (the owner means an app this computer can't find) → request read-only access to the old catalog with the start block below, which prints the approval link because `auth login` keeps waiting for the approval, and send that link as §4 says. When the owner says they approved, run the finish block after it; when it shows `"authenticated": true`, run §1a again. Write nothing until it prints `new` or `legacy`.
+- `ask` → access is unresolved. Never ask the owner whether the app is new. Check the selected profile first (§3 read-only); with no sign-in follow the onboarding rule, then repeat discovery. If the discovery entry is inaccessible, do not request legacy access to fix that: use only an already verified store, or explain which access is missing and stop. A scoped read of a known root needs no discovery-entry grant.
+  - When the old catalog needs checking, explain the read-only scope and use the start block below only with the owner's agreement. Do not replace a current session. Send the approval link as §4 says. After approval, run the finish block, verify the same owner and host, repeat discovery and run §1a again. Write nothing until it prints `new` or `legacy`.
+  - Only for a known newly created account with no prior data, or an explicitly authorized separate destination after explaining incomplete discovery, may you start a new layout without checking inaccessible history. Never use this exception for a failed read of the destination itself.
 
 ```sh
 TC_BIN='<TC_BIN>'; STATE='<STATE>'; umask 077
@@ -149,7 +137,7 @@ Only a verified receipt or the app's discovery entry switches the selected layou
 
 ## 2. How the records are organised
 
-Pick the app first: `<APP>` is its name, `<ID>` is `xyz.tinycloud.tinyapps.<APP>`, and every key of that app starts with `<ID>/`. The app names `catalog`, `index-stale`, `healthlog` and `recipes` are reserved, and a kind is never named `catalog` or `index-stale`. The app `context` is the owner's context: use it only as `CONTEXT.md` says.
+Pick the app first: `<APP>` is its name, `<ID>` is `xyz.tinycloud.tinyapps.<APP>`, and every key of that app starts with `<ID>/`. The app names `catalog` and `index-stale` are reserved, and a kind is never named `catalog` or `index-stale`. The app `context` is the owner's context: use it only as `CONTEXT.md` says.
 
 | Key (in the `applications` space) | Holds |
 |---|---|
@@ -199,13 +187,13 @@ Pick the app first: `<APP>` is its name, `<ID>` is `xyz.tinycloud.tinyapps.<APP>
 
 **Rules:**
 1. **Pick the app and the kind by their `about`, and keep kinds broad.**
-   - When `--write` returns `appEntries`, read the entries and catalogs that might fit (§5) and reuse the matching app's existing name. A profile without catalog-wide read access omits `appEntries`; use an app name the owner supplied or already established, or ask if the existing app is ambiguous. Never request broader access just to discover other apps.
+   - Reuse the app and kind found in discovery, regardless of spelling. When `--write` returns `appEntries`, check for new matches before creating anything. Omitted entries mean limited access, not an empty catalog.
    - Before writing to a kind, read its kind record: its `fields` are the record's field names.
    - Before creating a kind, read every kind record of the app, and extend the closest one with a new field or value (rule 3).
    - Name a kind for the category and put the specifics in fields: `session` with a `sport` field, not `run` and `bouldering`. The next sport is then a new value, not a new kind.
    - Make a new kind only when the records have a different shape, meaning other main fields, not just another subject. Running and bouldering share `session` (`sport`, `minutes`, `km`); strength exercises with `sets`, `reps` and `kg` are their own kind, like `lift` above.
    - Ask the owner only when two apps fit, or when nothing clearly fits and the request is ambiguous.
-   - Otherwise create what is missing and tell the owner in one line. Check §3 first; an app needs a new approval only for permissions not already granted.
+   - Only for a write, after discovery, create what is missing and tell the owner in one line. Check §3 first; an app needs a new approval only for permissions not already granted.
 2. **Catalog first.** Write a new app's catalog record and its first kind record, then its discovery entry, or a new kind record, before the first record that uses them.
 3. **New details become new fields.** When the owner gives a detail the kind doesn't have yet, add it to the kind's `fields` with "(added <date>)", then use it. Older records simply lack it.
 4. **Never rename a field or change its unit or meaning.** Add a new field instead. Convert the owner's units to the kind's (pounds to `kg`), and say so. If a kind truly has to change shape, raise its `v` and describe the old version under `history`; never rewrite old records to match.
@@ -230,11 +218,11 @@ The helper reads official CLI context and status, checks live primary and additi
 
 For `SPACE_NOT_HOSTED`, a new account may still be provisioning. Tell the owner, then repeat only the failed read after 5, 10, 20, 40 and 60 seconds, stopping on success. If still unavailable, report that storage is not ready and stop. Never invent an approval URL, request a broader grant, use `--replace-session`, or host a space to bypass that error.
 
-Do this when §3 or §8 sends you here, once per app. The block writes this app's request, creates its profile if it doesn't exist yet (`PROFILE_NOT_FOUND`), and asks OpenKey for approval with a short link. It is for an owner who is not onboarded (§3). It prints a link and waits for the approval; the owner approves on OpenKey and tells you. No code is needed, on every computer and for every agent.
+Use the returned profile, host, full space and owner. For `ready`, read the app and kind records with §5. For `grant-required` or `sign-in-required`, use §4 only for the selected target. For `onboard-first`, follow the rule at the top. Do not request write access for a lookup.
 
 When creating or updating an app, read its discovery entry `xyz.tinycloud.tinyapps.catalog/<APP>/entry` with §5. If missing after a verified migration, stop rather than recreating data. Otherwise follow §2's catalog-first rule. A read-only request for a known app uses that app's own catalog: it does not require catalog-wide discovery or another grant. Keep legacy apps in their old layout.
 
-Before writing, or using the fast copy, check the optional index with the same helper and `--sql --write`. This performs reads only; `grant-required` is information, not a reason to start another approval. `ready` with `indexPresent: true` selects `<INDEX_PROFILE>` for `SQL.md`. `ready` with `indexPresent: false` means no index exists yet. If an existing index's permissions have expired or are insufficient, write the KV record as requested and mark that kind stale (§6 and `SQL.md` §3); do not silently leave a trusted copy behind.
+Before writing check the optional index with the same helper and `--sql --write`. For a query check it with `--sql` only. This performs reads only; `grant-required` is information, not a reason to start another approval. `ready` with `indexPresent: true` selects `<INDEX_PROFILE>` for `SQL.md`. `ready` with `indexPresent: false` means no index exists yet. If an existing index's permissions have expired or are insufficient, write the KV record as requested and mark that kind stale (§6 and `SQL.md` §3); do not silently leave a trusted copy behind.
 
 ## 4. Request only missing access
 
@@ -329,8 +317,8 @@ To answer a question:
 - **List only the months the question covers.** Keep the keys whose id falls in the range and, for `per: time` kinds, whose slug matches. Then read only those.
 - **More than about 40 records**, or a question over many months:
   - If §3 showed the app's index `present`, answer from it (§7).
-  - Otherwise read the records here, in blocks of up to 40 keys, and answer. Then, in the same reply, ask for the fast copy (§7).
-- Say how many records your answer covers.
+  - Otherwise read the records here, in blocks of up to 40 keys, and answer. You may offer a fast copy (§7), but do not request extra access or create it unless the owner accepts.
+- Require complete lists and successful reads for a complete answer. Say how many records your answer covers and disclose any gaps.
 
 ## 6. Write
 
@@ -338,7 +326,7 @@ One record, in the app's own folder. The same block writes catalog records. Use 
 
 ```sh
 TC_BIN='<TC_BIN>'; umask 077
-"$TC_BIN" --profile '<APP_PROFILE>' --host '<APP_HOST>' kv put '<key>' --stdin --space '<APP_SPACE>' --if-none-match '*' --json <<'EOF'
+"$TC_BIN" --profile '<APP_PROFILE>' --host '<APP_HOST>' kv put '<key>' --stdin --space '<APP_SPACE>' --if-none-match '*' --json <<'EOF' &&
 <record>
 EOF
 "$TC_BIN" --profile '<APP_PROFILE>' --host '<APP_HOST>' kv get '<key>' --space '<APP_SPACE>' --json
@@ -347,10 +335,10 @@ EOF
 - Build `data` from the kind record you read in §3 in this conversation, by its `fields` names; if you didn't read it, read it now.
 - Always write the record through `--stdin` like this. Never pass it as an argument: it would be stored as text and read back as a string.
 - For several records, catalog records included, repeat the `kv put` command with its own `EOF` lines inside the block. Then add one `kv get` line for each key you wrote, after the last `EOF`.
-- `KV_ALREADY_EXISTS` → the key is taken. For a `per: time` id, add `-2`, `-3`. For a catalog record, another agent wrote it: read it fresh and extend it (§2 rule 7). For an item, read it before changing anything.
+- `KV_ALREADY_EXISTS` or an uncertain result → read the exact key first. If this operation already succeeded, don't write again. Add a suffix to a `per: time` id only for a distinct event. For a catalog conflict, reread the catalog and reuse or extend the matching kind (§2 rule 7). Stop if you can't tell whether a write happened.
 - A new app's first write also creates its discovery entry, `xyz.tinycloud.tinyapps.catalog/<APP>/entry` (§2), after the app record and the first kind record, with the same `--if-none-match '*'` block.
 - Report the values you read back, not the ones you sent.
-- **A key that already has a record** (§5 listed it): a new value for a `per: day` record is what the owner asked for. Write it without asking and without the flag, and tell them it replaced the earlier record. Change other existing records only when the owner asks.
+- For a requested change, read the current value, preserve unrelated fields and tell the owner what changed. Replace a daily value only for a kind defined as once per day. Ask if the replacement is ambiguous.
 
 An item's status changes (a todo is done, a goal is reached): write the record under the new state, with any new fields such as `"done":"2026-10-07"`, then delete the old key.
 
@@ -359,13 +347,19 @@ TC_BIN='<TC_BIN>'; umask 077
 "$TC_BIN" --profile '<APP_PROFILE>' --host '<APP_HOST>' kv put '<new key>' --stdin --space '<APP_SPACE>' --if-none-match '*' --json <<'EOF' &&
 <record>
 EOF
-"$TC_BIN" --profile '<APP_PROFILE>' --host '<APP_HOST>' kv get '<new key>' --space '<APP_SPACE>' --json &&
+"$TC_BIN" --profile '<APP_PROFILE>' --host '<APP_HOST>' kv get '<new key>' --space '<APP_SPACE>' --json
+```
+
+Only after comparing the read-back and confirming that the old key has not changed:
+
+```sh
+TC_BIN='<TC_BIN>'; umask 077
 "$TC_BIN" --profile '<APP_PROFILE>' --host '<APP_HOST>' kv delete '<old key>' --space '<APP_SPACE>' --json
 ```
 
 The old key is deleted only after the new record was written and read back. If the block stops before the delete, the old record is still there: report the error and don't delete it some other way. If the new key already exists (`KV_ALREADY_EXISTS`), the item is already in that state: read the new key, and delete the old one only when the new record is the one you meant to write.
 
-If an id shows up under two states, the later state in the kind's `states` wins; delete the other. Delete any other record only when the owner asks, with `kv delete` as above.
+If an id shows up under two states, count it only once and report conflicting data. Never delete on a read. Delete only at the owner's request.
 
 If §3 found an existing index, follow `SQL.md` §3 after every write, status change and delete. If it could not establish whether the copy is current, mark the changed kind stale using the app's KV access.
 
@@ -373,7 +367,7 @@ If §3 found an existing index, follow `SQL.md` §3 after every write, status ch
 
 An app's index keeps a copy of every record in `xyz.tinycloud.tinyapps.<APP>/index`, so questions over many records take one query. KV stays the source of truth. It is optional: reuse existing SQL grants and ask only for missing access.
 
-When an answer needed more than about 40 records and there is no usable index, first answer from the records you read. Then follow `SQL.md` §1. Reuse sufficient access without another screen; otherwise offer the missing permission once per conversation through the short approval link. The CLI retrieves approval automatically.
+For a read-only request without a usable index, answer from the originals. Only if the owner asks for the fast copy, follow `SQL.md` §1. Reuse sufficient access without another screen; otherwise offer the missing permission once per conversation through the short approval link. The CLI retrieves approval automatically.
 
 When talking to the owner, call it "a fast, searchable copy of your records". Never say "index", "SQL" or "database"; OpenKey's "Advanced details" name it, and the message tells them what they'll see there. If they don't approve, carry on without it: everything still works, only slower.
 
@@ -446,6 +440,6 @@ Deleting the entry, together with the receipt, is what flips the layout back: wh
 
 ## 10. Exit codes and owner lines
 
-Owner lines here are the shared ones, with `<what>` = "your <app> app" (for example "your Health Log app").
+Owner lines here are the shared ones, with `<what>` = "your <app> app" (for example "your reading app").
 
 {{std:errors}}

@@ -136,32 +136,10 @@ test("seven grant-request surfaces copy the CLI 1.16.0 pending block byte-for-by
     assert.equal(text.split(GRANT_PENDING_BLOCK).length - 1, 1, name);
   }
 });
-test("tc-apps catalog keeps request artifacts separate from the blocking app grant", () => {
-  const catalog = read("skills/tc-apps/TINY-APPS.md");
-  assert.match(catalog, /auth request --preset apps-agent --write --app xyz\.tinycloud\.sample\.healthlog --emit/);
-  assert.match(catalog, /`auth grant` in CLI `1\.29\.0` prints a short OpenKey link and waits until the owner approves it/);
-  assert.match(catalog, /Do not close stdin, hide stderr, or run it as a non-interactive one-shot shell call/);
-});
-
 test("onboarding describes the status lines emitted for exit 3", () => {
   const text = read("setup/onboarding.md");
   assert.match(text, /then the block prints its final status lines/);
   assert.doesNotMatch(text, /then the block prints one last line/);
-});
-
-test("the announcement tells the owner what to do when an app link has no code", () => {
-  const state = mkdtempSync(join(work, "announce-"));
-  try {
-    const result = spawnSync("sh", [join(root, "skills/tc-apps/announce.sh"), "healthlog"], {
-      encoding: "utf8",
-      env: { ...process.env, TC_APPS_STATE: state },
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /If OpenKey shows a code \(only the sign-in link does\), paste it back to me here in chat\. For an app-approval link, approve it, then tell me\./);
-    assert.doesNotMatch(result.stdout, /I'll finish setup after you send the code/);
-  } finally {
-    rmSync(state, { recursive: true, force: true });
-  }
 });
 
 test("the three owner lines and declined line are exact and have no pasted copy", () => {
@@ -257,8 +235,6 @@ const WORDING_EXCEPTIONS = {
   "skills/tc-publish/SKILL.md": "publish sign-in: the owner tells the agent when they have approved the link",
   "apps/tinychat/setup.md": "TinyChat's pack (authorize, then login --code)",
   "skills/tc-secrets/SKILL.md": "Secrets owner message asks the owner to say they are done after approving; no code",
-  "skills/tc-apps/announce.sh": "the older Health Log fallback's owner sign-in (init --name owner --paste)",
-  "skills/tc-apps/owner-grant.sh": "the older Health Log fallback's owner sign-in (init --name owner --paste)",
 };
 test("no stray \"tell me when you're done\" or \"send back the code\" outside the listed flows", () => {
   const found = new Set();
@@ -274,7 +250,6 @@ test("no stray \"tell me when you're done\" or \"send back the code\" outside th
     assert.doesNotMatch(read(path), DONE_WORDING, path);
     assert.doesNotMatch(read(path), CODE_WORDING, path);
   }
-  assert.doesNotMatch(read("skills/tc-apps/announce.sh"), DONE_WORDING);
 });
 
 // OpenKey's short code lasts 5 minutes: the pinned CLI's `auth login --help` ("five-minute single-use code")

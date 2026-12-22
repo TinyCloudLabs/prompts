@@ -189,8 +189,8 @@ const SKILLS = [
           "Need more than onboarding grants? Keep the selected owner, profile and host. Ask once with `tinycloud auth request --cap SPEC --grant --timeout 1s --no-popup --expiry 30d`. Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `\"changed\": true` means the grant is saved; `\"changed\": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid. See [AUTH.md](AUTH.md).",
         ],
         [
-          "Install a catalog app on the onboarding profile:\n\n1. `tinycloud apps install xyz.tinycloud.sample.healthlog` installs",
-          "Catalog installation requires `tinycloud.sql/schema` as well as the app's data permissions. The onboarding grant does not include that installation permission; obtain the app's required installation access before running this command:\n\n1. `tinycloud apps install xyz.tinycloud.sample.healthlog` installs",
+          /^## Pick up a user's apps$[\s\S]*?(?=^## Publish and share$)/m,
+          "## Pick up a user's apps\n\nFor personal records, follow [the Apps skill](https://agents.tinycloud.xyz/skills/apps.md). Reuse the owner's matching kinds and existing access. Discover installed apps with `tinycloud knowledge list`, then `tinycloud knowledge read APP_ID` and the relevant concepts. Verify their schema before using existing data in place. Never install an app or change its schema to log a record.\n\n",
         ],
         [
           "TinyCloud's agent guides use Node.js 22.20 or later. Check [release.json](release.json) for the CLI range this skill describes.",
@@ -203,6 +203,10 @@ const SKILLS = [
       ],
       "release.json": [['"cli": ">=1.0.0-beta.17 <2.0.0"', '"cli": ">=1.29.0 <2.0.0"']],
       "AUTH.md": [
+        [
+          /Creating, changing and dropping tables also needs `tinycloud\.sql\/schema`[^\n]*?Other apps get no schema grant, and the scope notice says so\./,
+          "A write preset can also include `tinycloud.sql/schema` on a catalog database. Review the actual scope. For personal records request just the missing actions with explicit `--cap` paths instead; do not request schema changes to save data.",
+        ],
         [
           /^Keep the user's existing profiles:[^\n]*$/m,
           "Keep the user's existing profiles and onboarding grant. Request only missing permissions with `tinycloud auth request --cap SPEC --grant --timeout 1s --no-popup --expiry 30d` (or `--manifest FILE --grant --timeout 1s --no-popup`). Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `\"changed\": true` means the grant is saved; `\"changed\": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid. Send live one-tap approval links only in your private chat with the owner, never on a plain card, post, board, ticket or inbox. No private chat? Stop and ask the owner to open one, without sending the link. For pending TinyCloud One Feed approval cards, use `--paste` (`https://openkey.so/delegate?…`) in a typed Feed `approval` card per https://agents.tinycloud.xyz/skills/feed.md; don't use `--paste` to bypass having no private chat for onboarding or initial setup.",
