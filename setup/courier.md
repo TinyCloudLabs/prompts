@@ -42,11 +42,11 @@ if [ "${TC_BIN+x}" = x ]; then
   [ -x "$TC_BIN" ] || { echo "TC_BIN_NOT_EXECUTABLE: $TC_BIN; binary left unchanged" >&2; exit 1; }
   TC="$TC_BIN"
 else
-  tc_courier_cli() { npx --prefix "$HOME" -y -p @tinycloud/cli@1.28.0 tinycloud "$@"; }
+  tc_courier_cli() { npx --prefix "$HOME" -y -p @tinycloud/cli@1.29.0 tinycloud "$@"; }
   TC=tc_courier_cli
 fi
 TC_VERSION=$("$TC" --version) || { echo "COURIER_CLI_FAILED: $TC" >&2; exit 1; }
-if printf '%s\n' "$TC_VERSION" | awk -F. -v p=1.28.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then echo "COURIER_CLI_VERSION: $TC reports $TC_VERSION; need 1.28.0 or newer; binary left unchanged" >&2; exit 1; fi
+if printf '%s\n' "$TC_VERSION" | awk -F. -v p=1.29.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then echo "COURIER_CLI_VERSION: $TC reports $TC_VERSION; need 1.29.0 or newer; binary left unchanged" >&2; exit 1; fi
 ```
 
 Keep the owner's original request and any incoming invitation URL exactly as supplied. Never ask for an owner key, hidden approval files, owner-run commands or hand-constructed grant JSON. Send approval and invitation URLs exactly as printed, only to their intended recipient.
@@ -59,7 +59,7 @@ Read and follow the Courier [`SKILL.md`](https://agents.tinycloud.xyz/skills/cou
 
 ## Check the CLI
 
-After reading the skill, use Node.js 20 or later. This block preserves a process or saved `TC_BIN`; otherwise it selects the pinned `npx` command. It checks CLI `1.28.0` or newer and that `courier --help` lists `connect` and `join`.
+After reading the skill, use Node.js 20 or later. This block preserves a process or saved `TC_BIN`; otherwise it selects the pinned `npx` command. It checks CLI `1.29.0` or newer and that `courier --help` lists `connect` and `join`.
 
 Run this in the same shell as the later commands:
 
@@ -78,11 +78,11 @@ if [ "${TC_BIN+x}" = x ]; then
   [ -x "$TC_BIN" ] || { echo "TC_BIN_NOT_EXECUTABLE: $TC_BIN; binary left unchanged" >&2; exit 1; }
   TC="$TC_BIN"
 else
-  tc_courier_cli() { npx --prefix "$HOME" -y -p @tinycloud/cli@1.28.0 tinycloud "$@"; }
+  tc_courier_cli() { npx --prefix "$HOME" -y -p @tinycloud/cli@1.29.0 tinycloud "$@"; }
   TC=tc_courier_cli
 fi
 TC_VERSION=$("$TC" --version) || { echo "COURIER_CLI_FAILED: $TC" >&2; exit 1; }
-if printf '%s\n' "$TC_VERSION" | awk -F. -v p=1.28.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then echo "COURIER_CLI_VERSION: $TC reports $TC_VERSION; need 1.28.0 or newer; binary left unchanged" >&2; exit 1; fi
+if printf '%s\n' "$TC_VERSION" | awk -F. -v p=1.29.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then echo "COURIER_CLI_VERSION: $TC reports $TC_VERSION; need 1.29.0 or newer; binary left unchanged" >&2; exit 1; fi
 COURIER_HELP=$("$TC" courier --help) || { echo "COURIER_CLI_FEATURES: $TC" >&2; exit 1; }
 for FEATURE in '  connect ' '  join '; do
   case "$COURIER_HELP" in *"$FEATURE"*) ;; *) echo "COURIER_CLI_FEATURES: missing $FEATURE; binary left unchanged" >&2; exit 1 ;; esac
@@ -96,7 +96,7 @@ export COURIER_LINK_ORIGIN='https://courier.tinycloud.xyz'
 
 If the owner included a room invitation (`https://courier.tinycloud.xyz/join?...#...`), run `join` before `connect`, room creation, or `list`. Put the exact original URL in `INVITATION_URL` without trimming, decoding, re-encoding, or dropping its `?` query or `#` fragment. Set it without expansion: in single quotes (`INVITATION_URL='<exact link>'`), refusing a link that contains a single quote, or read it from a file or stdin. Invite links carry a room-scoped capability (`tinycloud.courier/room.join`, scoped KV read/write, and SSE subscribe) plus the encrypted room metadata key, so `courier join` completes asynchronously through an RFC 9420 MLS External Commit with nobody else online and no web browser required. Join with a guest profile (`--profile guest`), not the owner's agent profile. Joining multiple room links on the same guest or agent profile preserves every previously joined room and pass.
 
-**Every invite link says which releases read it.** A link looks like `https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.28.0#...`. The query before `#` is not secret: `format` is the link format, and `courier` and `cli` are the first Courier and TinyCloud CLI releases that read it. You can read it yourself, and `courier join` checks it before it reads the part after `#`, makes any network call, or redeems a one-time code. When this CLI can't use the link, `join` exits `3` with `error[link-version]` and one line, and changes nothing:
+**Every invite link says which releases read it.** A link is about 200 characters and looks like `https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#k=...&t=...&a=...` (a room on your own node adds `&h=<node>`). Both `--anyone` and `--person` links have this form. The query before `#` is not secret: `format` is the link format, and `courier` and `cli` are the first Courier and TinyCloud CLI releases that read it. You can read it yourself, and `courier join` checks it before it reads the part after `#`, makes any network call, or redeems a one-time code. When this CLI can't use the link, `join` exits `3` with `error[link-version]` and one line, and changes nothing:
 
 - `This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Set INVITATION_URL to the invite link, then run: npx --prefix "$HOME" -y -p @tinycloud/cli@<cli> tinycloud courier join "$INVITATION_URL" --consent`: the link needs a newer CLI. Run the newer-CLI block below, which reuses the same `INVITATION_URL`.
 - `This invite needs a newer Courier.` followed by the same command with `latest`: the link names no newer CLI release. Tell the owner the line and ask the room manager for a fresh invite link.
@@ -116,6 +116,9 @@ Run it exactly as written without piping through `tail`, `head`, or a filter. Fo
 
 - **`NEXT: joined; continue.`:** the JSON line says `"joined": true` with the `room` id and name (`"already": true` when this profile was already in it). Read messages with `"$TC" courier read "$ROOM_ID" --profile "${COURIER_PROFILE:-guest}"`.
 - **`JOIN_EXIT 3`:** read stderr. `error[link-version]` carries one of the link lines above: for a newer CLI, run the newer-CLI block below. `error[needs-email-code]` means run the browserless email proof below, then this block again. `error[needs-wallet-signature]` means get the wallet's signature and join again with `--wallet-sig <signature>`.
+- **`JOIN_EXIT 1` with `error[inactive]`:** the invitation is no longer available or was turned off. Ask the room manager for a fresh invite link; do not switch to manual pairing.
+- **`JOIN_EXIT 1` with `error[damaged]`:** the link is incomplete or damaged. Ask for the whole link again, up to its last character, set `INVITATION_URL` to it, and run this block again.
+- **`JOIN_EXIT 1` with `error[unreachable]`:** the room's server could not be reached. Run this block again.
 - **`JOIN_EXIT <other>`:** read stderr for `error[code]` and report it. If the link expired, was addressed to another identity, or is from an older Courier version, ask the room manager for a fresh invite link.
 
 ### Invite needs a newer CLI
@@ -184,7 +187,7 @@ Run this when the requested command reports missing setup (`no-profile`, `unconn
 
 **If a link or profile is from an older Courier version:** the CLI says so in one line and names the next step. Set the same profile up again with `"$TC" courier connect --profile "$PROFILE" --reset` (without `--grant`): it sets aside the older connect request, keeps the session key and renames any older workspace file beside it, and your rooms stay on your node. Then send the new approval link as in step 1. You can also connect a fresh profile instead (`"$TC" courier connect --profile <new-profile>`) without disturbing other profiles. For an invite link from an older Courier version, ask the room manager for a fresh invite link (`"$TC" courier invite "$ROOM_ID" --anyone --profile owner`, or `--person <email|wallet>`).
 
-**1. Request the one Courier approval.** This creates or reuses the profile's Ed25519 session key in `$COURIER_HOME/profiles/<name>/session-key.json`, saves the connect status JSON in `$COURIER_HOME/connect-<name>.json`, and prints either `COURIER_ACTIVE` (already connected) or the OpenKey approval URL (`https://openkey.so/delegate?...`):
+**1. Request the one Courier approval.** This creates or reuses the profile's Ed25519 session key in `$COURIER_HOME/profiles/<name>/session-key.json`, saves the connect status JSON in `$COURIER_HOME/connect-<name>.json`, and prints either `COURIER_ACTIVE` (already connected) or the OpenKey approval URL. The URL is about 120 characters (`https://openkey.so/delegate?preset=courier-manager.1&did=...`) and the link itself does not expire. The approval lasts 30 days, which is also the most `connect --expiry` accepts:
 
 ```sh
 { set +x; } 2>/dev/null; umask 077
@@ -238,7 +241,7 @@ Courier is one of the exceptions in this shared table: `connect`, `join`, and ru
 
 ## Create rooms and invite participants
 
-From a connected Room Manager profile (`--profile owner`), create a room, remove a member, or issue an encrypted invitation URL (`https://courier.tinycloud.xyz/join?format=3&courier=0.15.0&cli=1.28.0#...`). Room names and member rosters are encrypted under the room metadata key.
+From a connected Room Manager profile (`--profile owner`), create a room, remove a member, or issue an encrypted invitation URL (`https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#...`). Room names and member rosters are encrypted under the room metadata key.
 
 ```sh
 "$TC" courier room create "Ops" --profile owner
