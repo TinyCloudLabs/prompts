@@ -169,7 +169,7 @@ For an invite made for an X account, when no valid stored credential is on disk 
 "$TC" courier credential acquire --x "$HANDLE" --profile "${COURIER_PROFILE:-guest}"
 ```
 
-It prints the text to post. Ask the invited person to post exactly that text from the invited account and to give you the link of the post. Don't post it yourself without their go-ahead. Put the link in `POST_URL`, in single quotes:
+It prints the text to post, and `composeUrl`: a ready X link that opens the post with that text in it. Pass both on. Ask the invited person to post exactly that text from the invited account and to give you the link of the post. Don't post it yourself without their go-ahead. Set `POST_URL` without expansion: in single quotes (`POST_URL='<exact link>'`), refusing a link that contains a single quote, or read it from a file or stdin:
 
 ```sh
 : "${TC:?Run the CLI preamble}" "${HANDLE:?X handle of the invited account, such as @alice}" "${POST_URL:?Ask the person for the link of the post}"
@@ -273,7 +273,7 @@ From a connected Room Manager profile (`--profile owner`), create a room, remove
 **Before creating an invite link, ask the owner** who the link is for, then pass exactly one of `--once`, `--for` and `--anyone`; `invite` with none or several of them exits `2`. Every link stops taking new joins at the `expiresAt` date printed:
 
 - **One-time link** (`--once`): works once, for the first person who joins with it, within 24 hours.
-- **One recipient** (`--for <who>`): works once, for them only, within 30 days. `<who>` is an email address, an X account (`x:@handle` or `x:<id>`), an Ethereum wallet (`0x...`, `did:pkh:eip155:...` or a mainnet ENS name), or one device (the `did:key` that its `courier id` prints).
+- **One recipient** (`--for <who>`): works once, for them only, within 30 days. `<who>` is an email address, an X account (`@handle`, `x:@handle` or `x:<id>`), an Ethereum wallet (`0x...`, `did:pkh:eip155:...` or a mainnet ENS name), or one device (the `did:key` that its `courier id` prints).
 - **Anyone with the link** (`--anyone`): reusable for 30 days, or until you turn it off with `courier invite off <inviteId>`; each guest receives their own room pass.
 
 ```sh
