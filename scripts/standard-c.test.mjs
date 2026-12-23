@@ -284,15 +284,15 @@ test("Courier setup guide and served skills align on rooms, watch, connect --gra
   }
   const guide = read("setup/courier.md");
   for (const want of [
-    "courier room create", "--person", "--webhook", "--wake", "--install-systemd", "--install-launchd",
-    "grant-renewal", "courier run-approved", "courier room remove", "--anyone", "needs-email-code", "needs-wallet-signature", "--wallet-sig", "a person's post that names nobody (`message`)",
+    "courier room create", "--once", "--for <who>", "--webhook", "--wake", "--install-systemd", "--install-launchd",
+    "grant-renewal", "courier run-approved", "courier room remove", "--anyone", "needs-email-code", "needs-x-proof", "needs-wallet-signature", "--wallet-sig", "courier id", "credential acquire --x", "--post-url", "a person's post that names nobody (`message`)",
     "tinycloud.courier/room.create", "tinycloud.courier/room.post", "tinycloud.courier/room.join",
     "tinycloud.hooks/subscribe", "COURIER_HOME", "credential acquire --email", "--code-stdin",
     "8-digit", "External Commit", "did:pkh:eip155", "encrypted MLS vault", "older Courier version", "fresh invite link", "--reset",
-    "https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#...",
-    "https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#k=...&t=...&a=...",
+    "https://courier.tinycloud.xyz/join?format=5&courier=0.18.0&cli=1.30.0#...",
+    "https://courier.tinycloud.xyz/join?format=5&courier=0.18.0&cli=1.30.0#k=...&t=...&a=...&x=...",
     "https://openkey.so/delegate?preset=courier-manager.1&did=...", "the most `connect --expiry` accepts",
-    "error[inactive]", "error[damaged]", "error[unreachable]",
+    "error[expired]", "error[used]", "error[off]", "error[inactive]", "error[wrong-device]", "error[damaged]", "error[unreachable]",
     'This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Set INVITATION_URL to the invite link, then run: npx --prefix "$HOME" -y -p @tinycloud/cli@<cli> tinycloud courier join "$INVITATION_URL" --consent',
     "This link is from an older Courier version. Ask for a new invite.",
     "${EMAIL_CODE:?Ask the person for the 8-digit code}", "INVITATION_URL='<exact link>'", "### Invite needs a newer CLI", "strictly higher", "tinycloud.courier/room.remove", "tinycloud.courier/invite.issue", "tinycloud.courier/agent.add", "tinycloud.courier/room.admit",
@@ -301,8 +301,10 @@ test("Courier setup guide and served skills align on rooms, watch, connect --gra
   }
   assert.match(guide, /zero extra approvals/i, "setup/courier.md: missing zero extra approvals note");
   for (const [surface, text] of [["setup/courier.md", guide], ["_site/skills/courier/SKILL.md", read("_site/skills/courier/SKILL.md")]]) {
-    assert.equal(/format=[0-3]&/.test(text), false, `${surface}: only format-4 invite links`);
+    assert.equal(/format=[0-3]&/.test(text), false, `${surface}: no older invite links`);
   }
+  assert.equal(/format=[0-4]&/.test(guide), false, "setup/courier.md: only format-5 invite links");
+  assert.doesNotMatch(guide, /--person|--role|mode: "person"/, "setup/courier.md: no removed invite options");
   assert.equal(/optionally `tinycloud\.courier\/room\.remove`/.test(guide), false, "setup/courier.md: Room Manager requests all six abilities");
   assert.doesNotMatch(guide, /courier invite[^\n]*--consent|^\s*--consent \\\n\s*--profile "\$\{COURIER_PROFILE:-owner\}"/m, "setup/courier.md: invite takes no --consent");
   assert.equal(guide.includes("courier.tinycloud.xyz/c/"), false, "setup/courier.md: invite links use /join?...#...");
