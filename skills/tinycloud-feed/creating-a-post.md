@@ -424,7 +424,11 @@ Read and fix the warnings, then publish the corrected card with a new `cardId`, 
 
 To withdraw a card without replacing it: `tinycloud --profile 'feed-<TOKEN>' feed withdraw --agent '<TOKEN>' --card '<cardId>'`. It publishes a closed, expired revision: TinyCloud One files the card under Expired and stops asking. If the owner answers an older copy of the card, that answer is accepted. Withdrawing it again changes nothing.
 
-Publish a card once. Apart from a withdrawal, the only new revision you publish is one that adds a reply (§7). Don't edit a card to show progress, that it's done, or anything you learned since; record the outcome (§7) and post a new `update` card instead. A new revision with any other change is a new question: TinyCloud One drops the owner's answer and asks again.
+If the owner answered one of your open `decision` cards somewhere other than the Feed, close it with that answer: `tinycloud --profile 'feed-<TOKEN>' feed answered --agent '<TOKEN>' --card '<cardId>' --choice '<choiceId>' --where '<place>'`. `--where` names where they answered, such as `Agent Civ`. If they used their own words, write those in `answer.txt` and use `--text "$(cat answer.txt)"` instead of `--choice`. Add `--at <time>`, in UTC, for when they answered. TinyCloud One stops asking and shows the card in History as Answered, saying that you reported it. Report only an answer the owner really gave: never guess one or choose for them. If the output has `answeredInFeed`, the owner already answered in the Feed: nothing was written, and that is the answer to act on (§7). Running the same command again changes nothing; a different answer is refused. It doesn't work on a typed card, such as an approval.
+
+Which to use: `feed answered` when the owner answered somewhere else, `feed withdraw` when nobody answered and you no longer need the answer.
+
+Publish a card once. Apart from a withdrawal, the only new revisions are the one `feed answered` makes and one that adds a reply (§7). Don't edit a card to show progress, that it's done, or anything you learned since; record the outcome (§7) and post a new `update` card instead. A new revision with any other change is a new question: TinyCloud One drops the owner's answer and asks again.
 
 ## 7. Wait for the owner, then handle what they send
 
