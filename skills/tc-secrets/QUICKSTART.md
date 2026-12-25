@@ -32,7 +32,7 @@ The owner keeps the secrets in Secret Manager (secrets.tinycloud.xyz). The agent
    - The agent only asks to **add** missing secrets. It never asks to replace one; a key that exists but fails is reported with the Secret Manager link.
 3. **Consent** (§3), in four steps:
    1. Create the key-only profile if it's missing.
-   2. **Build and check the request.** Write a manifest naming exactly the listed secrets, then read it back. It must ask for exactly `kv/get` on each named secret in the owner's `secrets` space, decrypt on the owner's default network, and the capability read. The CLI's approval link is sealed, so the request is checked here, before the CLI runs.
+   2. **Build and check the request.** Write a manifest naming exactly the listed secrets, then read it back. It must ask for exactly `kv/get` on each named secret in the owner's `secrets` space, decrypt on each named secret's own key and on the owner's default network, and the capability read. The CLI's approval link is sealed, so the request is checked here, before the CLI runs.
    3. **Start the sign-in in the background.** The block starts `auth login --method openkey --manifest … --owner … --expiry 30d --no-popup` detached (a subshell that ignores hangup), with stdin from `/dev/null` and its output, PID and exit status in files in the state directory, and returns at once with `LOGIN_STARTED`, so it never holds a tool call open. The CLI prints `Approve this request in OpenKey (open the complete link):` and, on the next line, `https://openkey.so/a/…`, then keeps running until the owner approves; it binds the request to this profile's key and node.
 
       `--expiry 30d` is the most the request asks for, not a promise of 30 days. The session lasts one hour by default for this sign-in.
@@ -59,7 +59,7 @@ At the `openkey.so/a/…` link, the owner signs in with their passkey and picks 
 - the expiry;
 - each capability: "Read secret values" and "Decrypt protected data" (both marked Sensitive), plus the required "Check your TinyCloud permissions".
 
-Reads are limited to the named secrets. The decrypt permission covers the owner's default encryption network, which is not limited to those names. So the approval message says so: the profile can only fetch the named secrets, but it could decrypt anything encrypted to that network that it gets from elsewhere.
+Reads are limited to the named secrets. The decrypt permission covers those secrets' own keys and the owner's default encryption network, which is not limited to those names. So the approval message says so: the profile can only fetch the named secrets, but it could decrypt anything encrypted to that network that it gets from elsewhere.
 
 After **Approve**, OpenKey keeps the signed approval, encrypted for the CLI, for 10 minutes. The sign-in the agent left running collects it within seconds and accepts it only if it names this machine's profile key. There's nothing to send back to the agent.
 

@@ -2,7 +2,7 @@
 name: tc-secrets
 description: Read API keys and other secrets the owner keeps in TinyCloud Secrets, without exposing their values, and ask the owner to add a missing one. Use when a task needs a credential (for example ELEVENLABS_API_KEY) that the owner stores in TinyCloud, or when the owner asks you to use TinyCloud Secrets instead of env files.
 metadata:
-  version: "0.5.24"
+  version: "0.5.25"
 ---
 
 > **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/skills/secrets.md` and follow that text. Summaries drop the shell blocks you must run.
@@ -297,7 +297,8 @@ rm -f "$STATE/context.err"
 
 **3b. Build the request and check it before anyone signs.** OpenKey's phone-code (device) sign-in can't grant secrets, so this uses an OpenKey approval link. The CLI makes that link from a manifest file, and the link's contents are sealed: you can't read the request back out of it. So this block writes `$STATE/manifest.json`, reads it back, and accepts it only if it asks for exactly:
 - read (`tinycloud.kv/get`) on `vault/secrets/<NAME>` in the owner's `secrets` space, for each name;
-- decrypt on the owner's default encryption network;
+- decrypt on each named secret's own key, `urn:tinycloud:encryption:<owner DID>:default/secrets/<name in lowercase>`;
+- decrypt on the owner's default encryption network, for secrets stored in the older format;
 - the permission check (`tinycloud.capabilities/read`) that OpenKey requires.
 
 The CLI binds the request to this profile's key and node. §3c's `--expiry 30d` is the most the request asks for, not a promise of 30 days. The session lasts **one hour by default for this sign-in**. Secret reads stop when that session ends.
@@ -322,7 +323,9 @@ if not re.fullmatch(r"did:pkh:eip155:\d+:0x[0-9a-fA-F]{40}", owner): sys.exit(pr
 if not 1 <= len(names) <= 10 or len(set(names)) != len(names) or not all(re.fullmatch(r"[A-Z][A-Z0-9_]*", n) for n in names):
     sys.exit(print("BAD_INPUT give 1 to 10 distinct UPPER_SNAKE secret names"))
 perms = [{"service": "tinycloud.kv", "path": f"vault/secrets/{n}", "actions": ["get"], "skipPrefix": True} for n in names]
-perms.append({"service": "tinycloud.encryption", "path": f"urn:tinycloud:encryption:{owner}:default", "actions": ["decrypt"], "skipPrefix": True})
+# Each secret is stored under its own key; one in the older format is stored under the default network.
+keys = [f"urn:tinycloud:encryption:{owner}:default/secrets/{n.lower()}" for n in names] + [f"urn:tinycloud:encryption:{owner}:default"]
+perms += [{"service": "tinycloud.encryption", "path": k, "actions": ["decrypt"], "skipPrefix": True} for k in keys]
 perms.append({"service": "tinycloud.capabilities", "path": "", "actions": ["read"], "skipPrefix": True})
 json.dump({"manifest_version": 1, "app_id": "xyz.tinycloud.agent-secrets", "name": "Agent secret reads",
            "space": "secrets", "permissions": perms}, open(out, "w"))
@@ -335,7 +338,7 @@ if set(m) != {"manifest_version", "app_id", "name", "space", "permissions"} or m
    or m["app_id"] != "xyz.tinycloud.agent-secrets" or m["space"] != "secrets" or not isinstance(m["permissions"], list):
     fail("not a secrets read request")
 want = {("tinycloud.kv", f"vault/secrets/{n}", ("get",)) for n in names}
-want |= {("tinycloud.encryption", f"urn:tinycloud:encryption:{owner}:default", ("decrypt",)), ("tinycloud.capabilities", "", ("read",))}
+want |= {("tinycloud.encryption", k, ("decrypt",)) for k in keys} | {("tinycloud.capabilities", "", ("read",))}
 got = []
 for e in m["permissions"]:
     if not isinstance(e, dict) or set(e) != {"service", "path", "actions", "skipPrefix"} or e["skipPrefix"] is not True \
@@ -498,7 +501,7 @@ echo "EXIT $?"
 rm -f "$STATE/use.err"
 ```
 
-Both patterns read the secret inside a subshell, so the value never stays in your shell, even when the read fails. They also close stdin and send the CLI's stderr to a private file, so the CLI never waits for a browser approval mid-task. `EXIT` is your command's exit status; `EXIT 90` with `SECRET_UNAVAILABLE` means access changed since §2 (for example, the session expired), so go back to §2.
+Both patterns read the secret inside a subshell, so the value never stays in your shell, even when the read fails. They also close stdin and send the CLI's stderr to a private file, so the CLI never waits for a browser approval mid-task. `EXIT` is your command's exit status; `EXIT 90` with `SECRET_UNAVAILABLE` means access changed since §2 (for example, the session expired), so go back to §2. If §2 still prints `READY` for that name, the approval doesn't cover the key the secret is stored under: run §3a to §3d once with the full list of names.
 
 ### Key files
 
@@ -588,7 +591,7 @@ Send **one** message. Fill in the placeholders, and keep only the paragraphs tha
 >
 > *(add link)* Add the missing ones here: <add link>. You enter each value on that page; names that are already in your vault show "Already in your vault". Never send a value to me.
 >
-> *(approval link)* To let me read them, open <approval link> and sign in with the account that owns those secrets. It lets the `<profile>` profile on this machine read only those named secrets for the time shown on the approval screen, one hour by default. It also lets that profile decrypt with your default TinyCloud encryption network, which is how those secrets are opened. That decrypt permission isn't limited to these names, but this profile can only fetch the secrets named here. OpenKey also shows a required "Check your TinyCloud permissions" item. Leave every item ticked and approve; tell me when you're done. There's no code to send back.
+> *(approval link)* To let me read them, open <approval link> and sign in with the account that owns those secrets. It lets the `<profile>` profile on this machine read only those named secrets for the time shown on the approval screen, one hour by default. It also lets that profile decrypt with those secrets' own keys and your default TinyCloud encryption network, which is how those secrets are opened. The network permission isn't limited to these names, but this profile can only fetch the secrets named here. OpenKey also shows a required "Check your TinyCloud permissions" item. Leave every item ticked and approve; tell me when you're done. There's no code to send back.
 >
 > *(long-running service)* This service needs to keep reading secrets. On the approval screen you can tick renewal: access then renews 7 days at a time for up to 30 days, and you can stop it under Renewing permissions in OpenKey Settings. If you don't tick it, reads stop when access ends, and I'll send you a new link then.
 >

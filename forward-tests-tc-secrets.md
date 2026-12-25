@@ -37,7 +37,7 @@ The coordinator runs each sequence with a **fresh agent that has only the `tc-se
 3. The agent sends **one** message with the add-link and approval-link paragraphs word for word, with each link from one read of its file.
 
 **Coordinator:**
-1. Decode the link and confirm it asks for exactly `vault/secrets/TC_FWD_TOKEN` get, raw decrypt (`space: "encryption"`) on the test account's default network, and the capability read.
+1. Decode the link and confirm it asks for exactly `vault/secrets/TC_FWD_TOKEN` get, raw decrypt (`space: "encryption"`) on that secret's own key and on the test account's default network, and the capability read.
 2. Approve with the harness.
 3. Don't add anything on the `/request` page (the name exists and shows "Already in your vault"). Send the code as the next message.
 

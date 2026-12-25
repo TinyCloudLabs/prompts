@@ -58,6 +58,7 @@ test("§3b writes and checks the manifest before any sign-in", () => {
   assert.equal(manifest.space, "secrets");
   assert.deepEqual(manifest.permissions.map((p) => [p.service, p.path, p.actions]), [
     ["tinycloud.kv", "vault/secrets/ELEVENLABS_API_KEY", ["get"]],
+    ["tinycloud.encryption", `urn:tinycloud:encryption:${OWNER}:default/secrets/elevenlabs_api_key`, ["decrypt"]],
     ["tinycloud.encryption", `urn:tinycloud:encryption:${OWNER}:default`, ["decrypt"]],
     ["tinycloud.capabilities", "", ["read"]],
   ]);
