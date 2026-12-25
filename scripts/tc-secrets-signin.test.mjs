@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
@@ -86,6 +86,20 @@ for (const shell of ["bash", "sh"]) test(`§3c detaches the sign-in and returns 
   await until(() => rc(w) === "0");
   assert.equal(sh("3d", w.env, shell), "SIGNED_IN expires 2026-12-01T00:00:00.000Z declined []");
   for (const file of ["login.out", "login.err", "login.rc", "login.pid", "approve.url"]) assert.ok(!existsSync(join(w.state, file)), file);
+});
+
+test("§3c reports a sign-in whose detached process never ran, and §3d doesn't stay at STARTING", () => {
+  const w = fresh();
+  sh("3b", w.env);
+  const bin = join(w.home, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "setsid"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });   // stands in for a shell that drops the detached process
+  assert.equal(sh("3c", { ...w.env, PATH: `${bin}:${w.env.PATH}` }), "LOGIN_NOT_STARTED");
+  assert.ok(!existsSync(join(w.home, "args")), "the CLI never ran");
+  assert.equal(sh("3d", w.env), "STARTING");
+  const old = new Date(Date.now() - 11000);
+  utimesSync(join(w.state, "login.pid"), old, old);
+  assert.equal(sh("3d", w.env), "LOGIN_STOPPED");
 });
 
 test("§3d refuses any printed link that is not a sealed openkey.so/a/ link, and stops the sign-in", async () => {

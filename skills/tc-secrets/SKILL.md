@@ -2,7 +2,7 @@
 name: tc-secrets
 description: Read API keys and other secrets the owner keeps in TinyCloud Secrets, without exposing their values, and ask the owner to add a missing one. Use when a task needs a credential (for example ELEVENLABS_API_KEY) that the owner stores in TinyCloud, or when the owner asks you to use TinyCloud Secrets instead of env files.
 metadata:
-  version: "0.5.23"
+  version: "0.5.24"
 ---
 
 > **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/skills/secrets.md` and follow that text. Summaries drop the shell blocks you must run.
@@ -380,11 +380,12 @@ else
       --owner "$TC_OWNER_DID" $LIFE --no-popup
   ) < /dev/null > /dev/null 2>&1 &
   i=0; while [ ! -s "$STATE/login.pid" ] && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done   # the detached sh has started in its own session once it has recorded its PID
-  echo LOGIN_STARTED
+  if [ -s "$STATE/login.pid" ]; then echo LOGIN_STARTED; else echo LOGIN_NOT_STARTED; fi
 fi
 ```
 
 - `LOGIN_STARTED` → run §3d a few seconds later.
+- `LOGIN_NOT_STARTED` → the background process didn't start, so no sign-in is running and there is no link. Run §3c once more. If it prints this again, stop: tell the operator this shell can't keep a background process running.
 - `LOGIN_ALREADY_RUNNING` → a sign-in from an earlier start is still running; it changes nothing. Run §3d.
 - `NO_MANIFEST` → run §3b first.
 
@@ -395,7 +396,7 @@ fi
 STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
 
 python3 - "$STATE" <<'PY'
-import json, os, re, signal, subprocess, sys
+import json, os, re, signal, subprocess, sys, time
 st = sys.argv[1]
 def read(n):
     try: return open(os.path.join(st, n), errors="replace").read()
@@ -405,7 +406,9 @@ def clean(keep_url):
         try: os.remove(os.path.join(st, n))
         except OSError: pass
 err, rc, pid = read("login.err"), read("login.rc").strip(), read("login.pid").strip()
-if not rc and pid == "" and os.path.exists(os.path.join(st, "login.pid")): sys.exit(print("STARTING"))
+# An empty login.pid is a start still in progress; after 10 seconds, it is one that never ran.
+if not rc and pid == "" and os.path.exists(os.path.join(st, "login.pid")):
+    sys.exit(print("STARTING" if time.time() - os.path.getmtime(os.path.join(st, "login.pid")) < 10 else "LOGIN_STOPPED"))
 def is_login(p):
     try: return p.isdigit() and all(s in subprocess.run(["ps", "-p", p, "-o", "args="], capture_output=True, text=True).stdout for s in ("auth login", f"--manifest {st}/manifest.json"))
     except OSError: return False
