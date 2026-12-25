@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { compatible } from "./install-cli.mjs";
 
@@ -25,6 +28,25 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
     assert.match(text, /If the owner answers an older copy of the card, that answer is accepted/);
     assert.match(text, /Withdrawing it again changes nothing/);
     assert.match(text, /Apart from a withdrawal, the only new revision/);
+  });
+
+  test(`${path} uses feed answered only on a CLI that has it`, (t) => {
+    const [, check] = text.match(/```sh\n(if tinycloud feed answered --help[^\n]*)\n```/) ?? [];
+    assert.ok(check, "the check for feed answered");
+    const work = mkdtempSync(join(tmpdir(), "feed-answered-"));
+    t.after(() => rmSync(work, { recursive: true, force: true }));
+    const cli = join(work, "tinycloud");
+    const run = (command) => spawnSync("sh", ["-c", command], { encoding: "utf8", env: { ...process.env, HOME: work, TC_HOME: work, PATH: `${work}:${process.env.PATH}` } });
+    // The CLI this repository installs, whichever release that is.
+    symlinkSync(fileURLToPath(new URL("../node_modules/.bin/tinycloud", import.meta.url)), cli);
+    const has = /^ +answered /m.test(run("tinycloud feed --help").stdout);
+    assert.equal(run(check).stdout, has ? "has feed answered\n" : "no feed answered: use feed withdraw\n");
+    rmSync(cli);
+    // CLI 1.29.7 has no such command: it prints the help of `feed` and exits 0. A CLI that has it names it.
+    for (const [usage, line] of [["feed [options] [command]", "no feed answered: use feed withdraw\n"], ["feed answered [options]", "has feed answered\n"]]) {
+      writeFileSync(cli, `#!/bin/sh\necho 'Usage: tinycloud ${usage}'\n`, { mode: 0o700 });
+      assert.equal(run(check).stdout, line);
+    }
   });
 
   test(`TC-2205: ${path} preserves editable choices and their answer text`, () => {
