@@ -503,7 +503,7 @@ echo "EXIT $?"
 rm -f "$STATE/use.err"
 ```
 
-Both patterns read the secret inside a subshell, so the value never stays in your shell, even when the read fails. They also close stdin and send the CLI's stderr to a private file, so the CLI never waits for a browser approval mid-task. `EXIT` is your command's exit status; `EXIT 90` with `SECRET_UNAVAILABLE` means access changed since §2 (for example, the session expired), so go back to §2. If §2 still prints `READY` for that name, the approval doesn't cover the key the secret is stored under: run §3a to §3d once with the full list of names.
+Both patterns read the secret inside a subshell, so the value never stays in your shell, even when the read fails. They also close stdin and send the CLI's stderr to a private file, so the CLI never waits for a browser approval mid-task. `EXIT` is your command's exit status; `EXIT 90` with `SECRET_UNAVAILABLE` means the read failed, so go back to §2. If §2 still prints `READY` for that name, read it once more: the first read may have timed out. If it fails again, the approval may not cover the key the secret is stored under: run §3a to §3d once with the full list of names. If the read still fails after that, stop and report it.
 
 ### Key files
 
