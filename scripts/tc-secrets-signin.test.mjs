@@ -103,6 +103,35 @@ for (const shell of ["bash", "sh"]) test(`§3c reports a sign-in whose detached 
   assert.equal(sh("3d", w.env, shell), "LOGIN_STOPPED");
 });
 
+for (const shell of ["bash", "sh"]) test(`§3c names a missing CLI and starts nothing (${shell})`, () => {
+  const w = fresh();
+  sh("3b", w.env, shell);
+  assert.equal(sh("3c", { ...w.env, TC_BIN: join(w.home, "missing") }, shell), "NO_CLI — run §1 first");
+  assert.ok(!existsSync(join(w.state, "login.pid")));
+});
+
+for (const shell of ["bash", "sh"]) test(`§3c cancels a start that comes too late, so a retry runs one sign-in (${shell})`, async () => {
+  const w = fresh();
+  sh("3b", w.env, shell);
+  const bin = join(w.home, "bin");
+  mkdirSync(bin);
+  // Starts the detached process only once the test says so, after §3c has stopped waiting; records that it ran.
+  writeFileSync(join(bin, "setsid"), `#!/bin/sh\ni=0; while [ ! -e "$HOME/late" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done\n"$@"\necho done > "$HOME/late-ended"\n`, { mode: 0o755 });
+  const counted = join(w.home, "counted");
+  writeFileSync(counted, `#!/bin/sh\necho start >> "$HOME/starts"\nexec "$HOME/tinycloud" "$@"\n`, { mode: 0o755 });
+  const env = { ...w.env, TC_BIN: counted };
+  assert.equal(sh("3c", { ...env, PATH: `${bin}:${env.PATH}` }, shell), "LOGIN_NOT_STARTED");
+  assert.equal(sh("3c", env, shell), "LOGIN_STARTED");
+  writeFileSync(join(w.home, "late"), "");
+  await until(() => existsSync(join(w.home, "late-ended")));
+  await until(() => sh("3d", env, shell).startsWith("APPROVAL_READY"));
+  assert.equal(sh("3c", env, shell), "LOGIN_ALREADY_RUNNING — run §3d");
+  writeFileSync(join(w.home, "approved"), "");
+  await until(() => rc(w) === "0");
+  assert.equal(sh("3d", env, shell), "SIGNED_IN expires 2026-12-01T00:00:00.000Z declined []");
+  assert.equal(readFileSync(join(w.home, "starts"), "utf8"), "start\n", "one sign-in ran");
+});
+
 test("§3d refuses any printed link that is not a sealed openkey.so/a/ link, and stops the sign-in", async () => {
   for (const url of ["https://openkey.so/delegate?did=did:key:z6Mk&permissions=e30", "https://openkey.so/a/abc123", "https://openkey.so.evil.example/a/abc#k"]) {
     const w = fresh();

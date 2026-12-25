@@ -2,7 +2,7 @@
 name: tc-secrets
 description: Read API keys and other secrets the owner keeps in TinyCloud Secrets, without exposing their values, and ask the owner to add a missing one. Use when a task needs a credential (for example ELEVENLABS_API_KEY) that the owner stores in TinyCloud, or when the owner asks you to use TinyCloud Secrets instead of env files.
 metadata:
-  version: "0.5.25"
+  version: "0.5.26"
 ---
 
 > **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/skills/secrets.md` and follow that text. Summaries drop the shell blocks you must run.
@@ -373,24 +373,26 @@ if [ "$LONG_RUNNING" = yes ]; then LIFE='--expiry 7d --renew 30d'; else LIFE='--
 P=$(cat "$STATE/login.pid" 2>/dev/null)
 if [ -n "$P" ] && [ ! -s "$STATE/login.rc" ] && ps -p "$P" -o args= 2>/dev/null | grep -F -- 'auth login' | grep -qF -- "--manifest $STATE/manifest.json"; then echo "LOGIN_ALREADY_RUNNING — run §3d"
 elif [ ! -s "$STATE/manifest.json" ]; then echo "NO_MANIFEST — run §3b first"
+elif [ ! -x "$(command -v "$TC_BIN")" ]; then echo "NO_CLI — run §1 first"
 else
   : > "$STATE/login.out"; : > "$STATE/login.err"; : > "$STATE/login.rc"
-  : > "$STATE/login.pid"
+  : > "$STATE/login.pid"; : > "$STATE/login.go"   # whoever moves login.go first decides: the detached sh starts the sign-in, or this block cancels it
   S=; command -v setsid > /dev/null 2>&1 && S=setsid
   ( trap '' HUP
-    exec $S sh -c 'echo $$ > "$0.pid"; trap "kill \$c" TERM; env -u TC_PRIVATE_KEY "$@" < /dev/null > "$0.out" 2> "$0.err" & c=$!; wait $c; echo $? > "$0.rc"' \
+    exec $S sh -c 'mv "$0.go" "$0.pid" 2> /dev/null || exit; echo $$ > "$0.pid"; trap "kill \$c" TERM; env -u TC_PRIVATE_KEY "$@" < /dev/null > "$0.out" 2> "$0.err" & c=$!; wait $c; echo $? > "$0.rc"' \
       "$STATE/login" "$TC_BIN" --profile "$PROFILE" auth login --method openkey --manifest "$STATE/manifest.json" \
       --owner "$TC_OWNER_DID" $LIFE --no-popup
   ) < /dev/null > /dev/null 2>&1 &
   i=0; while [ ! -s "$STATE/login.pid" ] && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done   # the detached sh has started in its own session once it has recorded its PID
-  if [ -s "$STATE/login.pid" ]; then echo LOGIN_STARTED; else echo LOGIN_NOT_STARTED; fi
+  if [ -s "$STATE/login.pid" ] || ! mv "$STATE/login.go" "$STATE/login.pid" 2> /dev/null; then echo LOGIN_STARTED; else echo LOGIN_NOT_STARTED; fi
 fi
 ```
 
 - `LOGIN_STARTED` → run §3d a few seconds later.
-- `LOGIN_NOT_STARTED` → the background process didn't start, so no sign-in is running and there is no link. Run §3c once more. If it prints this again, stop: tell the operator this shell can't keep a background process running.
+- `LOGIN_NOT_STARTED` → the background process didn't start in time and was cancelled, so no sign-in is running and there is no link. Run §3c once more. If it prints this again, stop: tell the operator this shell can't keep a background process running.
 - `LOGIN_ALREADY_RUNNING` → a sign-in from an earlier start is still running; it changes nothing. Run §3d.
 - `NO_MANIFEST` → run §3b first.
+- `NO_CLI` → there is no TinyCloud CLI at `TC_BIN`. Run §1, then §3c again.
 
 **3d. Read the sign-in.** A quick foreground block. Run it a few seconds after §3c starts, until it prints `APPROVAL_READY`, and again when the owner says they're done. It counts the sign-in as running only while the process in `login.pid` is still the `auth login` command. The CLI prints `Approve this request in OpenKey (open the complete link):` and then the link on the next line, alone. The block accepts a link only as a complete line of its own, exactly as printed, and only if it starts with `https://openkey.so/a/<request id>#`.
 
