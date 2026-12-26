@@ -6,7 +6,7 @@ Grok chat uses a custom hosted MCP connector with OpenKey OAuth. Grok Bot can in
 
 ## Grok chat
 
-If TinyCloud is already connected and working, keep that connection, whichever TinyCloud address it uses, and continue the original request.
+If TinyCloud is already connected and working, keep that connection, whichever TinyCloud address it uses, and continue the original request. If an existing connection has lapsed, sign in again on that same connector, at the address it already uses; do not add a second one.
 
 1. Open [grok.com/connectors](https://grok.com/connectors) → **New Connector → Custom**.
 2. Enter `https://mcp.tinycloud.xyz/grok/mcp` and complete the native OAuth sign-in with OpenKey.

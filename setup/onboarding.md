@@ -131,9 +131,9 @@ Never run `onboard --code` in place of the link: onboarding's automatic links do
 
 **1. Connect TinyCloud.** If TinyCloud tools aren't available yet, give the owner the steps for their app from [Set up TinyCloud](connect.md), then stop until they've connected. Signing in there with OpenKey creates their account if they don't have one.
 
-**2. Connect the account.** Call the connect tool if it is listed: `tinycloud_connect` or `connect_account`, depending on the address. If it returns `approvalUrl`, send it with this line: "Open this link, check what it asks for, and approve. Then tell me to continue." It lets you see which spaces and apps the owner has, read-only, for 30 days, or up to 90 if the owner ticks the renewal box. When they say to continue, call it again until it reports `connected`.
+**2. Connect the account.** Call the connect tool if it is listed: `tinycloud_connect` or `connect_account`, depending on the address. If it returns `approvalUrl`, send it with this line: "Open this link, check what it asks for, and approve. Then tell me to continue." It lets you see which spaces and apps the owner has, read-only, for 30 days. It also asks OpenKey to renew it for up to 90 days from approval; the renewal box starts ticked, and the owner can untick it. When they say to continue, call it again until it reports `connected`.
 
-**3. Continue.** Go to [the owner's goal](#the-owners-goal) and use the TinyCloud tools for it. When a tool returns `authority_required` with `approval.url`, send that link with the same line, wait, then call the same tool again unchanged.
+**3. Continue.** Go to [the owner's goal](#the-owners-goal) and use the TinyCloud tools for it. When a tool returns `authority_required` with `approval.url`, send that link with the same line, wait, then call the same tool again unchanged. Do the same with `details.approvalUrl` in an `AUTH_REQUIRED` error: the account approval has ended, not the sign-in.
 
 ## The owner's goal
 
@@ -152,7 +152,7 @@ For CLI tasks below, read the quickstart first; use the full skill for details a
 | Let you work with another person's agent | [/courier](courier.md) |
 | Something not listed here | The ability list at [/setup](README.md) |
 
-For meetings, or anything else the connected tools don't cover, tell the owner it needs an agent that can run the TinyCloud CLI.
+For KV data, secrets, TinyCloud One Feed or sharing, if your connection doesn't list the tool, follow "Choose tools and instructions for the task" on your app's page, linked from [Set up TinyCloud](connect.md). For meetings, or anything else the connected tools don't cover, tell the owner it needs an agent that can run the TinyCloud CLI.
 
 ### Asking for more later
 

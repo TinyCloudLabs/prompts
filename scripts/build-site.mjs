@@ -365,7 +365,7 @@ const SKILLS = [
       "SKILL.md": [
         [
           "Others connect any remote-MCP client (for example Claude or ChatGPT) to\nhosted MCP at `https://mcp.tinycloud.xyz/mcp` using Streamable HTTP and\nOpenKey OAuth.",
-          "Others connect a remote-MCP client to hosted MCP using Streamable HTTP and\nOpenKey OAuth, at the address on that client's https://agents.tinycloud.xyz/connect page.",
+          "Others connect a remote-MCP client to hosted MCP using Streamable HTTP and\nOpenKey OAuth, at the address https://agents.tinycloud.xyz/connect gives for that client.",
         ],
       ],
     },
