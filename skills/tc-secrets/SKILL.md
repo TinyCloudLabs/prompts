@@ -2,7 +2,7 @@
 name: tc-secrets
 description: Read API keys and other secrets the owner keeps in TinyCloud Secrets, without exposing their values, and ask the owner to add a missing one. Use when a task needs a credential (for example ELEVENLABS_API_KEY) that the owner stores in TinyCloud, or when the owner asks you to use TinyCloud Secrets instead of env files.
 metadata:
-  version: "0.5.26"
+  version: "0.5.27"
 ---
 
 > **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/skills/secrets.md` and follow that text. Summaries drop the shell blocks you must run.
@@ -16,9 +16,10 @@ The owner stores secrets in TinyCloud Secrets (secrets.tinycloud.xyz). You read 
 Use process variables for `TC_BIN` and `TC_OWNER_DID`; process variables win. Never source a local data file as shell code.
 - `TC_BIN`: absolute path to the TinyCloud CLI; otherwise use the shared private installation or `tinycloud` on `PATH`, never bare `tc`.
 - `TC_OWNER_DID`: the owner's `did:pkh:eip155:1:0x…`. If it is missing, ask the owner once for the address shown in Secret Manager, then set it for every skill shell call.
-- `TC_HOME`: the CLI profile store. Optional.
-- `TC_SECRETS_PROFILE`: the profile name. Default `api-keys`.
-- `TC_SECRETS_STATE`: this skill's state directory. Default `$HOME/.local/state/tc-secrets`.
+- `TC_SECRETS_STATE`: where §1 creates fresh request directories. Default `$HOME/.local/state/tc-secrets`.
+- `TC_SECRETS_REQUEST`: set this to the `REQUEST_STATE` path §1 prints, and keep it for this request only. The blocks set `TC_HOME` inside it, so they cannot pick up an old or shared approval.
+- `TC_SECRETS_PROFILE`: profile name inside that private store. Default `api-keys`.
+- `TC_SECRETS_SCOPE`: the task's scope; leave unset for global names. Start a new request for a different scope or set of names. Never substitute a global secret for a scoped one.
 
 ## Shell preamble — required
 
@@ -32,12 +33,12 @@ if [ -r "$ENV_HELPER" ]; then
   [ -n "${TC_OWNER_DID:-}" ] || TC_OWNER_DID=$(node "$ENV_HELPER" get TC_OWNER_DID)
 fi
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
+STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 NAMES='<SECRET_NAME …>'   # the names this task needs, space-separated, e.g. 'ELEVENLABS_API_KEY'
 ```
 
-The preamble turns off inherited shell tracing and exit-on-error, keeps new files owner-only, and repairs the modes of reused state files.
+The preamble turns off inherited shell tracing and exit-on-error and keeps new files owner-only. §1 makes the private request directory before the other blocks use it.
 
 ## Which names you may ask for
 
@@ -52,7 +53,7 @@ The preamble turns off inherited shell tracing and exit-on-error, keeps new file
   - By default a value goes only into the environment or stdin of the one command that uses it. The one exception is a key file under §4 "Key files".
   - Never print, echo or log it. Never write it into the repository (except a git-ignored key file under §4 "Key files"), notes, memory, commits or summaries.
   - Never pass it as a command-line argument: other local users can read process arguments.
-- Never run `secrets get` without `--raw` inside a capture: plain `secrets get` prints the value as JSON.
+- Never follow CLI approval hints for secret reads. Use only the named-key request in §3; never run `secrets migrate` as the agent.
 - **Never ask the owner to paste a secret value into the conversation.** A missing secret is added by the owner on the Secret Manager page that §2b prepares.
 - **Add only, never replace.** Ask the owner only to add names that §2 reports as missing or unknown. If a secret exists, use it. If it exists but doesn't work (for example the provider rejects it), don't ask for a new one and don't invent a second name: stop and tell the owner which secret failed and how, with the link from §6 "Replace".
 - **Never set `TC_PRIVATE_KEY`.** The blocks use the profile's stored session.
@@ -77,9 +78,6 @@ fi
 OPERATOR_BIN=${TC_BIN:-}; [ -z "$OPERATOR_BIN" ] || ! node -e 'const{realpathSync:r}=require("fs"),[f,d]=process.argv.slice(1),i=(a,b)=>a.startsWith(b+"/");let x=i(f,d);try{x=x||i(r(f),r(d))}catch{}process.exit(x?0:1)' "$OPERATOR_BIN" "$HOME/.local/share/tinycloud/cli" || OPERATOR_BIN=
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
 [ "$TC_BIN" != "$HOME/.local/share/tinycloud/npx/tinycloud" ] || { mkdir -p "${TC_BIN%/*}" && printf '#!/bin/sh\nexec npx --prefix "$HOME" -y -p @tinycloud/cli@1.31.0 tinycloud "$@"\n' > "$TC_BIN" && chmod 700 "$TC_BIN"; }
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
-PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
-
 TC_VERSION=
 if [ -n "$TC_BIN" ] && [ -x "$TC_BIN" ]; then
   TC_VERSION=$("$TC_BIN" --version) || TC_VERSION=
@@ -89,28 +87,43 @@ if [ -n "$TC_BIN" ] && [ -x "$TC_BIN" ]; then
     else echo "CLI_OLDER $TC_VERSION $TC_BIN: this CLI is older than this skill needs. Stop and tell the owner what it printed."; exit 1; fi
   fi
 fi
+CLI_READY=no
 if [ -x "$TC_BIN" ] && "$TC_BIN" secrets get --help 2>/dev/null | grep -q -- '--raw' \
-   && "$TC_BIN" auth login --help 2>/dev/null | grep -q -- '--owner' \
+   && LOGIN_HELP=$("$TC_BIN" auth login --help 2>/dev/null) && printf '%s\n' "$LOGIN_HELP" | grep -q -- '--owner' \
    && "$TC_BIN" secrets wait --help 2>/dev/null | grep -q -- '--timeout' \
-   && "$TC_BIN" secrets request --help 2>/dev/null | grep -q -- '--requester'; then echo CLI_OK
-else echo STALE; fi   # old CLIs answer `secrets wait --help` with the general `secrets` help, so check the options
+   && "$TC_BIN" secrets request --help 2>/dev/null | grep -q -- '--requester'; then CLI_READY=yes; echo CLI_OK
+else echo STALE; fi
 [ -z "$TC_VERSION" ] || printf '%s\n' "$TC_VERSION"
-printf '%s\n' "${TC_OWNER_DID:-unset}" | grep -qE '^did:pkh:eip155:[0-9]+:0x[0-9a-fA-F]{40}$' && echo OWNER_OK || echo OWNER_UNSET
+printf '%s\n' "${TC_OWNER_DID:-unset}" | grep -qE '^did:pkh:eip155:[0-9]+:0x[0-9a-fA-F]{40}$' || { echo OWNER_UNSET; exit; }
+echo OWNER_OK
+[ "$CLI_READY" = yes ] || exit 0
+# Probe bounded manifest sign-in and named-key support without starting an approval.
+if ! printf '%s\n' "$LOGIN_HELP" | grep -q -- '--manifest ' \
+   || ! printf '%s\n' "$LOGIN_HELP" | grep -q -- '--no-renew' \
+   || ! "$TC_BIN" secrets migrate --help 2>/dev/null | grep -q -- '--dry-run'; then
+  echo NARROW_APPROVAL_UNAVAILABLE
+  exit
+fi
+ROOT="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"
+mkdir -p "$ROOT" && STATE=$(mktemp -d "$ROOT/request.XXXXXXXX") || { echo STATE_FAILED; exit 1; }
+printf 'REQUEST_STATE %s\n' "$STATE"
 ```
 
 If no CLI is found, the check writes `~/.local/share/tinycloud/npx/tinycloud`, which runs the pinned CLI with `npx`, and uses it as `TC_BIN`.
 
-- `CLI_OK` and `OWNER_OK` → continue with §2.
+- `REQUEST_STATE <path>` → set `TC_SECRETS_REQUEST` to that path on each remaining shell call and continue with §2. Keep the same path for retries and reads in this request, not for a new request.
 - `STALE` → `NEEDS_SETUP`: follow https://agents.tinycloud.xyz/connect, then return to this same task.
 - `OWNER_UNSET` → `NEEDS_OWNER`: ask once for the account address shown in Secret Manager, set `TC_OWNER_DID` for every skill shell call, then return to this same task. Do not ask for a secret value or start a broad grant.
 - `CLI_OLDER <version> <path>` (the block stops before any other TinyCloud command) → the CLI is older than `1.31.0`: stop and tell the owner what it printed.
 - `TC_OLDER <version> <path>` → the operator selected that older CLI: keep it, tell the operator once that `1.31.0` is required, and continue with what this block reports. The line after `CLI_OK` or `STALE` is the CLI version.
+- `NARROW_APPROVAL_UNAVAILABLE` → stop and tell the owner this CLI doesn't support named-secret approval. Don't prepare or send a link.
+- `STATE_FAILED` → stop and report that the request directory could not be created.
 
 If the owner asked only whether the CLI works or is usable, this block is the whole check. Report what it printed and stop: don't run §2, don't try a secret name, and don't run any other `tinycloud` command.
 
 ## 2. Check (or wait for) the names
 
-This checks that the profile belongs to `TC_OWNER_DID`, then asks TinyCloud which names exist and which this profile can read. It never decrypts and never prints a value. Set `WAIT='0'` for a one-time check; after you sent the owner an add link, set `WAIT='90s'` to wait until the names exist. The wait stays under two minutes so this block fits in one foreground tool call.
+This checks that the profile belongs to `TC_OWNER_DID`, then checks which named entries this profile can find. `READY` means the entry is present, not that it decrypts. Set `WAIT='0'` for one check, or `WAIT='90s'` after you send the add link.
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
@@ -120,7 +133,7 @@ if [ -r "$ENV_HELPER" ]; then
   [ -n "${TC_OWNER_DID:-}" ] || TC_OWNER_DID=$(node "$ENV_HELPER" get TC_OWNER_DID)
 fi
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
+STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 NAMES='<SECRET_NAME …>'
 WAIT='<0 or 90s>'
@@ -141,7 +154,8 @@ PY
 )
 RC=none
 if [ "$OWNER" = OWNER_MATCH ]; then
-  env -u TC_PRIVATE_KEY timeout 110 "$TC_BIN" --profile "$PROFILE" secrets wait $NAMES --timeout "$WAIT" --json \
+  SCOPE=${TC_SECRETS_SCOPE:-}
+  env -u TC_PRIVATE_KEY timeout 110 "$TC_BIN" --profile "$PROFILE" secrets wait $NAMES ${SCOPE:+--scope "$SCOPE"} --timeout "$WAIT" --json \
     < /dev/null > "$STATE/wait.json" 2> "$STATE/wait.err"
   RC=$?
 fi
@@ -186,9 +200,10 @@ rm -f "$STATE/context.json" "$STATE/context.err" "$STATE/wait.json" "$STATE/wait
 ```
 
 - Every name `READY` → go to §4.
-- Any `MISSING` (the secret doesn't exist yet) or `NO_ACCESS` (this profile can't read it, so it may or may not exist) → build what the owner needs, then send **one** message (§2c):
-  - every `MISSING` and `NO_ACCESS` name goes into the add link (§2b). The owner's page shows names that already exist as "Already in your vault" and changes nothing;
-  - if any name is `NO_ACCESS`, also run §3a to §3d with the **full** list of names the task needs, until §3d prints `APPROVAL_READY`.
+- Any `MISSING` (the entry isn't there yet) or `NO_ACCESS` (the profile can't check, so the entry may or may not exist) → build what the owner needs, then send **one** message (§2c):
+  - if any name is `NO_ACCESS`, prepare the profile in §3a first;
+  - prepare the add link (§2b) for every `MISSING` and `NO_ACCESS` name. The owner's page shows existing names as "Already in your vault" and changes nothing;
+  - if any name is `NO_ACCESS`, run §3b to §3d with the **full** list of names the task needs, until §3d prints `APPROVAL_READY`.
 - `MIGRATE` → run §2a once, then this block again.
 - `RETRY <code>` → run this block again once after a minute; if it repeats, report it. `RETRY CANCELLED` means the wait was interrupted; run it again.
 - `OWNER_MISMATCH` or `OWNER_UNKNOWN` → stop. The profile is signed in to a different account than `TC_OWNER_DID`, or has a session with no recorded owner. Tell the operator. Never switch profiles, log out or replace the session yourself.
@@ -206,7 +221,7 @@ if [ -r "$ENV_HELPER" ]; then
   [ -n "${TC_OWNER_DID:-}" ] || TC_OWNER_DID=$(node "$ENV_HELPER" get TC_OWNER_DID)
 fi
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
+STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 
 env -u TC_PRIVATE_KEY timeout 120 "$TC_BIN" --profile "$PROFILE" auth caps --json < /dev/null > /dev/null 2> "$STATE/caps.err" \
@@ -228,18 +243,19 @@ if [ -r "$ENV_HELPER" ]; then
   [ -n "${TC_OWNER_DID:-}" ] || TC_OWNER_DID=$(node "$ENV_HELPER" get TC_OWNER_DID)
 fi
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
+STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 ADD='<the MISSING and NO_ACCESS names, space-separated>'
 AGENT='<your agent name, e.g. Claude Code>'
+SCOPE=${TC_SECRETS_SCOPE:-}
 
 rm -f "$STATE/request.json" "$STATE/request.err" "$STATE/request.url"
-env -u TC_PRIVATE_KEY "$TC_BIN" --profile "$PROFILE" secrets request $ADD --owner "$TC_OWNER_DID" \
+env -u TC_PRIVATE_KEY "$TC_BIN" --profile "$PROFILE" secrets request $ADD ${SCOPE:+--scope "$SCOPE"} --owner "$TC_OWNER_DID" \
   --requester "$(printf '%s@%s' "$AGENT" "$(hostname -s)" | tr -cd '[:alnum:] ._@-' | cut -c1-64)" --json \
   < /dev/null > "$STATE/request.json" 2> "$STATE/request.err"
-python3 - "$?" "$STATE/request.json" "$STATE/request.err" "$STATE/request.url" "$TC_OWNER_DID" $ADD <<'PY'
+python3 - "$?" "$STATE/request.json" "$STATE/request.err" "$STATE/request.url" "$TC_OWNER_DID" "$SCOPE" $ADD <<'PY'
 import json, re, sys, urllib.parse
-rc, out_f, err_f, url_f, owner, names = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6:]
+rc, out_f, err_f, url_f, owner, scope, *names = sys.argv[1:]
 if rc != "0":
     text = open(err_f, errors="replace").read(); dec, i, last = json.JSONDecoder(), 0, {}
     while (m := re.compile(r"\{").search(text, i)):
@@ -251,7 +267,8 @@ r = json.load(open(out_f)); url = r.get("url") or ""
 u = urllib.parse.urlsplit(url); q = urllib.parse.parse_qs(u.query)
 if (u.scheme, u.netloc, u.path) != ("https", "secrets.tinycloud.xyz", "/request"): sys.exit(print("REQUEST_MISMATCH not the Secret Manager request page"))
 if norm(r.get("owner") or "") != norm(owner) or q.get("owner") != [r.get("owner")]: sys.exit(print("REQUEST_MISMATCH link is for another owner"))
-if sorted(set(q.get("name", []))) != sorted(set(names)) or "scope" in q: sys.exit(print("REQUEST_MISMATCH names differ"))
+if sorted(set(q.get("name", []))) != sorted(set(names)) or q.get("scope") != ([scope] if scope else None):
+    sys.exit(print("REQUEST_MISMATCH names or scope differ"))
 open(url_f, "w").write(url)
 print("ADD_LINK_READY")
 PY
@@ -283,7 +300,7 @@ if [ -r "$ENV_HELPER" ]; then
   [ -n "${TC_OWNER_DID:-}" ] || TC_OWNER_DID=$(node "$ENV_HELPER" get TC_OWNER_DID)
 fi
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
+STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 
 rm -f "$STATE/context.err"
@@ -295,11 +312,12 @@ rm -f "$STATE/context.err"
 
 `SETUP_FAILED` → stop and report. Never run `profile delete`.
 
-**3b. Build the request and check it before anyone signs.** OpenKey's phone-code (device) sign-in can't grant secrets, so this uses an OpenKey approval link. The CLI makes that link from a manifest file, and the link's contents are sealed: you can't read the request back out of it. So this block writes `$STATE/manifest.json`, reads it back, and accepts it only if it asks for exactly:
-- read (`tinycloud.kv/get`) on `vault/secrets/<NAME>` in the owner's `secrets` space, for each name;
-- decrypt on each named secret's own key, `urn:tinycloud:encryption:<owner DID>:default/secrets/<name in lowercase>`;
-- decrypt on the owner's default encryption network, for secrets stored in the older format;
-- the permission check (`tinycloud.capabilities/read`) that OpenKey requires.
+**3b. Build and check the request.** The sealed OpenKey link must ask for exactly:
+- `tinycloud.kv/get` on each `vault/secrets/<NAME>` in the owner's `secrets` space;
+- `tinycloud.encryption/decrypt` on each `urn:tinycloud:encryption:<owner DID>:default/secrets/<lowercase NAME>`;
+- the required `tinycloud.capabilities/read` on the `secrets` space root.
+
+For a scoped secret, insert `scoped/<scope>/` after `vault/secrets/` and after `:default/secrets/`. Use the explicit entries below, not the CLI manifest's `secrets` shorthand. No network-wide decrypt or key-prefix grant. §3c refuses any change to the checked manifest.
 
 The CLI binds the request to this profile's key and node. §3c's `--expiry 30d` is the most the request asks for, not a promise of 30 days. The session lasts **one hour by default for this sign-in**. Secret reads stop when that session ends.
 
@@ -311,46 +329,42 @@ if [ -r "$ENV_HELPER" ]; then
   [ -n "${TC_OWNER_DID:-}" ] || TC_OWNER_DID=$(node "$ENV_HELPER" get TC_OWNER_DID)
 fi
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
+STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 NAMES='<SECRET_NAME …>'
+SCOPE=${TC_SECRETS_SCOPE:-}
+set -f
 
-rm -f "$STATE/manifest.json"
-python3 - "$STATE/manifest.json" "$TC_OWNER_DID" $NAMES <<'PY'
-import json, os, re, sys
-out, owner, names = sys.argv[1], sys.argv[2], sys.argv[3:]
-if not re.fullmatch(r"did:pkh:eip155:\d+:0x[0-9a-fA-F]{40}", owner): sys.exit(print("BAD_INPUT TC_OWNER_DID is not a did:pkh"))
-if not 1 <= len(names) <= 10 or len(set(names)) != len(names) or not all(re.fullmatch(r"[A-Z][A-Z0-9_]*", n) for n in names):
-    sys.exit(print("BAD_INPUT give 1 to 10 distinct UPPER_SNAKE secret names"))
-perms = [{"service": "tinycloud.kv", "path": f"vault/secrets/{n}", "actions": ["get"], "skipPrefix": True} for n in names]
-# Each secret is stored under its own key; one in the older format is stored under the default network.
-keys = [f"urn:tinycloud:encryption:{owner}:default/secrets/{n.lower()}" for n in names] + [f"urn:tinycloud:encryption:{owner}:default"]
-perms += [{"service": "tinycloud.encryption", "path": k, "actions": ["decrypt"], "skipPrefix": True} for k in keys]
+rm -f "$STATE/manifest.json" "$STATE/manifest.sha256"
+python3 - "$STATE" "$TC_OWNER_DID" "$SCOPE" $NAMES <<'PY'
+import hashlib, json, re, sys
+from pathlib import Path
+state, owner, scope, *names = sys.argv[1:]
+if not re.fullmatch(r"did:pkh:eip155:[0-9]+:0x[0-9a-fA-F]{40}", owner):
+    sys.exit(print("BAD_INPUT TC_OWNER_DID is not a did:pkh"))
+if not 1 <= len(names) <= 10 or len(set(names)) != len(names) or not all(re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", n) for n in names) or (not scope and "SCOPED" in names):
+    sys.exit(print("BAD_INPUT give 1 to 10 distinct secret names (uppercase letters, digits and underscores)"))
+if scope and (len(scope) > 64 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", scope)
+              or scope in ("default", "global", "scoped", "tinychat-bot-history")):
+    sys.exit(print("BAD_INPUT use an explicit lowercase kebab-case secret scope or leave it unset"))
+folder = f"secrets/scoped/{scope}/" if scope else "secrets/"
+perms = [{"service": "tinycloud.kv", "path": f"vault/{folder}{n}", "actions": ["get"], "skipPrefix": True} for n in names]
+perms += [{"service": "tinycloud.encryption", "path": f"urn:tinycloud:encryption:{owner}:default/{folder}{n.lower()}",
+           "actions": ["decrypt"], "skipPrefix": True} for n in names]
 perms.append({"service": "tinycloud.capabilities", "path": "", "actions": ["read"], "skipPrefix": True})
-json.dump({"manifest_version": 1, "app_id": "xyz.tinycloud.agent-secrets", "name": "Agent secret reads",
-           "space": "secrets", "permissions": perms}, open(out, "w"))
-# Read the file back: the CLI requests exactly what the file holds.
-def fail(why):
-    os.remove(out); sys.exit(print("REQUEST_MISMATCH", why))
-try: m = json.load(open(out))
-except ValueError: fail("unreadable manifest")
-if set(m) != {"manifest_version", "app_id", "name", "space", "permissions"} or m["manifest_version"] != 1 \
-   or m["app_id"] != "xyz.tinycloud.agent-secrets" or m["space"] != "secrets" or not isinstance(m["permissions"], list):
-    fail("not a secrets read request")
-want = {("tinycloud.kv", f"vault/secrets/{n}", ("get",)) for n in names}
-want |= {("tinycloud.encryption", k, ("decrypt",)) for k in keys} | {("tinycloud.capabilities", "", ("read",))}
-got = []
-for e in m["permissions"]:
-    if not isinstance(e, dict) or set(e) != {"service", "path", "actions", "skipPrefix"} or e["skipPrefix"] is not True \
-       or not isinstance(e["actions"], list): fail("unexpected entry fields")
-    got.append((e["service"], e["path"], tuple(e["actions"])))
-if len(got) != len(set(got)) or set(got) != want: fail("requested permissions differ from the named secrets")
+expected = json.dumps({"manifest_version": 1, "app_id": "xyz.tinycloud.agent-secrets", "name": "Agent secret reads",
+                       "space": "secrets", "permissions": perms}).encode()
+manifest = Path(state) / "manifest.json"
+manifest.write_bytes(expected)
+if manifest.read_bytes() != expected:
+    sys.exit(print("REQUEST_MISMATCH requested permissions differ from the named secrets"))
+manifest.with_suffix(".sha256").write_text(hashlib.sha256(expected).hexdigest())
 print("REQUEST_OK", *names)
 PY
 ```
 
 - `REQUEST_OK <names>` → §3c.
-- `BAD_INPUT <why>` → fix `TC_OWNER_DID` or the secret names and run this block again.
+- `BAD_INPUT <why>` → fix the owner DID, secret names or scope and run this block again.
 - `REQUEST_MISMATCH <why>` → don't start the sign-in. Report what the check said.
 
 **3c. Start the sign-in.** The sign-in keeps running until the owner approves, which takes longer than a tool call may run. So this block starts it detached, in the background (in its own session when `setsid` exists), with stdin closed and its output in files in `$STATE` that §3d reads, and returns with `LOGIN_STARTED` as soon as the detached `sh` has recorded its PID in `login.pid` (a moment). That `sh` also writes the CLI's exit status to `login.rc`, so both survive the end of the tool call. Run it as its own tool call, exactly as written. Never add `sleep`, `wait` or a read of the files to it. The CLI prints the approval link, then collects the approval from OpenKey by itself as soon as the owner approves. There is no code.
@@ -365,16 +379,30 @@ if [ -r "$ENV_HELPER" ]; then
   [ -n "${TC_OWNER_DID:-}" ] || TC_OWNER_DID=$(node "$ENV_HELPER" get TC_OWNER_DID)
 fi
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
+STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 LONG_RUNNING=no   # yes only for a long-running service (§6)
 if [ "$LONG_RUNNING" = yes ]; then LIFE='--expiry 7d --renew 30d'; else LIFE='--expiry 30d'; fi
 
+if [ ! -s "$STATE/manifest.json" ]; then echo "NO_MANIFEST — run §3b first"; exit; fi
+if ! python3 - "$STATE" <<'PY'
+import hashlib, sys
+from pathlib import Path
+manifest = Path(sys.argv[1]) / "manifest.json"
+try:
+    sys.exit(hashlib.sha256(manifest.read_bytes()).hexdigest() != manifest.with_suffix(".sha256").read_text())
+except OSError:
+    sys.exit(1)
+PY
+then echo "REQUEST_MISMATCH manifest is not the one checked in §3b"; exit 1; fi
+
 P=$(cat "$STATE/login.pid" 2>/dev/null)
-if [ -n "$P" ] && [ ! -s "$STATE/login.rc" ] && ps -p "$P" -o args= 2>/dev/null | grep -F -- 'auth login' | grep -qF -- "--manifest $STATE/manifest.json"; then echo "LOGIN_ALREADY_RUNNING — run §3d"
-elif [ ! -s "$STATE/manifest.json" ]; then echo "NO_MANIFEST — run §3b first"
+if [ -n "$P" ] && [ ! -s "$STATE/login.rc" ] && ps -p "$P" -o args= 2>/dev/null | grep -F -- 'auth login' | grep -qF -- "--manifest $STATE/manifest.json"; then
+  cmp -s "$STATE/manifest.sha256" "$STATE/login.manifest" \
+    && echo "LOGIN_ALREADY_RUNNING — run §3d" || echo "REQUEST_MISMATCH active sign-in used a different manifest"
 elif [ ! -x "$(command -v "$TC_BIN")" ]; then echo "NO_CLI — run §1 first"
 else
+  cp "$STATE/manifest.sha256" "$STATE/login.manifest" || { echo "REQUEST_MISMATCH could not record the checked manifest"; exit 1; }
   : > "$STATE/login.out"; : > "$STATE/login.err"; : > "$STATE/login.rc"
   : > "$STATE/login.pid"; : > "$STATE/login.go"   # whoever moves login.go first decides: the detached sh starts the sign-in, or this block cancels it
   S=; command -v setsid > /dev/null 2>&1 && S=setsid
@@ -392,22 +420,23 @@ fi
 - `LOGIN_NOT_STARTED` → the background process didn't start in time and was cancelled, so no sign-in is running and there is no link. Run §3c once more. If it prints this again, stop: tell the operator this shell can't keep a background process running.
 - `LOGIN_ALREADY_RUNNING` → a sign-in from an earlier start is still running; it changes nothing. Run §3d.
 - `NO_MANIFEST` → run §3b first.
+- `REQUEST_MISMATCH` → stop; don't send a link.
 - `NO_CLI` → there is no TinyCloud CLI at `TC_BIN`. Run §1, then §3c again.
 
 **3d. Read the sign-in.** A quick foreground block. Run it a few seconds after §3c starts, until it prints `APPROVAL_READY`, and again when the owner says they're done. It counts the sign-in as running only while the process in `login.pid` is still the `auth login` command. The CLI prints `Approve this request in OpenKey (open the complete link):` and then the link on the next line, alone. The block accepts a link only as a complete line of its own, exactly as printed, and only if it starts with `https://openkey.so/a/<request id>#`.
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
+STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 
 python3 - "$STATE" <<'PY'
-import json, os, re, signal, subprocess, sys, time
+import hashlib, json, os, re, signal, subprocess, sys, time
 st = sys.argv[1]
 def read(n):
     try: return open(os.path.join(st, n), errors="replace").read()
     except OSError: return ""
 def clean(keep_url):
-    for n in ("login.out", "login.err", "login.rc", "login.pid") + (() if keep_url else ("approve.url",)):
+    for n in ("login.out", "login.err", "login.rc", "login.pid", "login.manifest") + (() if keep_url else ("approve.url",)):
         try: os.remove(os.path.join(st, n))
         except OSError: pass
 err, rc, pid = read("login.err"), read("login.rc").strip(), read("login.pid").strip()
@@ -441,6 +470,12 @@ url = links.pop() if len(links) == 1 else ""
 if not re.fullmatch(r"https://openkey\.so/a/[A-Za-z0-9_-]+#\S+", url):
     os.kill(int(pid), signal.SIGTERM)
     sys.exit(print("REQUEST_MISMATCH", "more than one link" if links else "not an OpenKey approval link", "- sign-in stopped"))
+try:
+    with open(os.path.join(st, "manifest.json"), "rb") as f: digest = hashlib.sha256(f.read()).hexdigest()
+except OSError:
+    digest = None
+if digest != read("login.manifest") or digest != read("manifest.sha256"):
+    sys.exit(print("REQUEST_MISMATCH link is not from the checked sign-in"))
 if read("approve.url") == url: sys.exit(print("APPROVAL_READY same"))
 with open(os.path.join(st, "approve.url"), "w") as f: f.write(url)
 print("APPROVAL_READY new")
@@ -460,50 +495,48 @@ PY
 - `LOGIN_FAILED APPROVAL_RESULT_EXPIRED` → the owner approved, but the sign-in wasn't running to collect it within 10 minutes. Run §3c again, then this block, and send only the new link: "Open this link and approve; tell me when you're done."
 - `LOGIN_FAILED APPROVAL_REQUEST_UNAVAILABLE`, `APPROVAL_RESULT_UNAVAILABLE`, `APPROVAL_ACK_PENDING` or `APPROVAL_RESULT_ACKNOWLEDGED` (exit 8) → OpenKey is unavailable for now, or the approval is saved and still being acknowledged. Wait a minute, then run §3c again, at most three times in a row; it resumes the same link, so don't send it again. §3d prints the CLI's message after the code. If it still fails, stop and report it; don't retry. Never edit or delete the CLI's files yourself.
 - `LOGIN_FAILED <other code>` → the CLI refused or failed. Handle `<code>` with §5; for example, `SESSION_IN_USE` means ask the owner.
-- `REQUEST_MISMATCH <why>` → the block stopped the sign-in. Don't send a link; tell the owner what the check reported.
+- `REQUEST_MISMATCH <why>` → don't send a link; tell the owner what the check reported.
 
 ## 4. Use a secret
 
-Read the value inside the one command that needs it. Each read takes a second or two; by default, read again in the next command rather than caching the value on disk (§4 "Key files" covers the exceptions). These patterns suit single-line tokens such as API keys. Shell capture drops trailing newlines, so for a multi-line value pipe `secrets get … --raw` straight into the consumer's stdin.
-
-**A program that reads its environment:**
+Use `secrets run` to pass the named values to one command as environment variables. If any read fails, the command doesn't start. It must not log the values. For an HTTP header, have that command pass the header to `curl -H @-` on stdin, not as an argument.
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
+STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 
-rm -f "$STATE/use.err"
-(
-  ELEVENLABS_API_KEY="$(timeout 60 "$TC_BIN" --profile "$PROFILE" secrets get ELEVENLABS_API_KEY --raw < /dev/null 2> "$STATE/use.err")" \
-    || { echo "SECRET_UNAVAILABLE — run §2 for ELEVENLABS_API_KEY"; exit 90; }
-  export ELEVENLABS_API_KEY
-  '<your command, e.g. bun run tools/voice.ts>'
-)
-echo "EXIT $?"
+NAMES='<SECRET_NAME …>'
+SCOPE=${TC_SECRETS_SCOPE:-}
+
+env -u TC_PRIVATE_KEY "$TC_BIN" --profile "$PROFILE" --json secrets run $NAMES ${SCOPE:+--scope "$SCOPE"} \
+  -- sh -c '<command that uses the named environment variables without printing them>' \
+  </dev/null 2>"$STATE/use.err"
+RC=$?
+if [ "$RC" -ne 0 ]; then
+  python3 - "$STATE/use.err" $NAMES <<'PY'
+import json, re, sys
+text = open(sys.argv[1], errors="replace").read()
+for match in re.finditer(r'\{\s*"error"\s*:', text):
+    try: error = json.JSONDecoder().raw_decode(text, match.start())[0]["error"]
+    except ValueError: continue
+    code = error.get("code", "")
+    if not re.fullmatch(r"[A-Z][A-Z_]*", code): continue
+    names = [n for n in sys.argv[2:] if f'"{n}"' in error.get("message", "")]
+    print("RUN_ERROR", code, *names)
+    break
+PY
+fi
+echo "EXIT $RC"
 rm -f "$STATE/use.err"
 ```
 
-**An HTTP header (keeps the value out of the process list):**
+The redirects stop interactive approvals. Never display `use.err` or relay a link from a read. The consumer can print its own `PERMISSION_DENIED` and exit 5. Before suggesting a move, rerun this block for the affected name alone with `true` as the command. If the probe succeeds, report the consumer error instead. If the probe returns `PERMISSION_DENIED` or `SECRET_LEGACY_ENVELOPE` and §2 shows `READY` with the exact key approved, don't ask for more access. Send the owner the command for that exact target:
 
-```sh
-{ set +x; } 2>/dev/null; set +e; umask 077
-[ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
-PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
+> `<NAME>` may use the older format. In your own profile on your own machine, run `<exact migrate command>`. If I included `--dry-run`, remove it only if the plan selects just the intended entry. Tell me when the counts say one moved or already on its own key, with no skips. If interrupted, repeat the same command.
 
-rm -f "$STATE/use.err"
-(
-  KEY="$(timeout 60 "$TC_BIN" --profile "$PROFILE" secrets get ELEVENLABS_API_KEY --raw < /dev/null 2> "$STATE/use.err")" \
-    || { echo "SECRET_UNAVAILABLE — run §2 for ELEVENLABS_API_KEY"; exit 90; }
-  printf 'xi-api-key: %s\n' "$KEY" | curl -sS -H @- '<https://api.example/v1/…>' -o '<output file>'
-)
-echo "EXIT $?"
-rm -f "$STATE/use.err"
-```
-
-Both patterns read the secret inside a subshell, so the value never stays in your shell, even when the read fails. They also close stdin and send the CLI's stderr to a private file, so the CLI never waits for a browser approval mid-task. `EXIT` is your command's exit status; `EXIT 90` with `SECRET_UNAVAILABLE` means the read failed, so go back to §2. If §2 still prints `READY` for that name, read it once more: the first read may have timed out. If it fails again, the approval may not cover the key the secret is stored under: run §3a to §3d once with the full list of names. If the read still fails after that, stop and report it.
+Fill in `tinycloud secrets migrate NAME` with the actual name, `--scope SCOPE` for a scoped secret, and `--space SPACE_ID` for a non-default space (use its full ID). Include `--dry-run` for an unscoped name or whenever the target is ambiguous. If the plan selects several entries, stop; don't migrate them all. After the move, retry with the same named-key approval while it lasts. For other outcomes, see §5.
 
 ### Key files
 
@@ -511,7 +544,7 @@ Both patterns read the secret inside a subshell, so the value never stays in you
 
 **A file that stays** is allowed when the owner asks for one, or when a tool or service can only read the secret from a file (for example a daemon's config or credentials file). Then:
 - Write it with `umask 077`, mode 0600, owned by the account that will read it. You never run `sudo`. If another account must own the file, write nothing and stop (see below).
-- Pipe the value straight from `"$TC_BIN" --profile "$PROFILE" secrets get NAME --raw` into the file. Never print or echo it, and never pass it as a command-line argument.
+- Pipe the value straight from `secrets get --raw` into the file, with stdin closed and stderr private as below. Never print it, pass it as an argument, or run an approval hint.
 - Before writing, check the path isn't inside a git work tree, or is git-ignored there: `git -C "$(dirname <path>)" check-ignore -q <path>` must succeed, or `git -C "$(dirname <path>)" rev-parse` must fail.
 - Don't copy the file anywhere else.
 - Tell the owner the path and the secret's **name** (never the value), and how to remove it (`rm <path>`) or rotate it (replace the value in Secret Manager, then rewrite the file the same way).
@@ -521,18 +554,19 @@ For example, for the current account:
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN
-STATE="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"; mkdir -p "$STATE"; chmod 700 "$STATE"; find "$STATE" -mindepth 1 -maxdepth 1 -type f -exec chmod 600 {} + 2>/dev/null
+STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
 NAME='<SECRET_NAME>'
 DEST='<absolute path the owner or tool needs>'
+SCOPE=${TC_SECRETS_SCOPE:-}
 
 D=$(dirname "$DEST")
 if git -C "$D" rev-parse >/dev/null 2>&1 && ! git -C "$D" check-ignore -q "$DEST"; then echo "IN_GIT_TREE — pick a git-ignored path or one outside the repository"
 else
   TMP="$DEST.tmp.$$"; rm -f "$STATE/use.err"
-  if ( set -o pipefail; timeout 60 "$TC_BIN" --profile "$PROFILE" secrets get "$NAME" --raw < /dev/null 2> "$STATE/use.err" \
+  if ( set -o pipefail; env -u TC_PRIVATE_KEY timeout 60 "$TC_BIN" --profile "$PROFILE" secrets get "$NAME" ${SCOPE:+--scope "$SCOPE"} --raw < /dev/null 2> "$STATE/use.err" \
        | install -m 600 /dev/stdin "$TMP" ) && [ -s "$TMP" ] && mv -f "$TMP" "$DEST"; then echo "KEY_FILE_WRITTEN $NAME $DEST"
-  else rm -f "$TMP"; echo "KEY_FILE_FAILED — check the directory exists, then run §2 for $NAME"; fi
+  else rm -f "$TMP"; echo "KEY_FILE_FAILED — check the destination and use §4 with true to diagnose an unreadable secret"; fi
   rm -f "$STATE/use.err"
 fi
 ```
@@ -557,7 +591,8 @@ Branch on `code`, never on the exit status alone: exit 8 means "still pending" o
 |---|---|---|
 | `AUTH_REQUIRED` (exit 3) | No session, or it expired | §3 on the same profile |
 | `PROFILE_NOT_FOUND` | No profile yet | §3a |
-| `PERMISSION_DENIED` (exit 5) | The session doesn't cover this name | §3 with the full list of names, current and new. Approving it widens the session |
+| `PERMISSION_DENIED` (exit 5) | A read or key permission is missing | If the name and its key were already approved, follow §4; otherwise use only §3's checked request for names that still need approval |
+| `SECRET_LEGACY_ENVELOPE` | The secret uses the older format | Stop; follow §4's owner-only move |
 | `PROFILE_MIGRATION_REQUIRED` (exit 1) | One-time upgrade after a CLI update | §2a once, then §2 |
 | `NOT_FOUND` (exit 4) | The secret doesn't exist | §2b, then the §2c message. Never ask for the value |
 | `LOCAL_OWNER_PROFILE` (exit 2) | The profile owns its own vault | Stop and tell the operator |
@@ -579,11 +614,13 @@ Branch on `code`, never on the exit status alone: exit 8 means "still pending" o
 
 ## 6. Lifecycle
 
-- **Expiry:** `"$TC_BIN" --profile "$PROFILE" context --json` shows the approved session's end in `session.expiresAt`, one hour by default for this sign-in. Before it ends, or if a read reports `AUTH_REQUIRED` because the session expired, re-run §3b to §3d with the same names so the owner approves again.
-- **Long-running services:** run §3c with `LONG_RUNNING=yes`. It asks for 7 days that renew for up to 30 days, the most OpenKey allows beside secrets (the CLI refuses a longer `--renew` with `INVALID_RENEW`, exit 2). Renewal happens only if the owner ticks it on the approval screen. Otherwise access lasts the time shown, one hour by default. After §3d prints `SIGNED_IN`, `"$TC_BIN" --profile "$PROFILE" status --json` shows the session's `renewsUntil`. If it is `null`, renewal is off: tell the owner, and plan for reads to stop at `expiresAt`.
-- **More secrets:** run §2 for the new names, then §3b to §3d with the full list. A request that adds names and lasts at least as long needs no extra flag.
-- **Replace:** only the owner replaces a secret, in Secret Manager. When an existing secret doesn't work, give the owner the page from `"$TC_BIN" secrets manage <NAME> --no-open --json` (its `url`), say what failed, and stop.
-- **Stop reading:** `"$TC_BIN" --profile "$PROFILE" auth logout` clears the local session. The approval stays valid on TinyCloud until it expires, so tell the owner that.
+In a fresh shell, set `TC_BIN` to the absolute CLI path from §1 and `TC_SECRETS_REQUEST` to that request's `REQUEST_STATE`. If you chose a non-default profile, set `TC_SECRETS_PROFILE` to the same name.
+
+- **Expiry:** `TC_HOME="${TC_SECRETS_REQUEST:?Set the REQUEST_STATE path from §1}/cli" "$TC_BIN" --profile "${TC_SECRETS_PROFILE:-api-keys}" context --json` shows the approved session's end in `session.expiresAt`, one hour by default for this sign-in. Before it ends, or if a read reports `AUTH_REQUIRED` because the session expired, re-run §3b to §3d with the same names so the owner approves again.
+- **Long-running services:** run §3c with `LONG_RUNNING=yes`. It asks for 7 days that renew for up to 30 days, the most OpenKey allows beside secrets (the CLI refuses a longer `--renew` with `INVALID_RENEW`, exit 2). Renewal happens only if the owner ticks it on the approval screen. Otherwise access lasts the time shown, one hour by default. After §3d prints `SIGNED_IN`, run `TC_HOME="${TC_SECRETS_REQUEST:?Set the REQUEST_STATE path from §1}/cli" "$TC_BIN" --profile "${TC_SECRETS_PROFILE:-api-keys}" status --json`. In `profiles`, find the entry whose `name` matches `activeProfile` and read `session.renewsUntil`. If it is `null`, tell the owner renewal is off and reads stop at `session.expiresAt`.
+- **More secrets:** start a new request at §1 for the full list. Don't extend an old or shared approval.
+- **Replace:** only the owner replaces a secret, in Secret Manager. If the provider rejects a value, give the owner the page from `"$TC_BIN" secrets manage <NAME> --no-open --json` (its `url`; add `--scope <scope>` if scoped), say what failed, and stop. For a read denied after approval, use §4 instead.
+- **Stop reading:** `TC_HOME="${TC_SECRETS_REQUEST:?Set the REQUEST_STATE path from §1}/cli" "$TC_BIN" --profile "${TC_SECRETS_PROFILE:-api-keys}" auth logout` clears the local session only. To end an old grant early, on their own machine the owner finds the CID by the agent's DID with `tinycloud account delegations list --granted --live`, then runs `tinycloud account delegations revoke <CID> --space <space shown>`. Stop any renewal in OpenKey Settings; rotate a value if needed.
 
 ## Message to the owner (1:1)
 
@@ -593,7 +630,7 @@ Send **one** message. Fill in the placeholders, and keep only the paragraphs tha
 >
 > *(add link)* Add the missing ones here: <add link>. You enter each value on that page; names that are already in your vault show "Already in your vault". Never send a value to me.
 >
-> *(approval link)* To let me read them, open <approval link> and sign in with the account that owns those secrets. It lets the `<profile>` profile on this machine read only those named secrets for the time shown on the approval screen, one hour by default. It also lets that profile decrypt with those secrets' own keys and your default TinyCloud encryption network, which is how those secrets are opened. The network permission isn't limited to these names, but this profile can only fetch the secrets named here. OpenKey also shows a required "Check your TinyCloud permissions" item. Leave every item ticked and approve; tell me when you're done. There's no code to send back.
+> *(approval link)* Open <approval link> to let `<profile>` read the named secrets with their own keys for the time shown. When an agent wants to read a secret, decline any request for your master key, whatever its heading says. To move an older secret, start `secrets migrate` yourself on your own machine; only that move may ask for it. Tell me when you've approved; there's no code to send back.
 >
 > *(long-running service)* This service needs to keep reading secrets. On the approval screen you can tick renewal: access then renews 7 days at a time for up to 30 days, and you can stop it under Renewing permissions in OpenKey Settings. If you don't tick it, reads stop when access ends, and I'll send you a new link then.
 >

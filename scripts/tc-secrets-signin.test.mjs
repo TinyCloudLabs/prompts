@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
+import { CLI_VERSION } from "./install-cli.mjs";
 
 // tc-secrets §3b-§3d, run as written against a stand-in CLI that prints CLI 1.16.0's approval banner (the link on its
 // own line, after "Approve this request in OpenKey (open the complete link):"): no code is read, the sign-in runs in the
@@ -38,10 +39,68 @@ echo >&2
 i=0; while [ ! -e "$HOME/approved" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
 echo '{"authenticated":true,"profile":"api-keys","scoped":true,"declined":[],"expiresAt":"2026-12-01T00:00:00.000Z"}'
 `, { mode: 0o755 });
-  const env = { PATH: process.env.PATH, HOME: home, TC_BIN: cli, TC_OWNER_DID: OWNER, TC_SECRETS_STATE: state };
+  const env = { PATH: process.env.PATH, HOME: home, TC_BIN: cli, TC_OWNER_DID: OWNER, TC_SECRETS_STATE: state, TC_SECRETS_REQUEST: state };
   return { home, state, env };
 };
-const sh = (step, env, shell = "bash") => spawnSync(shell, ["-c", block(step)], { encoding: "utf8", env, timeout: 20000 }).stdout.trim();
+const runBlock = (text, env, shell = "bash") => spawnSync(shell, ["-c", text], { encoding: "utf8", env, timeout: 20000 });
+const sh = (step, env, shell = "bash") => runBlock(block(step), env, shell).stdout.trim();
+const section = (heading) => skill.slice(skill.indexOf(heading)).match(/```sh\n([\s\S]*?)\n```/)[1];
+
+test("§1 probes an older operator CLI but does not prepare a request without named approval support", () => {
+  const w = fresh();
+  writeFileSync(w.env.TC_BIN, `#!/bin/sh
+case "$*" in
+  --version) echo 1.8.0 ;;
+  "secrets get --help") echo --raw ;;
+  "auth login --help") echo '--owner --manifest <file>' ;;
+  "secrets wait --help") echo --timeout ;;
+  "secrets request --help") echo --requester ;;
+  *) touch "$HOME/unexpected-call"; exit 1 ;;
+esac
+`, { mode: 0o755 });
+  const result = runBlock(section("## 1. Check"), w.env);
+  assert.ok(result.stdout.includes(` is older than the pinned ${CLI_VERSION}; keeping this operator-selected CLI`));
+  assert.match(result.stdout, /^CLI_OK$/m);
+  assert.match(result.stdout, /^NARROW_APPROVAL_UNAVAILABLE$/m);
+  assert.doesNotMatch(result.stdout, /REQUEST_STATE|https:\/\//);
+  assert.ok(!existsSync(join(w.home, "unexpected-call")));
+});
+
+test("each §1 request has its own profile store; §2 never consults the old profile", () => {
+  const w = fresh();
+  writeFileSync(w.env.TC_BIN, `#!/bin/sh
+if [ "$1" = --version ]; then echo ${CLI_VERSION}
+elif [ "$3" = context ]; then printf '%s' "$TC_HOME" > "$HOME/checked-home"; exit 1
+else echo --raw --owner '--manifest <file>' --no-renew --timeout --requester --dry-run; fi
+`, { mode: 0o755 });
+  const both = Array.from({ length: 2 }, () => {
+    const result = runBlock(section("## 1. Check"), w.env);
+    const request = result.stdout.match(/^REQUEST_STATE (.+)$/m)?.[1];
+    assert.ok(request, result.stdout);
+    return request;
+  });
+  assert.notEqual(both[0], both[1]);
+  const check = runBlock(section("## 2. Check").replace("'<SECRET_NAME …>'", "API_KEY").replace("'<0 or 90s>'", "0"), {
+    ...w.env, TC_HOME: join(w.home, "old-wide-store"), TC_SECRETS_REQUEST: both[0],
+  });
+  assert.equal(check.stdout.trim(), "NO_ACCESS API_KEY PROFILE_NOT_FOUND");
+  assert.equal(readFileSync(join(w.home, "checked-home"), "utf8"), join(both[0], "cli"));
+});
+test("lifecycle commands use the request store and profile from a fresh shell", () => {
+  const w = fresh();
+  writeFileSync(w.env.TC_BIN, '#!/bin/sh\nprintf "%s\\n" "$TC_HOME" "$*"\n', { mode: 0o755 });
+  const lifecycle = skill.split("## 6. Lifecycle\n")[1].split("\n## Message")[0];
+  for (const args of ["context --json", "status --json", "auth logout"]) {
+    const [command] = Array.from(lifecycle.matchAll(/`([^`]+)`/g), ([, code]) => code).filter(code => code.endsWith(args));
+    assert.ok(command, args);
+    for (const [configured, profile] of [[{}, "api-keys"], [{ TC_SECRETS_PROFILE: "agent-keys" }, "agent-keys"]]) {
+      const result = runBlock(command, { ...w.env, TC_HOME: join(w.home, "old-wide-store"), ...configured }, "sh");
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.trim(), `${join(w.state, "cli")}\n--profile ${profile} ${args}`);
+    }
+  }
+});
+
 const rc = (w) => (existsSync(join(w.state, "login.rc")) ? readFileSync(join(w.state, "login.rc"), "utf8").trim() : "");
 const until = async (check) => {
   for (let i = 0; i < 100; i++) {
@@ -59,11 +118,41 @@ test("§3b writes and checks the manifest before any sign-in", () => {
   assert.deepEqual(manifest.permissions.map((p) => [p.service, p.path, p.actions]), [
     ["tinycloud.kv", "vault/secrets/ELEVENLABS_API_KEY", ["get"]],
     ["tinycloud.encryption", `urn:tinycloud:encryption:${OWNER}:default/secrets/elevenlabs_api_key`, ["decrypt"]],
-    ["tinycloud.encryption", `urn:tinycloud:encryption:${OWNER}:default`, ["decrypt"]],
     ["tinycloud.capabilities", "", ["read"]],
   ]);
   assert.match(sh("3b", { ...w.env, TC_OWNER_DID: "0xd559" }), /^BAD_INPUT /);
   assert.ok(!existsSync(join(w.home, "args")), "§3b never starts the CLI");
+});
+
+test("§3c refuses a checked manifest with a master-key grant added before sign-in", () => {
+  const network = `urn:tinycloud:encryption:${OWNER}:default`;
+  for (const [path, action] of [[network, "decrypt"], [network, "tinycloud.encryption/decrypt"], [network.replace(OWNER, OWNER.toLowerCase()), "decrypt"]]) {
+    const w = fresh();
+    assert.equal(sh("3b", w.env), "REQUEST_OK ELEVENLABS_API_KEY");
+    const file = join(w.state, "manifest.json");
+    const manifest = JSON.parse(readFileSync(file, "utf8"));
+    manifest.permissions.push({ service: "tinycloud.encryption", path, actions: [action], skipPrefix: true });
+    writeFileSync(file, JSON.stringify(manifest));
+    assert.match(sh("3c", w.env), /^REQUEST_MISMATCH /);
+    assert.ok(!existsSync(join(w.home, "args")), "the CLI never ran");
+  }
+});
+
+test("§3d won't relay a link from an older sign-in without a checked manifest", async () => {
+  const w = fresh();
+  assert.equal(sh("3b", w.env), "REQUEST_OK ELEVENLABS_API_KEY");
+  assert.equal(sh("3c", w.env), "LOGIN_STARTED");
+  try {
+    rmSync(join(w.state, "login.manifest"), { force: true });
+    assert.match(sh("3c", w.env), /^REQUEST_MISMATCH /);
+    let result;
+    await until(() => (result = sh("3d", w.env)) !== "STARTING");
+    assert.match(result, /^REQUEST_MISMATCH /);
+    assert.ok(!existsSync(join(w.state, "approve.url")));
+  } finally {
+    writeFileSync(join(w.home, "approved"), "");
+    await until(() => rc(w) === "0");
+  }
 });
 
 for (const shell of ["bash", "sh"]) test(`§3c detaches the sign-in and returns at once, without a code; §3d sends the link once, then reads the result (${shell})`, async () => {
@@ -86,7 +175,7 @@ for (const shell of ["bash", "sh"]) test(`§3c detaches the sign-in and returns 
   writeFileSync(join(w.home, "approved"), "");
   await until(() => rc(w) === "0");
   assert.equal(sh("3d", w.env, shell), "SIGNED_IN expires 2026-12-01T00:00:00.000Z declined []");
-  for (const file of ["login.out", "login.err", "login.rc", "login.pid", "approve.url"]) assert.ok(!existsSync(join(w.state, file)), file);
+  for (const file of ["login.out", "login.err", "login.rc", "login.pid", "login.manifest", "approve.url"]) assert.ok(!existsSync(join(w.state, file)), file);
 });
 
 for (const shell of ["bash", "sh"]) test(`§3c reports a sign-in whose detached process never ran, and §3d doesn't stay at STARTING (${shell})`, () => {
