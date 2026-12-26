@@ -7,13 +7,15 @@ Your agent publishes a document or web page from your computer to your own TinyC
 ## For the owner
 
 - **Paste into your agent:** `Fetch https://agents.tinycloud.xyz/share with curl and follow it. Share this with TinyCloud.`
-- This guide needs a shell, Node.js 20 or later, and npm. An agent that can't run the TinyCloud CLI can publish only if its TinyCloud connection lists `publish_share`. The [general MCP address](https://docs.tinycloud.xyz/cli/mcp) has that tool; the ChatGPT, Claude, Grok and Muse addresses don't. You can add it as a second connection, with its own approvals, if your app allows more than one. If the tool is missing or fails, have the agent write the document, save it as Markdown, and create the share yourself on share.tinycloud.xyz.
+- Creating a share link isn't available through hosted MCP yet. Use an agent that can run the TinyCloud CLI, or have the agent write the document, save it as Markdown, and create the share yourself on share.tinycloud.xyz. This guide needs a shell, Node.js 20 or later, and npm.
 - **What it does:** asks you before it makes the link, publishes, and returns the link.
 - **You approve:** standing publish access to your share folders, for the duration you choose, up to 30 days. It also asks OpenKey to renew it for up to 90 days from approval; the renewal box starts ticked, and you can untick it. Setup alone grants nothing. Publishing has its own single approval, separate from /onboarding: the first time, you approve one OpenKey link your agent sends you. There's nothing to send back.
 - **It asks first.** Anyone with the link can open it, so the agent makes one only after you say yes. If you say no, nothing is published and the file stays on your computer.
 - **Undo:** see [Undo](#undo).
 
 ## For the agent
+
+Do not call `publish_share` through hosted MCP. If you can't run the TinyCloud CLI, tell the owner to use an agent that can, and offer to write the document and save it as Markdown so they can create the share themselves on share.tinycloud.xyz.
 
 **Read this page raw first.** If you can run a shell, fetch the exact text of this page, and of any guide it sends you to, with `curl -fsSL -H 'Accept: text/markdown' <its URL>` and copy every shell block from that output. A web-fetch tool that summarizes pages drops or rewrites the blocks, and they only work exactly as written.
 

@@ -34,4 +34,6 @@ Use a CLI page only when the actual runtime can run commands in a persistent wor
 - [Perplexity](https://agents.tinycloud.xyz/connect/perplexity.md)
 - Any other client that supports remote MCP with OAuth: use `https://mcp.tinycloud.xyz/mcp`.
 
+Creating a share link isn't available through hosted MCP yet. Tell the owner to use an agent that can run the TinyCloud CLI, with [publish](https://agents.tinycloud.xyz/publish) or [share](https://agents.tinycloud.xyz/share).
+
 If the product supports neither a persistent command runtime nor remote MCP with OAuth, this page cannot add that capability. State the observed limitation; do not ask for credentials in chat.
