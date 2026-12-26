@@ -208,16 +208,16 @@ const SKILLS = [
       "release.json": [['"cli": ">=1.0.0-beta.17 <2.0.0"', '"cli": ">=1.29.0 <2.0.0"']],
       "AUTH.md": [
         [
+          /^## Secret reads for an agent\n[\s\S]*?(?=^## More spaces after login)/m,
+          "## Secret reads for an agent\n\nFollow the [Secrets skill](https://agents.tinycloud.xyz/skills/secrets.md) for named-key consent, missing names and reads. Do not follow CLI read approval hints or use the CLI `secrets` manifest shorthand for this flow. Device sign-in cannot grant secret access.\n\n`secrets get -o FILE` checks the destination before reading the secret. It refuses symlinks, directories and devices, then atomically writes an owner-only (0600) file. A missing or expired session stops a headless read with `AUTH_REQUIRED` before it asks the node.\n\n",
+        ],
+        [
           /Creating, changing and dropping tables also needs `tinycloud\.sql\/schema`[^\n]*?Other apps get no schema grant, and the scope notice says so\./,
           "A write preset can also include `tinycloud.sql/schema` on a catalog database. Review the actual scope. For personal records request just the missing actions with explicit `--cap` paths instead; do not request schema changes to save data.",
         ],
         [
           /^Keep the user's existing profiles:[^\n]*$/m,
           "Keep the user's existing profiles and onboarding grant. Request only missing permissions with `tinycloud auth request --cap SPEC --grant --timeout 1s --no-popup --expiry 30d` (or `--manifest FILE --grant --timeout 1s --no-popup`). Exit 8 is pending only when stdout contains JSON with a non-empty `pending.approvalUrl`. Send each new URL once, exactly as printed, on its own line. Keep `pending.expiresAt` and end your turn. On the owner's next message, rerun the identical command; it resumes the saved request. Exit 0 with `\"changed\": true` means the grant is saved; `\"changed\": false` means it already existed. `auth retry --last` doesn't find grant requests. Add `--fresh` only when the owner explicitly asks for a new approval; the existing grant stays valid. Send live one-tap approval links only in your private chat with the owner, never on a plain card, post, board, ticket or inbox. No private chat? Stop and ask the owner to open one, without sending the link. For pending TinyCloud One Feed approval cards, use `--paste` (`https://openkey.so/delegate?…`) in a typed Feed `approval` card per https://agents.tinycloud.xyz/skills/feed.md; don't use `--paste` to bypass having no private chat for onboarding or initial setup.",
-        ],
-        [
-          "the agent sends the owner one message with a request link, redeems the consent short code if the owner approved a scoped login, then waits.",
-          "the agent sends the owner one message with a request link (plus the approval link if the profile has no grant yet), lets that approval finish, then waits.",
         ],
         [
           "tinycloud --profile PROFILE auth request --manifest FILE --grant --paste\n",
@@ -229,6 +229,40 @@ const SKILLS = [
         ],
       ],
       "REFERENCE.md": [
+        [
+          /^## Secrets\n[\s\S]*?(?=^### Running a command with secrets: `run`)/m,
+          `## Secrets
+
+Each secret stored with \`tinycloud secrets put\` gets its own key. Secret names are uppercase letters, digits and underscores, starting with a letter. Agents follow the [Secrets skill](https://agents.tinycloud.xyz/skills/secrets.md) for named reads.
+
+\`tinycloud secrets network show\` accepts a short name or the full network URN. \`secrets network grant\` gives decrypt on the whole network, including future secrets; don't use it to grant access to a named secret. The grant lasts one hour by default (up to seven days with \`--expiry\`), and the signing wallet can revoke it with \`tinycloud account delegations revoke <CID> --space <space>\`.
+
+\`\`\`bash
+tinycloud secrets network init
+tinycloud secrets network show
+printf '%s' "$ANTHROPIC_API_KEY" | tinycloud secrets put ANTHROPIC_API_KEY --stdin
+printf '%s' "$TOTP_SEED" | tinycloud secrets put GITHUB_TOTP --type totp --stdin
+tinycloud secrets get ANTHROPIC_API_KEY -o key.txt   # atomic, owner-only (0600)
+tinycloud secrets list
+tinycloud secrets delete ANTHROPIC_API_KEY
+\`\`\`
+
+\`secrets get\` exits 4 (\`NOT_FOUND\`) for a missing secret. In the default \`secrets\` space a non-local profile gets the owner's add link in \`error.setup\`; a local owner gets a \`secrets put NAME --stdin\` hint. For another space, ask the owner to store it in that space and scope. A delegated read the node refuses exits 5.
+
+`,
+        ],
+        [
+          /^### Scoped secret reads for agents\n[\s\S]*?(?=^## Local Replicas)/m,
+          "### Scoped secret reads for agents\n\nUse the [Secrets skill](https://agents.tinycloud.xyz/skills/secrets.md) with `TC_SECRETS_SCOPE`. Do not send an approval link from a secret read or follow the CLI's read approval hints.\n\n",
+        ],
+        [
+          "tinycloud --profile agent secrets get OPENAI_API_KEY --raw",
+          "tinycloud --profile agent secrets run OPENAI_API_KEY -- true </dev/null 2>secrets-run.err",
+        ],
+        [
+          "polls until every name is readable.",
+          "polls until every named entry is present. It does not decrypt the value.",
+        ],
         [
           "Run the installed CLI as `tinycloud`. On Linux, `tc` is iproute2 traffic control at `/usr/sbin/tc`.\n\n```bash\ntinycloud --version\n```",
           "Reuse the process or saved `TC_BIN` through each block's resolver. Only the onboarding or quickstart selection block checks the version; don't run your own `--version` check.\n\n" + STD.get("next-step"),
@@ -370,6 +404,18 @@ const SKILLS = [
         [
           "Others connect any remote-MCP client (for example Claude or ChatGPT) to\nhosted MCP at `https://mcp.tinycloud.xyz/mcp` using Streamable HTTP and\nOpenKey OAuth.",
           "Others connect a remote-MCP client to hosted MCP using Streamable HTTP and\nOpenKey OAuth, at the address https://agents.tinycloud.xyz/connect gives for that client.",
+        ],
+        [
+          "3. Send the owner the approval link and one line on what it allows. Preserve\n   the request ID and do not edit, broaden, or replace its requested entries.",
+          "3. Before sending a secret-read approval link, check the structured request. It must ask only for the named vault read, decrypt on that secret's exact key, and any required capability check. If the entries are unavailable or include network-wide decrypt, do not send the link. For an older secret, follow the owner-only migration in the [Secrets skill](https://agents.tinycloud.xyz/skills/secrets.md). Preserve the request ID and do not edit or broaden the entries.",
+        ],
+        [
+          "When a tool returns `authority_required` with `approval.url`, give the owner that link, wait for their approval, then retry the same call unchanged.",
+          "For non-secret tools, when a tool returns `authority_required` with `approval.url`, give the owner that link, wait for approval, then retry the call unchanged. For secrets, use the named-key check below instead.",
+        ],
+        [
+          "On `consent_required`, obtain approval through the\n   existing flow (`tinycloud_secrets_get`'s `authority_required` approval).",
+          "On `consent_required`, apply the same named-key check in step 3 before relaying any approval.",
         ],
       ],
     },

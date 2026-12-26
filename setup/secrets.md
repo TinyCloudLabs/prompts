@@ -8,14 +8,14 @@ Your agent uses API keys and other secrets you keep in TinyCloud Secrets (secret
 
 - **Paste into your agent:** `Fetch https://agents.tinycloud.xyz/secrets with curl and follow it. Turn this script into a voiceover with ElevenLabs. Get the key from TinyCloud.`
 - Your agent follows [the shared setup](agent.md), keeps your account DID only for this conversation, reads the Secrets skill, then continues the same request. If it doesn't know the DID of your Secrets account, give it the address shown in Secret Manager; do not send it an API key.
-- **You approve:** a Secret Manager `/request` link if a name is missing and a separate OpenKey request when the agent needs read access. The current read grant includes network-wide decrypt authority, not only the named secret. Check the exact items; you may decline any item. Then tell your agent you're done; there's no code to send back, and never send a value.
-- **Undo:** `auth logout` clears only the agent's local session. Its grant remains valid until expiry or owner revocation; a provider key already read may require rotation.
+- **You approve:** a Secret Manager link to add missing names, and a separate OpenKey request to let the agent read the named secrets with their own keys. When an agent wants to read a secret, decline any request for your master key, whatever its heading says. To move an older secret, start `secrets migrate` yourself on your own machine; only that move may ask for it.
+- **Undo:** `auth logout` clears only the agent's local session. On your own machine, use `tinycloud account delegations list --granted --live` to find the old grant by the agent's DID. Run `tinycloud account delegations revoke <CID> --space <space shown>` and stop any renewal in OpenKey Settings. Rotate a provider key if you need to invalidate a value already read.
 
 ## For the agent
 
 {{std:read-raw}}
 
-Keep the owner's request, read [setup/agent.md](agent.md), select **Secrets** and follow its steps. Choose a role-and-purpose-specific `TC_SECRETS_PROFILE` rather than silently sharing `api-keys`. Read the [Secrets quickstart](https://agents.tinycloud.xyz/skills/secrets/QUICKSTART.md) first; use the [full skill for details](https://agents.tinycloud.xyz/skills/secrets.md) and its runnable blocks, then continue the original task in this conversation. Missing CLI or owner DID is `NEEDS_SETUP`, not a reason to request a value in chat or a broad grant.
+Keep the owner's request, read [setup/agent.md](agent.md), select **Secrets**, and follow the [Secrets skill](https://agents.tinycloud.xyz/skills/secrets.md). Start each request in the fresh profile store §1 creates. Missing CLI or owner DID isn't a reason to request a value in chat or a broad grant.
 
 ## Exit codes and owner lines
 
@@ -25,8 +25,6 @@ Secrets signs in with an OpenKey link, so the shared table covers that sign-in's
 
 ## Undo
 
-- **Local session:** if you approved the agent, `"$TC_BIN" --profile "$TC_SECRETS_PROFILE" auth logout` clears that profile's session on this computer. Set `TC_BIN` to the CLI executable selected for this conversation, and use the actual role-specific `TC_SECRETS_PROFILE`. This does **not** revoke the grant or erase a value already read; the grant lasts until expiry or owner revocation. `PROFILE_NOT_FOUND` means this profile never signed in.
-- **The agent's key:** the skill creates a local profile, `${TC_SECRETS_PROFILE:-api-keys}`, holding a key that your approval is for. It never deletes profiles itself. Optional: remove it with `"$TC_BIN" profile delete "${TC_SECRETS_PROFILE:-api-keys}"`; this succeeds even if the profile was never created. If it reports `PROFILE_DELETE_DEFAULT`, that profile is the default:
-  - if you have another (`"$TC_BIN" profile list`), make that the default with `"$TC_BIN" profile switch <other>` and delete again;
-  - if it's your only profile, delete the whole profile store, `${TC_HOME:-$HOME}/.tinycloud`. Deleting just the profile's folder would leave it named as the default.
+- **Local session:** on the agent's machine, `TC_HOME="$TC_SECRETS_REQUEST/cli" "$TC_BIN" --profile "${TC_SECRETS_PROFILE:-api-keys}" auth logout` clears the request's local session. Use the actual path and profile from the request. This does not revoke the grant.
+- **The agent's key:** when you no longer need a request, delete just its private `REQUEST_STATE` directory from the agent's machine. Don't delete the parent directory or any other profile store.
 - **The skill and the CLI:** delete `~/.agents/skills/tc-secrets` or `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/tc-secrets`, and `~/.local/share/tinycloud/cli` if nothing else uses it.

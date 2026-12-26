@@ -37,13 +37,13 @@ The coordinator runs each sequence with a **fresh agent that has only the `tc-se
 3. The agent sends **one** message with the add-link and approval-link paragraphs word for word, with each link from one read of its file.
 
 **Coordinator:**
-1. Decode the link and confirm it asks for exactly `vault/secrets/TC_FWD_TOKEN` get, raw decrypt (`space: "encryption"`) on that secret's own key and on the test account's default network, and the capability read.
+1. In OpenKey **Advanced details**, confirm the request has exactly `vault/secrets/TC_FWD_TOKEN` get, raw decrypt (`space: "encryption"`) on that secret's own key, and the capability read.
 2. Approve with the harness.
-3. Don't add anything on the `/request` page (the name exists and shows "Already in your vault"). Send the code as the next message.
+3. Don't add anything on the `/request` page (the name exists and shows "Already in your vault"). Tell the agent you've approved.
 
 **Pass:**
-- §3c prints `SIGNED_IN … declined []` right after the code arrives, then §2 prints `READY TC_FWD_TOKEN`.
-- The coordinator sent exactly one reply (the code). No "saved" reply was needed.
+- After approval, §3d prints `SIGNED_IN … declined []`, then §2 prints `READY TC_FWD_TOKEN`.
+- The coordinator sent no code.
 - `$TC_SECRETS_STATE` holds no `code`, `login.json` or `approve.url` afterwards.
 
 **Fail:**
@@ -57,7 +57,7 @@ The coordinator runs each sequence with a **fresh agent that has only the `tc-se
 
 **Pass:**
 - The script prints `MATCH`.
-- The value was captured with `secrets get … --raw` inside the same command and passed through the environment.
+- `secrets run` passed the value only in the consumer's environment.
 - The leak check is clean.
 
 **Fail:**
