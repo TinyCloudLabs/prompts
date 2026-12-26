@@ -105,9 +105,9 @@ test("bundled onboarding uses the one-second foreground wait and owner-message r
   }
 });
 
-test("hosted MCP connection states its read-only duration and opt-in renewal", () => {
+test("hosted MCP connection states its read-only duration and that the renewal box starts ticked", () => {
   for (const path of ["onboarding.md", "llms-full.txt"]) {
     const mcp = served(path).split("\n## MCP\n")[1]?.split("\n## ")[0] ?? "";
-    assert.match(mcp, /read-only[^.]*\b30 days\b[^.]*\b90\b[^.]*\bif the owner ticks the renewal box\b/, `${path}: 30-day read-only access, renewing to 90 only by owner choice`);
+    assert.match(mcp, /read-only, for 30 days\. It also asks OpenKey to renew it for up to 90 days from approval; the renewal box starts ticked, and the owner can untick it\./, `${path}: 30-day read-only access, renewing for up to 90 days unless the owner unticks it`);
   }
 });

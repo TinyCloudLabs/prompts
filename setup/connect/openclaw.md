@@ -25,7 +25,7 @@ openclaw mcp set tinycloud '{"url":"https://mcp.tinycloud.xyz/mcp","transport":"
 openclaw mcp login tinycloud
 ```
 
-Send only the actual login link returned by that command; the owner signs in with OpenKey. Check `openclaw mcp status --verbose` and `openclaw mcp doctor tinycloud --probe`, then use the [hosted approval workflow](https://agents.tinycloud.xyz/connect#approve-access-and-continue) and [MCP skill](https://agents.tinycloud.xyz/skills/mcp.md). Probes alone do not verify a record read or write. [OpenClaw's transport reference](https://docs.openclaw.ai/cli/mcp/transports) documents this OAuth route. Node-hosted MCP is different and does not run Gateway-managed OAuth; do not work around that by asking for a token in chat.
+Send only the actual login link returned by that command; the owner signs in with OpenKey. Check `openclaw mcp status --verbose` and `openclaw mcp doctor tinycloud --probe`, then use the [hosted approval workflow](https://agents.tinycloud.xyz/onboarding.md#mcp) and [MCP skill](https://agents.tinycloud.xyz/skills/mcp.md). Probes alone do not verify a record read or write. [OpenClaw's transport reference](https://docs.openclaw.ai/cli/mcp/transports) documents this OAuth route. Node-hosted MCP is different and does not run Gateway-managed OAuth; do not work around that by asking for a token in chat.
 
 The native OAuth configuration above is shared, operator-managed access by default. Use it only in the intended owner's trust boundary; do not present it as isolated per-user access on a shared Gateway. Per-requester OAuth requires `gateway.publicOrigin` and a separate identity flow documented by OpenClaw. Setting a registry entry or reading status does not open an MCP session; `doctor --probe` performs the connection probe.
 
