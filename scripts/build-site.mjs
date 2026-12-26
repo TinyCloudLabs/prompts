@@ -361,6 +361,14 @@ const SKILLS = [
     tarball: "https://registry.npmjs.org/@tinycloud/mcp/-/mcp-0.9.0.tgz",
     integrity: "sha512-TvgwJ80z1w4VSXyOZ3PthkdxiQHxGszrMjK8EJrgUykcf75zUf+L5XRcLXbMam8aR+L9jNlG2bSlzCiGvwaJrg==",
     dir: "package/skills/tinycloud-delegated-secrets",
+    changes: {
+      "SKILL.md": [
+        [
+          "Others connect any remote-MCP client (for example Claude or ChatGPT) to\nhosted MCP at `https://mcp.tinycloud.xyz/mcp` using Streamable HTTP and\nOpenKey OAuth.",
+          "Others connect a remote-MCP client to hosted MCP using Streamable HTTP and\nOpenKey OAuth, at the address on that client's https://agents.tinycloud.xyz/connect page.",
+        ],
+      ],
+    },
   },
 ];
 

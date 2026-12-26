@@ -13,9 +13,9 @@ Your agent keeps your records, like meals, weight, workouts, goals or todos, in 
 
 ## Without the CLI
 
-An agent that can't run the CLI but supports remote MCP, such as Claude on the web, iOS or Android, can add `https://mcp.tinycloud.xyz/mcp` as a custom connector ([/connect](connect.md) has the steps), sign in, and approve the connect and personal-record access links it shows you. Then ask naturally: “Log my weight: 80.5 kg today.” No local CLI or skill installation is needed for this connector.
+An agent that can't run the CLI but supports remote MCP, such as Claude on the web, iOS or Android, can add TinyCloud as a custom connector ([/connect](connect.md) has the address and steps for each app), sign in, and approve the connect and personal-record access links it shows you. Then ask naturally: “Log my weight: 80.5 kg today.” No local CLI or skill installation is needed for this connector.
 
-In Claude, to avoid approving each record-writing tool call, go to **Settings → Connectors → TinyCloud**, find `tinycloud_apps_write`, and choose **Always allow**. This does not replace the OpenKey access approval.
+In Claude, to avoid approving each record-writing tool call, go to **Settings → Connectors → TinyCloud**, find `tinycloud_apps_write`, or `write_app_records` if your connection lists that instead, and choose **Always allow**. This does not replace the OpenKey access approval.
 
 ## For the agent
 
