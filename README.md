@@ -35,7 +35,7 @@ Guides link to each other and to skill files by relative repository path; the bu
 
 ### One-link personal-record setup
 
-Share `Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it. Set me up with TinyCloud.` in any agent. The router sends command-running clients to a minimal page for their actual runtime and hosted OAuth MCP clients to their connector steps. The ChatGPT, Claude, Grok and Muse pages give that assistant's own MCP address, which covers personal records; the other MCP pages give the general address, the only one with share tools.
+Share `Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it. Set me up with TinyCloud.` in any agent. The router sends command-running clients to a minimal page for their actual runtime and hosted OAuth MCP clients to their connector steps. The ChatGPT, Claude, Grok and Muse pages give that assistant's own MCP address, which covers personal records; the other MCP pages give the general address, the only one for opening and managing shares.
 
 In ChatGPT, a bare `/connect` link means setup, not a request for a feature menu. The initial reply is only four numbered steps, at most 120 words: direct Plugins link, connection fields and OAuth, OpenKey sign-in/install, then `@TinyCloud`. No introduction, images, speculative plan/price warnings or closing questionnaire. Troubleshoot only reported or observed blockers; a plan label or generic documentation gap is not evidence that an account cannot connect. Once tools are available, continue the original request rather than repeating installation.
 

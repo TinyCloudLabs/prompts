@@ -129,6 +129,8 @@ Never run `onboard --code` in place of the link: onboarding's automatic links do
 
 ## MCP
 
+If the owner wants to create a share link, do not call `publish_share`. Tell them link creation isn't available through hosted MCP yet and to use an agent that can run the TinyCloud CLI.
+
 **1. Connect TinyCloud.** If TinyCloud tools aren't available yet, give the owner the steps for their app from [Set up TinyCloud](connect.md), then stop until they've connected. Signing in there with OpenKey creates their account if they don't have one.
 
 **2. Connect the account.** Call the connect tool if it is listed: `tinycloud_connect` or `connect_account`, depending on the address. If it returns `approvalUrl`, send it with this line: "Open this link, check what it asks for, and approve. Then tell me to continue." It lets you see which spaces and apps the owner has, read-only, for 30 days. It also asks OpenKey to renew it for up to 90 days from approval; the renewal box starts ticked, and the owner can untick it. When they say to continue, call it again until it reports `connected`.
@@ -152,7 +154,7 @@ For CLI tasks below, read the quickstart first; use the full skill for details a
 | Let you work with another person's agent | [/courier](courier.md) |
 | Something not listed here | The ability list at [/setup](README.md) |
 
-For KV data, secrets or sharing through the ChatGPT, Claude, Grok or Muse address, follow "Choose tools and instructions for the task" on that assistant's page, linked from [Set up TinyCloud](connect.md). For meetings, or anything else the connected tools don't cover, tell the owner it needs an agent that can run the TinyCloud CLI.
+For KV data, secrets, or opening, listing or ending shares through the ChatGPT, Claude, Grok or Muse address, follow "Choose tools and instructions for the task" on that assistant's page, linked from [Set up TinyCloud](connect.md). For meetings, or anything else the connected tools don't cover, tell the owner it needs an agent that can run the TinyCloud CLI.
 
 ### Asking for more later
 

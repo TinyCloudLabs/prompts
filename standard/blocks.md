@@ -57,9 +57,9 @@ Keep the owner's original request in this conversation. A setup link alone means
 
 ## Choose tools and instructions for the task
 
-Use the tools this connection actually lists; they depend on its address. ChatGPT, Claude, Grok and Muse each have their own address, for personal records and installed apps' data. KV, secrets and share tools are only on the [general address](https://docs.tinycloud.xyz/cli/mcp).
+Use the tools this connection actually lists, except `publish_share`. ChatGPT, Claude, Grok and Muse each have their own address, for personal records and installed apps' data. KV, secrets and tools for opening and managing shares are only on the [general address](https://docs.tinycloud.xyz/cli/mcp).
 
-If one of those tools isn't listed, tell the owner which one is missing, and that an agent that can run the TinyCloud CLI can do this instead. If this connection uses an assistant's own address (it lists `tinycloud_apps_context`), also offer the general address: a second connection with its own approvals, if their app allows more than one. Add it only if they say yes, and keep the existing connection.
+If one of those tools isn't listed, tell the owner which one is missing, and that an agent that can run the TinyCloud CLI can do this instead. If the general address supports the task and this connection uses an assistant's own address (it lists `tinycloud_apps_context`), also offer the general address: a second connection with its own approvals, if their app allows more than one. Add it only if they say yes, and keep the existing connection.
 
 The [MCP reference skill](https://agents.tinycloud.xyz/skills/mcp.md) documents both hosted and local stdio workflows, partly under older tool names; a tool named in a skill or SDK is not evidence that your hosted connection exposes it. No local CLI, auth-import commands or filesystem skill installation belongs in a transient chat sandbox.
 
@@ -69,7 +69,7 @@ The [MCP reference skill](https://agents.tinycloud.xyz/skills/mcp.md) documents 
 | Personal records or apps | Use `tinycloud_apps_context`, or `get_apps_context` on the general address, then its returned rules and the live tool schemas. [Apps](https://agents.tinycloud.xyz/apps), the [Apps quickstart](https://agents.tinycloud.xyz/skills/apps/QUICKSTART.md) first and the [full skill for details](https://agents.tinycloud.xyz/skills/apps.md) describe the CLI workflow; their layout detection, `LEGACY.md`, migration and shell installation steps are not hosted-tool instructions. |
 | A named secret | General address only. Use `get_secret` only for the owner's requested task and follow its approval instructions. [Secrets](https://agents.tinycloud.xyz/secrets) is the CLI workflow; the [MCP skill](https://agents.tinycloud.xyz/skills/mcp.md) distinguishes hosted access. Never display the value or put it in prompts, memory or reports. The client may retain tool results; do not promise that a secret never reaches the host. |
 | TinyCloud One Feed | Use an agent that can run the TinyCloud CLI, with [Feed](https://agents.tinycloud.xyz/feed). The general address's Feed tools work only after its `tinycloud feed connect` step. |
-| Publish or share | General address only: `publish_share`, `open_share` and `manage_shares`. Ask the owner before making a link; anyone with it can open it. Without these tools, keep the request and use a persistent CLI-capable agent with [publish](https://agents.tinycloud.xyz/publish) or [share](https://agents.tinycloud.xyz/share). A chat prompt link does not create a share or publish anything. |
+| Publish or share | General address only: `open_share` to open a link, `manage_shares` to list or end shares. Creating a share link isn't available through hosted MCP yet. Tell the owner to use an agent that can run the TinyCloud CLI with [publish](https://agents.tinycloud.xyz/publish) or [share](https://agents.tinycloud.xyz/share). Ask the owner before making a link; anyone with it can open it. A chat prompt link does not create a share or publish anything. |
 | Meetings | The hosted MCP has **no meeting tools yet**. Use a CLI-capable agent with [TinyCloud One meetings](https://agents.tinycloud.xyz/chat) and its retrieval skill. |
 
 The [skill index](https://agents.tinycloud.xyz/skills/index.json) identifies the task's reference material; hosted clients use connected tools, not downloaded CLI skill bodies.
@@ -89,7 +89,7 @@ For `SPACE_NOT_HOSTED`, or `NODE_ERROR` with reason `space_not_hosted`, a new ac
 | Publish or share a document/page | [Publish quickstart](https://agents.tinycloud.xyz/skills/publish/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/publish.md); [Publish](https://agents.tinycloud.xyz/publish) or [share](https://agents.tinycloud.xyz/share), with `tc-publish` (`publish`). Make the link only with the owner's permission. |
 | Meeting recap, follow-ups or transcript search | [TinyCloud One meetings](https://agents.tinycloud.xyz/chat), with `tinychat-retrieval` (`chat`). |
 
-The hosted server at `https://mcp.tinycloud.xyz/mcp` is a separate remote OAuth surface. It has share tools but, unlike the CLI route, **no meeting tools yet**. A locally installed stdio MCP process is not that hosted connection; neither a vendor directory listing nor a prompt link establishes either one.
+The hosted server at `https://mcp.tinycloud.xyz/mcp` is a separate remote OAuth surface. It can open, list and end shares but cannot create share links. Unlike the CLI route, it has **no meeting tools yet**. A locally installed stdio MCP process is not that hosted connection; neither a vendor directory listing nor a prompt link establishes either one.
 
 <!-- std:connect-feedback -->
 ## If something went wrong
