@@ -9,15 +9,16 @@ import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
-import { CLI_VERSION } from "./install-cli.mjs";
+import { CLI_VERSION, compatible } from "./install-cli.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const work = mkdtempSync(join(realpathSync(tmpdir()), "tc-cli-newer-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 // version -> true when it is older than the pin (a prerelease of the pin is older).
-const VERSIONS = { "1.5.9": true, "1.6.0": true, "1.6.2": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.7.0": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.16.0": true, "1.17.0": true, "1.20.0": true, "1.24.0": true, "1.25.2": true, "1.28.0": true, "1.29.0-beta.0": true, "1.29.0": false, "1.29.1": false };
-assert.equal(CLI_VERSION, "1.29.0");
+const APP_AND_COURIER_MINIMUM = "1.29.0";
+const VERSIONS = { "1.5.9": true, "1.6.0": true, "1.6.2": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.7.0": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.16.0": true, "1.17.0": true, "1.20.0": true, "1.24.0": true, "1.25.2": true, "1.28.0": true, "1.29.0-beta.0": true, "1.29.0": true, "1.30.0": true, "1.31.0-rc.0": true, "1.31.0": false, "1.31.1": false };
+assert.equal(CLI_VERSION, "1.31.0");
 
 let site;
 before(async () => {
@@ -91,9 +92,10 @@ test("/onboarding selection (built): older than the pin prints CLI_OLDER and sto
   }
 });
 
-test("tc-apps skill §1 (built): older than the pin prints CLI_OLDER and stops; the pin and newer pass", () => {
+test("tc-apps skill §1 (built): older than its minimum prints CLI_OLDER and stops; the minimum and newer pass", () => {
   const script = gate("skills/apps/SKILL.md", "## 1. Read the paths and the time");
-  for (const [version, older] of Object.entries(VERSIONS)) {
+  for (const version of Object.keys(VERSIONS)) {
+    const older = !compatible(version, APP_AND_COURIER_MINIMUM);
     const c = setup(version, "private");
     const result = run(script, c);
     const last = result.stdout.trimEnd().split("\n").at(-1);
@@ -109,16 +111,17 @@ test("tc-apps skill §1 (built): older than the pin prints CLI_OLDER and stops; 
   }
 });
 
-test("courier guide (built): both version checks refuse older than the pin and accept the pin or newer", () => {
+test("courier guide (built): both checks accept the Courier minimum or newer", () => {
   const preOnboarding = gate("courier", "## Before approval");
   const postOnboarding = gate("courier", "## Check the CLI");
-  for (const [version, older] of Object.entries(VERSIONS)) {
+  for (const version of Object.keys(VERSIONS)) {
+    const older = !compatible(version, APP_AND_COURIER_MINIMUM);
     // The pre-installation check preserves an operator's TC_BIN; the official installer owns the default.
     const c1 = setup(version, "process");
     const pre = run(preOnboarding, c1);
     if (older) {
       assert.notEqual(pre.status, 0, version);
-      assert.equal(pre.stderr, `COURIER_CLI_VERSION: ${c1.bin} reports ${version}; need ${CLI_VERSION} or newer; binary left unchanged\n`, version);
+      assert.equal(pre.stderr, `COURIER_CLI_VERSION: ${c1.bin} reports ${version}; need ${APP_AND_COURIER_MINIMUM} or newer; binary left unchanged\n`, version);
     } else assert.equal(pre.status, 0, `${version}: ${pre.stderr}`);
     assert.equal(c1.ran(), "--version\n", version);
 
@@ -126,7 +129,7 @@ test("courier guide (built): both version checks refuse older than the pin and a
     const post = run(postOnboarding, c2);
     if (older) {
       assert.notEqual(post.status, 0, version);
-      assert.equal(post.stderr, `COURIER_CLI_VERSION: ${c2.bin} reports ${version}; need ${CLI_VERSION} or newer; binary left unchanged\n`, version);
+      assert.equal(post.stderr, `COURIER_CLI_VERSION: ${c2.bin} reports ${version}; need ${APP_AND_COURIER_MINIMUM} or newer; binary left unchanged\n`, version);
       assert.equal(c2.ran(), "--version\n", version);
     } else {
       assert.equal(post.status, 0, `${version}: ${post.stderr}`);

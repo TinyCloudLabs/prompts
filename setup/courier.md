@@ -42,7 +42,7 @@ if [ "${TC_BIN+x}" = x ]; then
   [ -x "$TC_BIN" ] || { echo "TC_BIN_NOT_EXECUTABLE: $TC_BIN; binary left unchanged" >&2; exit 1; }
   TC="$TC_BIN"
 else
-  tc_courier_cli() { npx --prefix "$HOME" -y -p @tinycloud/cli@1.29.0 tinycloud "$@"; }
+  tc_courier_cli() { npx --prefix "$HOME" -y -p @tinycloud/cli@1.31.0 tinycloud "$@"; }
   TC=tc_courier_cli
 fi
 TC_VERSION=$("$TC" --version) || { echo "COURIER_CLI_FAILED: $TC" >&2; exit 1; }
@@ -78,7 +78,7 @@ if [ "${TC_BIN+x}" = x ]; then
   [ -x "$TC_BIN" ] || { echo "TC_BIN_NOT_EXECUTABLE: $TC_BIN; binary left unchanged" >&2; exit 1; }
   TC="$TC_BIN"
 else
-  tc_courier_cli() { npx --prefix "$HOME" -y -p @tinycloud/cli@1.29.0 tinycloud "$@"; }
+  tc_courier_cli() { npx --prefix "$HOME" -y -p @tinycloud/cli@1.31.0 tinycloud "$@"; }
   TC=tc_courier_cli
 fi
 TC_VERSION=$("$TC" --version) || { echo "COURIER_CLI_FAILED: $TC" >&2; exit 1; }

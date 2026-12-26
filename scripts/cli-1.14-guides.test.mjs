@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { compatible } from "./install-cli.mjs";
 
@@ -25,6 +28,21 @@ for (const path of ["feed", "skills/feed.md", "skills/feed/creating-a-post.md"])
     assert.match(text, /If the owner answers an older copy of the card, that answer is accepted/);
     assert.match(text, /Withdrawing it again changes nothing/);
     assert.match(text, /Apart from a withdrawal, the only new revision/);
+  });
+
+  test(`${path} uses feed answered only on a CLI that has it`, (t) => {
+    const [, check] = text.match(/```sh\n(TC_BIN='<TC_BIN>'\nif "\$TC_BIN" feed answered --help[^\n]*)\n```/) ?? [];
+    assert.ok(check, "the check for feed answered");
+    const work = mkdtempSync(join(tmpdir(), "feed-answered-"));
+    t.after(() => rmSync(work, { recursive: true, force: true }));
+    const cli = join(work, "tinycloud");
+    const run = (bin) => spawnSync("sh", ["-c", check.replace("<TC_BIN>", bin)], { encoding: "utf8", env: { HOME: work, TC_HOME: work, PATH: process.env.PATH } });
+    assert.equal(run(fileURLToPath(new URL("../node_modules/.bin/tinycloud", import.meta.url))).stdout, "has feed answered\n");
+    // An older CLI prints the parent command's help and still exits 0.
+    for (const [usage, line] of [["feed [options] [command]", "no feed answered: use feed withdraw\n"], ["feed answered [options]", "has feed answered\n"]]) {
+      writeFileSync(cli, `#!/bin/sh\necho 'Usage: tinycloud ${usage}'\n`, { mode: 0o700 });
+      assert.equal(run(cli).stdout, line);
+    }
   });
 
   test(`TC-2205: ${path} preserves editable choices and their answer text`, () => {

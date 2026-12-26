@@ -169,9 +169,9 @@ const SKILLS = [
   { short: "secrets", dir: "skills/tc-secrets" },
   {
     short: "cli",
-    version: "1.29.0",
-    tarball: "https://registry.npmjs.org/@tinycloud/cli/-/cli-1.29.0.tgz",
-    integrity: "sha512-bU7yGWiOEX7YMqBEN8Hj7thNhS8SnMd827TYPK6pkFZifQGh6YUn/WL/KMNIndFRdzrBRxk9TB4v1xVSBne7fQ==",
+    version: CLI_VERSION,
+    tarball: `https://registry.npmjs.org/@tinycloud/cli/-/cli-${CLI_VERSION}.tgz`,
+    integrity: "sha512-9q9+KKwZ1Pk/y+Io+1Qkd52FlEMg/PIliDrMLwtVcYxuWna+ZS1lHHvX1ih73Xy+4b8pYaOH7C+iAIcTWYcTEA==",
     dir: "package/skills/tinycloud-cli",
     checkCli: true,
     changes: {
@@ -193,8 +193,12 @@ const SKILLS = [
           "## Pick up a user's apps\n\nFor personal records, follow [the Apps skill](https://agents.tinycloud.xyz/skills/apps.md). Reuse the owner's matching kinds and existing access. Discover installed apps with `tinycloud knowledge list`, then `tinycloud knowledge read APP_ID` and the relevant concepts. Verify their schema before using existing data in place. Never install an app or change its schema to log a record.\n\n",
         ],
         [
+          "Use literal subprocess arguments and SQL parameters for values.",
+          "`kv get --json` wraps the stored value in `data`. Older JSON records may be JSON text; JSON values saved by CLI 1.30.0 or later as `application/json` are decoded. To parse stored JSON in a script, use `kv get --raw` without `-o` and parse stdout once. That works with either format and with older readers.\n\nUse literal subprocess arguments and SQL parameters for values.",
+        ],
+        [
           "TinyCloud's agent guides use Node.js 22.20 or later. Check [release.json](release.json) for the CLI range this skill describes.",
-          "TinyCloud's agent guides use Node.js 20 or later and CLI `1.29.0`. If the CLI is missing, read and follow https://agents.tinycloud.xyz/connect for the current client. Check [release.json](release.json) for the CLI range this skill describes.",
+          "TinyCloud's agent guides use Node.js 20 or later and CLI `1.31.0`. If the CLI is missing, read and follow https://agents.tinycloud.xyz/connect for the current client. Check [release.json](release.json) for the CLI range this skill describes.",
         ],
         [
           "Shares live in the owner's `default` space, so publish from a dedicated profile. The sign-in prints one approval link on stderr; send it to the owner, and the command finishes on its own once they approve (no code to paste back). It lasts 7 days, so the links it publishes can keep their 7-day life:\n\n```bash\ntinycloud init --name publisher --key-only\ntinycloud --profile publisher auth login --manifest builtin:share-publishing --no-popup\n```",
@@ -416,15 +420,18 @@ const ABILITIES = [
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 
-// Guide and skill blocks stop with CLI_OLDER/TC_OLDER below the installer's pin, and text that names the
-// package's version (`@tinycloud/cli 1.29.0`, `@tinycloud/cli@1.29.0`) names the pin. Markdown is served as
-// written, so each spells the pin out and must spell the installer's. Text may instead write {{CLI_VERSION}},
-// which render() fills in from install-cli.mjs (as /cli's blocked-install line and fallback commands do).
+// Package names and npx launchers name the install pin; some guides also accept older CLIs.
+const guideMinimums = new Map([
+  ["setup/courier.md", "1.29.0"],
+  ["skills/tc-apps/SKILL.md", "1.29.0"],
+  ["skills/tinycloud-feed/SKILL.md", "1.29.0"],
+  ["skills/tinycloud-feed/creating-a-post.md", "1.29.0"],
+]);
 const pinFiles = [...new Set([...PAGES.map((p) => p.src), ...SKILLS.filter((s) => !s.tarball).flatMap((s) => walk(s.dir))])].filter((p) => p.endsWith(".md"));
 const stalePins = pinFiles.flatMap((path) =>
   [...readFileSync(join(ROOT, path), "utf8").matchAll(/awk -F\. -v p=(\S+) |older than the pinned (\S+);|@tinycloud\/cli[@ ](\d+\.\d+\.\d+(?:-[0-9A-Za-z.]*[0-9A-Za-z])?)/g)]
-    .map((match) => match[1] ?? match[2] ?? match[3])
-    .filter((pin) => pin !== CLI_VERSION)
+    .filter(([, floor, pinned, pkg]) => floor ? floor !== (guideMinimums.get(path) ?? CLI_VERSION) : (pinned ?? pkg) !== CLI_VERSION)
+    .map(([, floor, pinned, pkg]) => floor ?? pinned ?? pkg)
     .map((pin) => `${path}: ${pin}`),
 );
 if (stalePins.length) throw new Error(`CLI version pins that differ from install-cli.mjs's ${CLI_VERSION}:\n  ${stalePins.join("\n  ")}`);

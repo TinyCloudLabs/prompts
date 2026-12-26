@@ -25,16 +25,17 @@ const section = (file, heading) => {
 };
 
 const OLDER = "1.5.1";
-const PASSING = [CLI_VERSION, "1.29.1", "1.30.0", "2.0.0"];
-const tcOlder = (bin) => `TC_OLDER ${OLDER} ${bin} is older than the pinned ${CLI_VERSION}; keeping this operator-selected CLI`;
+const PASSING = [CLI_VERSION, "1.31.1", "2.0.0"];
+const MINIMUM = "1.29.0";
+const tcOlder = (bin, minimum) => `TC_OLDER ${OLDER} ${bin} is older than the ${minimum ? "required" : "pinned"} ${minimum ?? CLI_VERSION}; keeping this operator-selected CLI`;
 
 // `stops`: an operator's older TC_BIN also stops the block (owner notice); otherwise the block continues to its feature probes.
 const blocks = [
-  { name: "tc-apps SKILL.md §1", file: "skills/tc-apps/SKILL.md", heading: "## 1. Read the paths and the time", stops: true },
+  { name: "tc-apps SKILL.md §1", file: "skills/tc-apps/SKILL.md", heading: "## 1. Read the paths and the time", minimum: MINIMUM, stops: true },
   { name: "tc-secrets SKILL.md §1", file: "skills/tc-secrets/SKILL.md", heading: "## 1. Check the CLI", stops: false, probes: "secrets get --help\nauth login --help\nsecrets wait --help\nsecrets request --help\n", ok: "CLI_OK" },
   { name: "tc-publish SKILL.md §1", file: "skills/tc-publish/SKILL.md", heading: "## 1. Check the CLI", stops: false, probes: "onboard --help\nauth login --help\n", ok: "CLI_OK" },
-  { name: "tinycloud-feed SKILL.md §1", file: "skills/tinycloud-feed/SKILL.md", heading: "## 1. Check the CLI", stops: true },
-  { name: "/feed §1", file: "skills/tinycloud-feed/creating-a-post.md", heading: "## 1. Check the CLI", stops: true },
+  { name: "tinycloud-feed SKILL.md §1", file: "skills/tinycloud-feed/SKILL.md", heading: "## 1. Check the CLI", minimum: MINIMUM, stops: true },
+  { name: "/feed §1", file: "skills/tinycloud-feed/creating-a-post.md", heading: "## 1. Check the CLI", minimum: MINIMUM, stops: true },
   { name: "/onboarding selection", file: "setup/onboarding.md", heading: "**1. The CLI.**", stops: true, onboarding: true },
 ];
 
@@ -101,8 +102,8 @@ for (const block of blocks) {
     }
   });
 
-  test(`${block.name}: the pin and newer releases pass`, () => {
-    for (const version of PASSING) {
+  test(`${block.name}: its minimum and newer releases pass`, () => {
+    for (const version of block.minimum ? [block.minimum, "1.30.0", ...PASSING] : PASSING) {
       for (const where of ["private", "process"]) {
         const { bin, result, calls } = fresh(block, where, version);
         assert.equal(result.status, 0, `${version} ${where}: ${result.stdout}${result.stderr}`);
@@ -128,12 +129,12 @@ for (const block of blocks) {
       if (block.stops) {
         assert.notEqual(result.status, 0, where);
         assert.equal(calls, "--version\n", where);
-        if (block.onboarding) assert.equal(result.stderr, `${tcOlder(bin)}\n`, where);
-        else assert.equal(result.stdout.trimEnd().split("\n").at(-1), tcOlder(bin), where);
+        if (block.onboarding) assert.equal(result.stderr, `${tcOlder(bin, block.minimum)}\n`, where);
+        else assert.equal(result.stdout.trimEnd().split("\n").at(-1), tcOlder(bin, block.minimum), where);
       } else {
         assert.equal(result.status, 0, `${where}: ${result.stderr}`);
         assert.equal(calls, `--version\n${block.probes}`, where);
-        assert.match(result.stdout, new RegExp(`^${tcOlder(bin).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n${block.ok}\\n${OLDER.replaceAll(".", "\\.")}$`, "m"), where);
+        assert.match(result.stdout, new RegExp(`^${tcOlder(bin, block.minimum).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n${block.ok}\\n${OLDER.replaceAll(".", "\\.")}$`, "m"), where);
       }
     }
   });
@@ -159,13 +160,13 @@ for (const block of blocks) {
 
 
 test("every gate's comparison: older below the pin, equal or newer passes, a prerelease of the pin is older", () => {
-  const cases = { "1.5.1": true, "1.4.99": true, "0.9.0": true, "1.5.2": true, "1.5.9": true, "1.6.0": true, "1.6.0-beta.1": true, "1.6.2-beta.2": true, "1.6.2-rc.0": true, "1.6.2": true, "1.6.3-beta.2": true, "1.6.3-rc.0": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.6.10": true, "1.7.0": true, "1.7.0-beta.1": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.16.0": true, "1.16.1": true, "1.17.0": true, "1.20.0": true, "1.24.0": true, "1.25.2": true, "1.28.0": true, "1.29.0-beta.0": true, "1.29.0": false, "1.29.1": false, "2.0.0": false, "1.6.2+build.7": true };
+  const cases = { "1.5.1": true, "1.4.99": true, "0.9.0": true, "1.5.2": true, "1.5.9": true, "1.6.0": true, "1.6.0-beta.1": true, "1.6.2-beta.2": true, "1.6.2-rc.0": true, "1.6.2": true, "1.6.3-beta.2": true, "1.6.3-rc.0": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.6.10": true, "1.7.0": true, "1.7.0-beta.1": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.16.0": true, "1.16.1": true, "1.17.0": true, "1.20.0": true, "1.24.0": true, "1.25.2": true, "1.28.0": true, "1.29.0-beta.0": true, "1.29.0": "minimum", "1.30.0": "minimum", "1.31.0-rc.0": "minimum", "1.31.0": false, "1.31.1": false, "2.0.0": false, "1.6.2+build.7": true };
   for (const block of blocks) {
     const compare = section(block.file, block.heading).match(/awk -F\. -v p=\S+ '[^']*'/)?.[0];
     assert.ok(compare, `${block.name}: no comparison`);
     for (const [version, older] of Object.entries(cases)) {
       const result = spawnSync("sh", ["-c", `printf '%s\\n' "$1" | ${compare}`, "sh", version], { encoding: "utf8" });
-      assert.equal(result.status === 0, older, `${block.name}: ${JSON.stringify(version)}`);
+      assert.equal(result.status === 0, older === "minimum" ? !block.minimum : older, `${block.name}: ${JSON.stringify(version)}`);
     }
   }
 });
@@ -238,16 +239,16 @@ const STOP = "stop and tell the owner what it printed.";
 const NO_UPGRADE = "Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.";
 const SKILL_STEP = "set `COURIER_SKILL=read`";
 const surfaces = [
-  { files: ["skills/tc-apps/SKILL.md", "_site/skills/apps/SKILL.md", "_site/skills/apps.md"], blk: "§1", stops: true },
+  { files: ["skills/tc-apps/SKILL.md", "_site/skills/apps/SKILL.md", "_site/skills/apps.md"], blk: "§1", minimum: MINIMUM, stops: true },
   { files: ["skills/tc-secrets/SKILL.md", "_site/skills/secrets/SKILL.md", "_site/skills/secrets.md"], blk: "§1", stops: false },
   { files: ["skills/tc-publish/SKILL.md", "_site/skills/publish/SKILL.md", "_site/skills/publish.md"], blk: "§1", stops: false },
-  { files: ["skills/tinycloud-feed/SKILL.md", "_site/skills/feed/SKILL.md", "_site/skills/feed.md"], blk: "the check", stops: true },
-  { files: ["skills/tinycloud-feed/creating-a-post.md", "_site/skills/feed/creating-a-post.md", "_site/feed"], blk: "the check", stops: true },
+  { files: ["skills/tinycloud-feed/SKILL.md", "_site/skills/feed/SKILL.md", "_site/skills/feed.md"], blk: "the check", minimum: MINIMUM, stops: true },
+  { files: ["skills/tinycloud-feed/creating-a-post.md", "_site/skills/feed/creating-a-post.md", "_site/feed"], blk: "the check", minimum: MINIMUM, stops: true },
   { files: ["setup/onboarding.md", "_site/onboarding.md"], blk: "selection", stops: true },
 ];
-const RULE = `**CLI rule (stable \`${CLI_VERSION}\`): `;
+const RULE = "**CLI rule (";
 test("every CLI rule says to run the block first, that only TC_OLDER means operator-selected, and that CLI_OLDER stops without upgrade instructions", () => {
-  for (const { files, blk, stops } of surfaces) {
+  for (const { files, blk, stops, minimum } of surfaces) {
     for (const file of files) {
       const text = readFileSync(join(root, file), "utf8");
       const rules = text.split("\n").filter((line) => line.startsWith(RULE));
@@ -262,7 +263,7 @@ test("every CLI rule says to run the block first, that only TC_OLDER means opera
       }
       assert.match(rule, /before any other (TinyCloud )?command|run step 2's block as written/, file);
       assert.ok(rule.includes(`Only a \`TC_OLDER\` line from ${blk} means`), file);
-      assert.ok(rule.includes(stops ? `tell the owner in one line that it is older than the required \`${CLI_VERSION}\`, and stop.` : `keep it, tell the operator once that \`${CLI_VERSION}\` is required, and continue with what ${blk} reports.`), file);
+      assert.ok(rule.includes(stops ? `tell the owner in one line that it is older than the required \`${minimum ?? CLI_VERSION}\`, and stop.` : `keep it, tell the operator once that \`${CLI_VERSION}\` is required, and continue with what ${blk} reports.`), file);
       assert.ok(rule.includes(NO_UPGRADE), file);
       assert.match(rule, /[Dd]on't judge who installed the CLI yourself/, file);
       assert.doesNotMatch(text, /operator-selected CLI is kept|older CLI the operator selected is kept/, file);
