@@ -24,7 +24,7 @@ Only if this runtime cannot use the CLI and supports remote OAuth MCP, merge thi
 {"mcpServers":{"TinyCloud":{"url":"https://mcp.tinycloud.xyz/mcp"}}}
 ```
 
-Enable TinyCloud in **Customize**, authenticate through native OpenKey OAuth, and continue the original request. [Cursor's MCP reference](https://cursor.com/docs/mcp) documents Streamable HTTP, PKCE, protected-resource discovery and public dynamic registration. If OAuth scope controls are available, include `tinycloud:mcp offline_access` for refresh; do not invent a static client ID, secret or bearer header. For this alternative use the [hosted approval and tool workflow](https://agents.tinycloud.xyz/connect#approve-access-and-continue) and [MCP skill](https://agents.tinycloud.xyz/skills/mcp.md), not local CLI commands.
+Enable TinyCloud in **Customize**, authenticate through native OpenKey OAuth, and continue the original request. [Cursor's MCP reference](https://cursor.com/docs/mcp) documents Streamable HTTP, PKCE, protected-resource discovery and public dynamic registration. If OAuth scope controls are available, include `tinycloud:mcp offline_access` for refresh; do not invent a static client ID, secret or bearer header. For this alternative use the [hosted approval and tool workflow](https://agents.tinycloud.xyz/onboarding.md#mcp) and [MCP skill](https://agents.tinycloud.xyz/skills/mcp.md), not local CLI commands.
 
 Verify with an actual authorized operation; configuration and tool discovery alone do not prove data access.
 

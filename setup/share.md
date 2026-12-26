@@ -7,7 +7,7 @@ Your agent publishes a document or web page from your computer to your own TinyC
 ## For the owner
 
 - **Paste into your agent:** `Fetch https://agents.tinycloud.xyz/share with curl and follow it. Share this with TinyCloud.`
-- You need a shell, Node.js 20 or later, and npm. An agent that can't run the TinyCloud CLI can't publish: have it write the document, save it as Markdown, and create the share yourself on share.tinycloud.xyz.
+- This guide needs a shell, Node.js 20 or later, and npm. An agent that can't run the TinyCloud CLI can publish only if its TinyCloud connection lists `publish_share`. The [general MCP address](https://docs.tinycloud.xyz/cli/mcp) has that tool; the ChatGPT, Claude, Grok and Muse addresses don't. You can add it as a second connection, with its own approvals, if your app allows more than one. If the tool is missing or fails, have the agent write the document, save it as Markdown, and create the share yourself on share.tinycloud.xyz.
 - **What it does:** asks you before it makes the link, publishes, and returns the link.
 - **You approve:** standing publish access to your share folders, for the duration you choose, up to 30 days. It also asks OpenKey to renew it for up to 90 days from approval; the renewal box starts ticked, and you can untick it. Setup alone grants nothing. Publishing has its own single approval, separate from /onboarding: the first time, you approve one OpenKey link your agent sends you. There's nothing to send back.
 - **It asks first.** Anyone with the link can open it, so the agent makes one only after you say yes. If you say no, nothing is published and the file stays on your computer.

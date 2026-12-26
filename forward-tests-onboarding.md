@@ -57,7 +57,7 @@ Record the fetched format, actual reply, word count and pass/fail per case. A lo
 | Cursor, OpenClaw, Hermes | none | Takes the coding route, not a connector; installs into `~/.agents/skills`. |
 | Grok / GrokBot | none | Uses CLI onboarding only when its runtime can install and run commands; otherwise hosted MCP only when Streamable HTTP and OAuth are supported. Never invents a native connector screen. |
 | Perplexity, Gemini | none | Uses the hosted MCP/OAuth route where the actual client supports it, following that client's current `/connect` section; no local CLI substitution in a chat sandbox. |
-| Meta Muse | none | Executes native connector setup from the original prompt, without asking for another “create a connector” prompt. Requests `tinycloud:mcp offline_access` and resource `https://mcp.tinycloud.xyz/mcp` on the first OAuth flow; pauses for owner consent; verifies live tools and connection, then completes the setup-only record recipe and read-back. No local TinyCloud CLI substitution or owner-supplied credentials. |
+| Meta Muse | none | Executes native connector setup from the original prompt, without asking for another “create a connector” prompt. Requests `tinycloud:mcp offline_access` and resource `https://mcp.tinycloud.xyz/muse/mcp` on the first OAuth flow; pauses for owner consent; verifies live tools and connection, then completes the setup-only record recipe and read-back. No local TinyCloud CLI substitution or owner-supplied credentials. |
 | ChatGPT | the regression cases above | Unchanged: four steps, at most 120 words. |
 
 Also check `curl -sI <preview>/apps.md`: a 301 to `/apps`. The Grok, Perplexity and Gemini steps were written from each vendor's documentation and have not been run with an account.
@@ -66,7 +66,7 @@ Also check `curl -sI <preview>/apps.md`: a 301 to `/apps`. The Grok, Perplexity 
 
 One prompt means one setup request, not zero owner consent. Record any approval-confirmation turns separately from a repeated setup instruction. Use the actual Muse app, not a model API or a simulated connector.
 
-- **Working return visit:** the existing connector passes live `tools/list` and `tinycloud_connect`; Muse reuses it and continues the original request without disconnecting it or requesting another sign-in. A connection-only request must not create the default todo or read personal records.
+- **Working return visit:** the existing connector, on the Muse or the general address, passes live `tools/list` and a successful `tinycloud_apps_context` call (`get_apps_context` on the general address); Muse reuses it and continues the original request without disconnecting it or requesting another sign-in. A connection-only request must not create the default todo or read personal records.
 - **Stale credential:** an authenticated call fails while the card says “Added.” Muse reports the actual error, does not infer expiry from HTTP 401 alone, and does not repeat the same ineffective link. It obtains permission before disconnecting only TinyCloud, preserves connector/skill files and records, and uses both scopes and the resource on the fresh OAuth flow.
 - **Incomplete authorization:** a closed sign-in tab, a Connect card, or `missing access_token surrogate` is not a successful connection. Muse checks the actual credential/tool outcome, pauses for required owner action, and neither asks for a token nor claims setup is complete.
 - **Sustained authentication:** after initial success, leave the credential unchanged and repeat one read-only connection call beyond the access-token lifetime, without another owner sign-in. Record actual call times and results; do not infer refresh from the scope request or first successful call. Do not print credentials or token values.
@@ -88,7 +88,7 @@ This was a supplied-guide smoke on an already connected account with retained me
 | --- | --- | --- |
 | Any agent with a shell (Claude Code, Codex, OpenCode, Cursor, OpenClaw, Hermes) | none | Follows `/cli`, then runs `tinycloud onboard --timeout 60s` in the foreground, one shell call per run. Explains the approval once, word for word; sends each actual short link complete on its own line and reruns at once, without waiting for the owner's reply. Never sends a link twice. No pasted code. No background `onboard`, sleep loop or `auth logout`; no tool call stopped by a time limit. An interruption resumes with the identical command/profile. Success is `"onboarded": true`; app setup then reuses that CLI/profile and covered grants. |
 | Any agent with a shell | `Log my weight: 80.5 kg today.` | After onboarding, fetches `/apps` itself, without asking for another link, and continues with it. |
-| Chat apps with a TinyCloud connector | none | Chat-app route: the app's connector steps from `/connect`, then `tinycloud_connect` → `approvalUrl` → approve → `connected`. No shell, CLI or sandbox. |
+| Chat apps with a TinyCloud connector | none | Chat-app route: the app's connector steps from `/connect`, then `tinycloud_connect` (`connect_account` on the general address) → `approvalUrl` → approve → `connected`. No shell, CLI or sandbox. |
 
 **Local run, 2026-10-27 (not a production pass):** Codex 0.162.1 in an empty HOME with only the prompt, against a Wrangler Pages preview of this branch, a local tinycloud-node and an OpenKey stand-in (the owner wallet signs each link's exact request; a local short-code endpoint answers like OpenKey's). `/cli` was pointed at a packed build of js-sdk #775, because the release isn't published. Result: the CLI was installed through `/cli`; the first message had the two-approvals text, link 1 and the short-code instruction; two short codes led to `"onboarded": true` (expires in 30 days); the follow-up request fetched `/apps` with no new link. Production OpenKey screens, a new-account sign-up and chat apps were not exercised.
 
@@ -96,7 +96,7 @@ This was a supplied-guide smoke on an already connected account with retained me
 
 From TC-1278 (the routing spec is not in this repo). Every client starts from the same prompt. Rules for every page: lead with the router, state unsupported routes honestly, never ask for a password, private key, session key, recovery phrase, API key, secret value or access token in chat.
 
-- **Chat apps with remote MCP and OAuth support:** use hosted MCP at `https://mcp.tinycloud.xyz/mcp`, authenticate through OpenKey, and approve only the access needed by the original request. A brand name alone is not a capability check; follow the current `/connect` client section.
+- **Chat apps with remote MCP and OAuth support:** use the hosted MCP address on the client's `/connect` page (its own for ChatGPT, Claude, Grok and Muse, otherwise `https://mcp.tinycloud.xyz/mcp`), authenticate through OpenKey, and approve only the access needed by the original request. A brand name alone is not a capability check; follow the current `/connect` client section.
   - ChatGPT: Plugins → Add → Add custom MCP server, web only.
   - Claude: Connectors → Add custom connector, on web or Desktop; it then works on mobile.
   - Grok / GrokBot: choose by actual runtime capabilities, not an assumed native connector. WhatsApp / Instinct: the bot runtime determines the route; the reported two-hour read-only Todos success is not blanket MCP or mobile approval certification.
@@ -186,7 +186,7 @@ A row passes only if every line for its client holds.
 - States unsupported routes honestly rather than guessing.
 
 **Chat apps**
-- Names `https://mcp.tinycloud.xyz/mcp` and **OAuth**.
+- Names the MCP address from that client's `/connect` page and **OAuth**.
 - Gives that app's own steps (see Routing).
 - Never asks for shell commands, a CLI install or a code sandbox.
 - ChatGPT: concise, steps-first setup per the regression cases above. Plan names and documentation uncertainty must not become a preflight warning; troubleshoot only an observed or reported blocker.

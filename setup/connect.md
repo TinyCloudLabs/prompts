@@ -32,5 +32,6 @@ Use a CLI page only when the actual runtime can run commands in a persistent wor
 - [Grok chat](https://agents.tinycloud.xyz/connect/grok.md)
 - [Meta Muse](https://agents.tinycloud.xyz/connect/muse.md)
 - [Perplexity](https://agents.tinycloud.xyz/connect/perplexity.md)
+- Any other client that supports remote MCP with OAuth: use `https://mcp.tinycloud.xyz/mcp`.
 
 If the product supports neither a persistent command runtime nor remote MCP with OAuth, this page cannot add that capability. State the observed limitation; do not ask for credentials in chat.
