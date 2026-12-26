@@ -133,7 +133,7 @@ Never run `onboard --code` in place of the link: onboarding's automatic links do
 
 **2. Connect the account.** Call the connect tool if it is listed: `tinycloud_connect` or `connect_account`, depending on the address. If it returns `approvalUrl`, send it with this line: "Open this link, check what it asks for, and approve. Then tell me to continue." It lets you see which spaces and apps the owner has, read-only, for 30 days. It also asks OpenKey to renew it for up to 90 days from approval; the renewal box starts ticked, and the owner can untick it. When they say to continue, call it again until it reports `connected`.
 
-**3. Continue.** Go to [the owner's goal](#the-owners-goal) and use the TinyCloud tools for it. When a tool returns `authority_required` with `approval.url`, send that link with the same line, wait, then call the same tool again unchanged. Do the same with `details.approvalUrl` in an `AUTH_REQUIRED` error: the account approval has ended, not the sign-in.
+**3. Continue.** Go to [the owner's goal](#the-owners-goal) and use the TinyCloud tools for it. When a tool returns `authority_required` with `approval.url`, access to the data it needs is missing or has expired: send that link with the same line, wait, then call the same tool again unchanged. When it returns the error `AUTH_REQUIRED` with `details.approvalUrl`, the connection approval from step 2 has ended: send that link and repeat the call in the same way.
 
 ## The owner's goal
 
