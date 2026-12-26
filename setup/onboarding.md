@@ -133,7 +133,7 @@ Never run `onboard --code` in place of the link: onboarding's automatic links do
 
 **2. Connect the account.** Call the connect tool if it is listed: `tinycloud_connect` or `connect_account`, depending on the address. If it returns `approvalUrl`, send it with this line: "Open this link, check what it asks for, and approve. Then tell me to continue." It lets you see which spaces and apps the owner has, read-only, for 30 days. It also asks OpenKey to renew it for up to 90 days from approval; the renewal box starts ticked, and the owner can untick it. When they say to continue, call it again until it reports `connected`.
 
-**3. Continue.** Go to [the owner's goal](#the-owners-goal) and use the TinyCloud tools for it. When a tool returns `authority_required` with `approval.url`, access to the data it needs is missing or has expired: send that link with the same line, wait, then call the same tool again unchanged. When it returns the error `AUTH_REQUIRED` with `details.approvalUrl`, the connection approval from step 2 has ended: send that link and repeat the call in the same way.
+**3. Continue.** Go to [the owner's goal](#the-owners-goal) and use the TinyCloud tools for it. When a tool returns `authority_required` with `approval.url`, access to the data it needs is missing or has expired: send that link with the same line, wait, then call the same tool again unchanged. When it returns an error with `details.approvalUrl`, whatever its code, the connection approval from step 2 is missing or has ended: send that link and repeat the call in the same way.
 
 ## The owner's goal
 
@@ -148,11 +148,11 @@ For CLI tasks below, read the quickstart first; use the full skill for details a
 | Publish a page with a link | [Publish quickstart](https://agents.tinycloud.xyz/skills/publish/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/publish.md); [/publish](publish.md) |
 | Use an API key or other secret | [Secrets quickstart](https://agents.tinycloud.xyz/skills/secrets/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/secrets.md); [/secrets](secrets.md) |
 | Ask about their meetings (CLI route only) | [/chat](../apps/tinychat/setup.md) |
-| Post to their TinyCloud One Feed | [/feed](https://agents.tinycloud.xyz/feed) |
+| Post to their TinyCloud One Feed (CLI route only) | [/feed](https://agents.tinycloud.xyz/feed) |
 | Let you work with another person's agent | [/courier](courier.md) |
 | Something not listed here | The ability list at [/setup](README.md) |
 
-For KV data, secrets, TinyCloud One Feed or sharing, if your connection doesn't list the tool, follow "Choose tools and instructions for the task" on your app's page, linked from [Set up TinyCloud](connect.md). For meetings, or anything else the connected tools don't cover, tell the owner it needs an agent that can run the TinyCloud CLI.
+For KV data, secrets or sharing through the ChatGPT, Claude, Grok or Muse address, follow "Choose tools and instructions for the task" on that assistant's page, linked from [Set up TinyCloud](connect.md). For meetings, or anything else the connected tools don't cover, tell the owner it needs an agent that can run the TinyCloud CLI.
 
 ### Asking for more later
 
