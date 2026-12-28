@@ -1,4 +1,4 @@
-> **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/connect.md` and follow that text. Summaries drop the shell blocks you must run.
+> **Agents: read this page in full, not summarized.** If your fetch tool returned a summary, open the raw page at https://agents.tinycloud.xyz/connect.md and follow that text.
 
 # Set up TinyCloud
 
@@ -6,7 +6,7 @@ Keep records in your own TinyCloud storage and use them from agents you approve.
 
 **Paste this into your agent or MCP app:**
 
-> Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it. Set me up with TinyCloud.
+> Read https://agents.tinycloud.xyz/connect.md and follow it. Set me up with TinyCloud.
 
 ## Start here
 
@@ -50,6 +50,8 @@ If the owner refuses or cancels an approval, keep their task and stop the affect
 
 ## Coding agents and bots with a persistent terminal
 
+If you can run commands, read the raw guide with `curl -fsSL -H 'Accept: text/markdown' https://agents.tinycloud.xyz/connect.md`. Fetch your CLI quickstart the same way so you get its exact shell blocks.
+
 After deciding what to do above, choose the page for the client that is running this request. If the task guide calls for onboarding, use that client's CLI quickstart and then return to the same task.
 
 - [Claude Code](https://agents.tinycloud.xyz/connect/claude-code.md)
@@ -66,6 +68,8 @@ After deciding what to do above, choose the page for the client that is running 
 
 ## Chat apps with hosted OAuth MCP
 
+Use your web reader to open this guide or [its HTML version](https://agents.tinycloud.xyz/connect), then read the Markdown guide for your MCP app below. These steps don't need a shell.
+
 - [ChatGPT](https://agents.tinycloud.xyz/connect/chatgpt.md)
 - [Claude web, Desktop or mobile](https://agents.tinycloud.xyz/connect/claude.md)
 - [Gemini Apps](https://agents.tinycloud.xyz/connect/gemini.md)
@@ -74,4 +78,4 @@ After deciding what to do above, choose the page for the client that is running 
 - [Perplexity](https://agents.tinycloud.xyz/connect/perplexity.md)
 - Other MCP apps: use `https://mcp.tinycloud.xyz/mcp` and the [hosted approval steps](https://agents.tinycloud.xyz/onboarding.md#mcp).
 
-After fit, keep the client's actual connection steps: ChatGPT's four steps or Muse's native Connect, for example. Follow [Share](https://agents.tinycloud.xyz/share) if the task is to create a share; don't call `publish_share`.
+After fit, keep the client's actual connection steps: ChatGPT's four steps or Muse's native Connect, for example. To create a share, follow [Share](https://agents.tinycloud.xyz/share) before calling any creation tool.

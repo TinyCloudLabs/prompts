@@ -131,16 +131,26 @@ test("exploratory setup lets the owner connect without recording interview choic
   assert.doesNotMatch(router, /save (?:a|the) skill|edit (?:my|your) instructions/i);
 });
 
-test("hosted onboarding reports an observed result without manufacturing a first record", () => {
+test("hosted onboarding handles a finishing result without a second request or a sample write", () => {
   const site = join(root, "_site");
-  for (const route of ["onboarding.md", "connect/claude.md", "connect/gemini.md"]) {
+  const routes = ["onboarding.md", ...["chatgpt", "claude", "gemini", "grok", "muse", "perplexity"].map((client) => `connect/${client}.md`)];
+  for (const route of routes) {
     const text = readFileSync(join(site, route), "utf8");
     assert.doesNotMatch(text, /Try my personal apps/, route);
-    assert.match(text, /same call unchanged/, route);
+    assert.match(text, /finishing.*unavailable.*no approval link.*retry the same call unchanged.*Don't send a new link or reconnect/i, route);
     assert.match(text, /details\.approvalUrl/, route);
     assert.match(text, /authority_required.*approval\.url/, route);
-    assert.match(text, /do not call `publish_share`/i, route);
   }
+});
+
+test("the shared entry points hand off to Share before a hosted creation tool is used", () => {
+  const site = join(root, "_site");
+  for (const route of ["connect.md", "onboarding.md", "connect/claude.md"]) {
+    const text = readFileSync(join(site, route), "utf8");
+    assert.match(text, /follow \[Share\]\(https:\/\/agents\.tinycloud\.xyz\/share\).*before.*creation tool/i, route);
+    assert.doesNotMatch(text, /`publish_share`/, route);
+  }
+  assert.match(readFileSync(join(site, "share"), "utf8"), /Do not call `publish_share` through hosted MCP/);
 });
 
 test("root and /connect client links resolve to matching HTML and Markdown guides", () => {
@@ -218,7 +228,7 @@ test("tc-apps preserves the request across consent and onboarding", () => {
 });
 
 // Hero-route matching is deliberately small and static:
-// - cards come from the built home page's abilities list; their `Fetch` URL starts each route;
+// - cards come from the built home page's abilities list; their prompt's URL starts each route;
 // - a route follows built, same-origin pages named by a direct read/fetch/follow instruction,
 //   a client-selection list, or a shell fallback; inline `FILE.md` references resolve inside a skill;
 // - shell inputs are literal .md/.sh/.mjs/.js/.json names on local-path probe/read/run lines;
@@ -336,10 +346,10 @@ test("every home-page hero route supplies the local files its shell blocks read"
   const index = readFileSync(join(site, "index.html"), "utf8");
   const abilities = index.split('<ul class="abilities">')[1]?.split("</ul>")[0];
   assert.ok(abilities, "built home-page abilities list");
-  const cards = [...abilities.matchAll(/<li>[\s\S]*?<h3><a href="[^"]+">([^<]+)<\/a><\/h3>[\s\S]*?<p>Try: <code>Fetch (https:\/\/agents\.tinycloud\.xyz\/[^\s<]+) with curl/g)]
+  const cards = [...abilities.matchAll(/<li>[\s\S]*?<h3><a href="[^"]+">([^<]+)<\/a><\/h3>[\s\S]*?<p>Try: <code>(?:Read|Fetch) (https:\/\/agents\.tinycloud\.xyz\/[^\s<]+)(?: with curl)? and follow it\./g)]
     .map((match) => ({ title: match[1], start: resolveServed(match[2], "index.html") }));
-  assert.ok(cards.length, "home-page hero tiles");
-  assert.ok(cards.every((card) => card.start), "every hero tile has a built Fetch URL");
+  assert.ok(cards.some((card) => card.start === "connect.md"), "home-page setup prompt starts at /connect");
+  assert.ok(cards.every((card) => card.start), "every hero tile has a built guide URL");
 
   const shellBlocks = (text) => {
     const blocks = [];

@@ -95,14 +95,14 @@ const rawFetch = (text) => text.replaceAll("fetch it again with `curl -fsSL http
 
 // Guides, by public URL. `redirectFrom` names other URLs that 301 to the page.
 // `html` adds a rendered page and a Markdown alternate, both from the same text.
-// `browserFetch` gives hosted chat clients a raw-page link instead of a curl command.
+// `browserFetch` gives readers a raw-page link without requiring a shell.
 // `unlisted`: served at its URL, but left out of llms.txt, llms-full.txt, sitemap.xml and the index page, and disallowed in robots.txt.
 const PAGES = [
   { url: "onboarding", src: "setup/onboarding.md", html: true, redirectFrom: ["owner", "owner.md", "setup/owner.md"] },
   { url: "setup", src: "setup/README.md" },
   { url: "agent", src: "setup/agent.md" },
   { url: "apps", src: "setup/tc-apps.md" },
-  { url: "connect", src: "setup/connect.md", html: true },
+  { url: "connect", src: "setup/connect.md", html: true, browserFetch: true },
   ...["claude-code", "codex", "opencode", "gemini-cli", "grok-bot", "chatgpt", "claude", "cursor", "gemini", "grok", "muse", "perplexity", "openclaw", "hermes", "cli"].map((client) => ({
     url: `connect/${client}`, src: `setup/connect/${client}.md`, html: true,
     browserFetch: ["chatgpt", "claude", "gemini", "grok", "muse", "perplexity"].includes(client),
@@ -422,12 +422,12 @@ tinycloud secrets delete ANTHROPIC_API_KEY
   },
 ];
 
-// Abilities shown on the front page, in order. `task` follows the owner prompt's fetch line.
+// Abilities shown on the front page, in order. `task` follows the owner prompt's guide link.
 const ABILITIES = [
   {
     title: "Set up TinyCloud",
     url: "connect",
-    fetch: "connect.md",
+    read: "connect.md",
     text: "Give your agent the link, with a task if you have one. It checks what would help and asks for OpenKey approval only when needed.",
     minimal: true,
     task: "Set me up with TinyCloud.",
@@ -489,8 +489,9 @@ if (staleWatchPins.length) throw new Error(`Standalone Courier pins; use "$TC" c
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const url = (p) => `${BASE}/${p}`;
 // Web text carries no installer mechanics.
-const ownerPrompt = (path, task) => `Fetch ${url(path)} with curl and follow it. ${task}`;
-const abilityPrompt = (a) => ownerPrompt(a.fetch ?? a.url, a.task);
+const abilityPrompt = (a) => a.read
+  ? `Read ${url(a.read)} and follow it. ${a.task}`
+  : `Fetch ${url(a.url)} with curl and follow it. ${a.task}`;
 
 function walk(dir) {
   return readdirSync(join(ROOT, dir)).flatMap((name) => {
