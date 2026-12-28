@@ -98,7 +98,7 @@ const rawFetch = (text) => text.replaceAll("fetch it again with `curl -fsSL http
 // `browserFetch` gives readers a raw-page link without requiring a shell.
 // `unlisted`: served at its URL, but left out of llms.txt, llms-full.txt, sitemap.xml and the index page, and disallowed in robots.txt.
 const PAGES = [
-  { url: "onboarding", src: "setup/onboarding.md", html: true, redirectFrom: ["owner", "owner.md", "setup/owner.md"] },
+  { url: "onboarding", src: "setup/onboarding.md", html: true, browserFetch: true, redirectFrom: ["owner", "owner.md", "setup/owner.md"] },
   { url: "setup", src: "setup/README.md" },
   { url: "agent", src: "setup/agent.md" },
   { url: "apps", src: "setup/tc-apps.md" },

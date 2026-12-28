@@ -13,8 +13,6 @@ metadata:
 
 **CLI rule (minimum `1.29.0`): start with §1 and run its block before any other command, including any `tinycloud` or `--version` check of your own; it selects the CLI and decides. Don't judge who installed the CLI yourself. Only a `TC_OLDER` line from §1 means the operator chose an older CLI: tell the owner in one line that it is older than the required `1.29.0`, and stop. Any other older CLI: §1 prints `CLI_OLDER`; stop and tell the owner what it printed. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.**
 
-**Not onboarded yet? Onboard first.** When an app access check returns `onboard-first`, fetch the onboarding guide raw with `curl -fsSL -H 'Accept: text/markdown' https://agents.tinycloud.xyz/onboarding` and follow it now, keeping the owner's original request. Ask the owner first in one line ("I need to set up TinyCloud here to finish this. OK?") and wait for their yes; onboarding tells you the rest. Then rerun that check and continue from its result.
-
 **What is and isn't secret:** a permission slip (a delegation or a grant file) and the code OpenKey shows after you approve are fine to paste, share and store. Private keys, session keys, the files in `~/.tinycloud`, API keys and secret values, and the part of a share link after `#` stay private. Full list: <https://agents.tinycloud.xyz/agent#what-is-and-isnt-secret>.
 
 **Context: what the owner told an agent before.** When the owner asks you to remember something about them, asks about something they told an agent before ("what's my …", "as usual"), asks you to continue or pick up an earlier task, or a line in your instructions asks you to check their TinyCloud context, read `CONTEXT.md` in full and follow it. It needs no catalog read. Read whichever path exists:
@@ -166,7 +164,7 @@ Pick the app first: `<APP>` is its name, `<ID>` is `xyz.tinycloud.tinyapps.<APP>
   - Use the time the owner gave. A part of the day counts as a time: morning `0800`, afternoon `1500`, evening or tonight `2000`.
   - With no time at all, use `<NOW>`'s time for today, and `1200` for another day.
   - If that key exists, add `-2`, `-3`.
-- Item kind: the creation date and a slug of the item: `2026-10-06-renew-passport`. The onboarding default `todos/todo/open/try-my-personal-apps` uses a fixed id so it stays unique across reruns; it counts as present if it exists in `open/` or `done/`.
+- Item kind: the creation date and a slug of the item: `2026-10-06-renew-passport`.
 - `<YYYY-MM>` is the month of a log id's date.
 
 **A record** is one line of JSON: `{"v":1,"at":"2026-10-06T18:30+02:00","data":{"exercise":"bench press","sets":3,"reps":8,"kg":60},"by":"claude-code"}`.
@@ -220,7 +218,11 @@ The helper reads official CLI context and status, checks live primary and additi
 
 For `SPACE_NOT_HOSTED`, a new account may still be provisioning. Tell the owner, then repeat only the failed read after 5, 10, 20, 40 and 60 seconds, stopping on success. If still unavailable, report that storage is not ready and stop. Never invent an approval URL, request a broader grant, use `--replace-session`, or host a space to bypass that error.
 
-Use the returned profile, host, full space and owner. For `ready`, read the app and kind records with §5. For `grant-required` or `sign-in-required`, use §4 only for the selected target. For `onboard-first`, follow the rule at the top. Do not request write access for a lookup.
+Use the returned profile, host, full space and owner. For `ready`, read the app and kind records with §5. For `grant-required` or `sign-in-required`, use §4 only for the selected target. For `onboard-first`, follow the rule below. Do not request write access for a lookup.
+
+### Onboard only when the access check says to
+
+If the owner explicitly asked for a TinyCloud record task, that request is enough to start setup. If they didn’t ask to use TinyCloud and setup is needed, ask whether they want to use it before starting. OpenKey approval is still required for any missing permission. When the app access check returns `onboard-first` and the owner has asked to use TinyCloud, fetch the [onboarding guide](https://agents.tinycloud.xyz/onboarding) raw and follow it with the original request. After approval, rerun the same app access check with the same owner and profile and continue from its result.
 
 When creating or updating an app, read its discovery entry `xyz.tinycloud.tinyapps.catalog/<APP>/entry` with §5. If missing after a verified migration, stop rather than recreating data. Otherwise follow §2's catalog-first rule. A read-only request for a known app uses that app's own catalog: it does not require catalog-wide discovery or another grant. Keep legacy apps in their old layout.
 

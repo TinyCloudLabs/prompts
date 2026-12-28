@@ -1,4 +1,4 @@
-> **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/onboarding.md` and follow that text. Summaries drop the shell blocks you must run.
+> **Agents: read this page in full, not summarized.** If your fetch tool returned a summary, open the raw page at https://agents.tinycloud.xyz/onboarding.md and follow that text.
 
 # Set up TinyCloud for the person you're working for
 
@@ -6,10 +6,10 @@ Give any AI agent this page, and it sets you up so it can act for you in your ow
 
 **Paste into your agent:**
 
-> Fetch https://agents.tinycloud.xyz/onboarding.md with curl and follow it. Set me up with TinyCloud.
+> Read https://agents.tinycloud.xyz/onboarding.md and follow it. Set me up with TinyCloud.
 
-- **You approve:** one OpenKey screen. It signs you in, or creates your account, and lets the agent read, change and delete your apps' data and see which spaces and apps you have, read-only. The approval lasts 7 days, renewing up to 90 if ticked. The screen shows exactly what it grants before you approve. There's no code to send back: tell your agent when you've approved.
-- **Then:** the agent continues with your request. If it needs more, it asks you on another OpenKey screen.
+- **You approve:** review what the OpenKey screen asks for and how long it lasts. A fresh standard CLI setup requests app data access and read-only space and app lists for 7 days, with renewal up to 90 if ticked. There's no code to send back: tell your agent when you've approved. In an MCP app, signing in and approving access to data are separate steps.
+- **Then:** the agent continues with your request and asks only for permissions it still needs.
 - **Undo:** see [Undo](#undo).
 
 ## How this works
@@ -20,18 +20,12 @@ After an interruption, rerun the same command with the same profile to resume th
 
 ## For the agent
 
-{{std:read-raw}}
-
-{{std:relay}}
-
-The person you are talking to is the **owner**. For a general setup request that hasn't had a fit check, read [Start here](https://agents.tinycloud.xyz/connect.md#start-here) before any sign-in. Don't repeat a choice already made. Keep the original request and use existing access if it covers the task. This page handles sign-in and the starting grant only when needed. For Courier alone, follow [Courier](courier.md) instead.
+The person you are talking to is the **owner**. For a general setup request that hasn't had a fit check, read [Start here](https://agents.tinycloud.xyz/connect.md#start-here) before any sign-in. Don't repeat a choice already made. Keep the original request, note which task guide or access check sent you here, and reuse existing access if it covers the task. This page handles sign-in and the starting grant only when needed.
 
 Pick the route for where you run:
 
-{{std:shell-cli}}
-
 - **You can run the TinyCloud CLI**, on the owner's computer or in your own workspace: follow [CLI](#cli). This is the preferred route.
-- **Only if the CLI can't run here** and this runtime supports remote MCP with OAuth: follow [MCP](#mcp). If neither works, give the owner the same [setup link](https://agents.tinycloud.xyz/connect) for an agent that can run commands persistently. Don't ask them to choose a route.
+- **Only if the CLI can't run here** and this runtime supports remote MCP with OAuth: follow [MCP](#mcp). If neither works, use the [handoff for a runtime that can’t connect](https://agents.tinycloud.xyz/connect.md#start-here). Don't ask the owner to choose a route.
 
 ### Principles
 
@@ -47,7 +41,17 @@ Follow these on every TinyCloud page.
 
 ## CLI
 
-**1. The CLI.** If you haven't followed your client's page, read [connect](https://agents.tinycloud.xyz/connect.md) first. Run this selection block as written. It reuses the process or saved `TC_BIN`, otherwise resolves the pinned CLI to one executable. It saves that path with the shared data-only helper, so later blocks work in separate shell calls without edits or another `npx` resolution.
+For a CLI request to publish, share, use a named secret or use Courier, follow [the action guide](https://agents.tinycloud.xyz/agent) instead of starting general Applications onboarding.
+
+Read this page with `curl -fsSL -H 'Accept: text/markdown' https://agents.tinycloud.xyz/onboarding.md` so you have the exact shell blocks.
+
+{{std:read-raw}}
+
+{{std:relay}}
+
+{{std:shell-cli}}
+
+**1. The CLI.** Run this selection block as written. It reuses the process or saved `TC_BIN`, otherwise resolves the pinned CLI to one executable. It saves that path with the shared data-only helper, so later blocks work in separate shell calls without edits or another `npx` resolution.
 
 ```sh
 { set +x; } 2>/dev/null; umask 077
@@ -92,10 +96,10 @@ if [ "$RC" = 8 ]; then
 fi
 [ -z "$OUT" ] || printf '%s\n' "$OUT"
 unset OUT
-if [ "$RC" = 0 ]; then echo "NEXT: onboarding is done; continue with the owner's goal."
+if [ "$RC" = 0 ]; then echo "NEXT: onboarding is done; resume the access check or task guide that sent you here. Use the goal list only if no task guide was chosen."
 elif [ "$RC" = 8 ] && [ -n "$URL" ]; then echo "NEXT: send the owner this link in your reply now, on its own line, with the onboarding guide's line: $URL When the owner next writes to you, run this block again. If you already sent this exact link, don't send it again."
 elif [ "$RC" = 6 ]; then echo "NEXT: exit 6 is a network error; run this same block again once. If an approval request was saved, it resumes; do not create a new link. If that rerun also exits 6, follow the shared table."
-elif [ "$RC" = 3 ]; then echo "ONBOARD_EXIT 3"; echo "NEXT: Before doing anything else, compare now with pending.expiresAt from the earlier exit-8 JSON. If more than 2 minutes remain, do not run a command or create a link; ask exactly \"Did you decline that request? If not, I'll send you a fresh link.\" and wait. If 2 minutes or less remain, it's a real expiry: tell the owner it expired. If approval was needed before a write and none was attempted, say that write didn't happen. Offer a fresh link only if the owner wants one. If you do not have the earlier exit-8 JSON, ask the owner the decline question and wait."
+elif [ "$RC" = 3 ]; then echo "ONBOARD_EXIT 3"; echo "NEXT: Before doing anything else, compare now with pending.expiresAt from the earlier exit-8 JSON. Say it expired only if that timestamp has passed. Otherwise, including when the timestamp is unknown, ask exactly \"Did you decline that request?\" and wait. Create a new link only if the owner asks for one. If a write may have run, verify the result before retrying or saying nothing was saved."
 else echo "ONBOARD_EXIT $RC"; fi
 exit "$RC"
 ```
@@ -108,17 +112,15 @@ Run it exactly as written; don't pipe it through `tail`, `head` or a filter; rea
 
 ### CLI approval and relay
 
-**Exit 8 is pending only when stdout contains a non-empty `pending.approvalUrl`.** The owner hasn't approved yet. The object has `step` (1), `of` (1), `approvalUrl` (the link) and `expiresAt`; stderr shows the same link on the line after `Approve in OpenKey (open the complete link):`. Send each new link as the **complete URL on its own line** (do not shorten, re-encode, split or strip its fragment), followed by: "Open this link and approve, then tell me." Then end your turn. When the owner next writes to you, run the block again: the command itself sees the approval. Before the first link for the fresh standard CLI approval, say this text word for word:
+**Exit 8 is pending only when stdout contains a non-empty `pending.approvalUrl`.** The owner hasn't approved yet. The object has `step` (1), `of` (1), `approvalUrl` (the link) and `expiresAt`; stderr shows the same link on the line after `Approve in OpenKey (open the complete link):`. Send each new link as the **complete URL on its own line** (do not shorten, re-encode, split or strip its fragment), followed by: "Open this link and approve, then tell me." Then end your turn. When the owner next writes to you, run the block again: the command itself sees the approval.
 
-> I'll set up TinyCloud so I can act for you. OpenKey (openkey.so) is TinyCloud's sign-in service, where you approve my access. Your apps, like a todo list or meal log, keep their data in TinyCloud spaces you control. You'll approve one OpenKey screen: sign in (or create your account) and let me read, change and delete your apps' data, and see which spaces and apps you have, read-only. The approval lasts 7 days, renewing up to 90 if ticked. It names what it covers, and you can end it any time at account.tinycloud.xyz/delegations.
+Use the fixed intro below only for a verified fresh standard Applications request for 7 days with renewal. A new approval URL alone doesn’t establish that. For an existing session or a narrower request, explain the actual requested scope and lifetime from the CLI and approval details instead. If the CLI doesn’t show a detail, tell the owner to check it on the OpenKey screen rather than guessing. Follow the CLI result; don’t request a second approval to match this example.
 
-For the fresh standard CLI approval, add this before sending the link. For another grant, say what that request actually permits and for how long instead.
+> I'll set up TinyCloud so I can act for you. OpenKey (openkey.so) is TinyCloud's sign-in service, where you approve my access. This request asks you to sign in or create your account and approve access to all app data in your Applications space. It asks to read, change and delete saved records, to read and write database rows without requesting changes to table definitions, and to read the lists of your spaces and apps. It doesn't ask for Feed, publishing, Secrets or Courier. The request is for 7 days, with renewal up to 90 if ticked. You can end it at account.tinycloud.xyz/delegations.
 
-> This covers all app data in your Applications space: I can read, change and delete saved records and read and write database rows, but not change table definitions. I can see the lists of your spaces and apps. It doesn't set up your Feed, publishing, Secrets or Courier.
+Keep `pending.expiresAt` from exit 8 for the [exit-3 rule](#exit-codes-and-owner-lines). When a rerun shows a link you already sent, don't send it again; run the block again on the owner's next message. This exit 8 is the normal wait, not a failure: it never counts toward a retry limit.
 
-When a rerun shows a link you already sent, don't send it again; run the block again on the owner's next message. This exit 8 is the normal wait, not a failure: it never counts toward a retry limit.
-
-- **Exit 0, stdout `"onboarded": true`:** retain the returned `profile`, `ownerDid` and `host`. If there is a `handoff.url`, say: "This opens your setup page in TinyCloud One, TinyCloud's own app. It shows your connected agent and app list. Don't share this link." Then relay the complete URL on its own line, once, only to the owner in this private conversation. If the link lasts less than 24 hours, tell them when it ends using `handoff.expiresAt`. Keep the URL out of notes, files, diagnostics and other commands. If there is a `handoff.message` instead, relay that line. If the CLI returned no `handoff` field, run `"$TC" space list` once: on exit 0 say "TinyCloud is set up."; on any other exit use the shared table. Then continue [the owner's goal](#the-owners-goal) with this profile. Do not request permissions it already has. Details: TC-3302
+- **Exit 0, stdout `"onboarded": true`:** retain the returned `profile`, `ownerDid` and `host`. If there is a `handoff.url`, say: "This opens your setup page in TinyCloud One, TinyCloud's own app. It shows your connected agent and app list. Don't share this link." Then relay the complete URL on its own line, once, only to the owner in this private conversation. If the link lasts less than 24 hours, tell them when it ends using `handoff.expiresAt`. Keep the URL out of notes, files, diagnostics and other commands. If there is a `handoff.message` instead, relay that line. If the CLI returned no `handoff` field, run `"$TC" space list` once: on exit 0 say "TinyCloud is set up."; on any other exit use the shared table. Resume the access check or task guide that sent you here with this profile. Use [the goal list](#the-owners-goal) only if no task guide was chosen. Don’t repeat the interview or request a permission you already have. Details: TC-3302
 - **The command stopped first** (a tool timeout, a restart): rerun the identical command/profile. It preserves completed approvals and shows the pending link again; if it's a link you already sent, don't send it again. If it says `PROFILE_LOCK_TIMEOUT`, wait 30 seconds and run it again.
 
 Never run `onboard --code` in place of the link: onboarding's automatic links don't produce a code, and the approval is retrieved automatically, including from a phone. That is why onboarding is a live-conversation flow: send its link only to the owner in the chat, never on a card or in an inbox.
@@ -135,7 +137,7 @@ Never run `onboard --code` in place of the link: onboarding's automatic links do
 
 ## MCP
 
-If the tools aren't available yet, use the MCP app's native connector steps from [Set up TinyCloud](connect.md#chat-apps-with-hosted-oauth-mcp).
+Use your web reader for [this page’s Markdown](https://agents.tinycloud.xyz/onboarding.md) or [HTML](https://agents.tinycloud.xyz/onboarding). No shell is needed. If the tools aren't available yet, use the MCP app's native connector steps from [Set up TinyCloud](connect.md#chat-apps-with-hosted-oauth-mcp).
 
 {{std:connect-hosted}}
 
@@ -183,4 +185,4 @@ Don't add `--paste`; it selects the manual code flow.
 
 ## Undo
 
-For the owner. The onboarding approval lasts 7 days, renewing up to 90 if ticked. Every approval ends on its own when it expires. To end one sooner, revoke it at https://account.tinycloud.xyz/delegations. `tinycloud auth logout`, run in your own terminal, signs out this computer only.
+For the owner: an approval ends when it expires. Check its dates or end it sooner at https://account.tinycloud.xyz/delegations. For the CLI only, `tinycloud auth logout` signs out this computer; it does not revoke the approval.

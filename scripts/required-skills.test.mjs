@@ -47,7 +47,7 @@ test("/onboarding runs with the selected CLI when the optional core skill is abs
   const result = await exec("sh", ["-c", onboardingBlock], { cwd: run.cwd, env: { ...envFor(run), TC_BIN: run.tc } });
   assert.equal(result.code, 0, result.stderr);
   assert.equal(callsOf(run), "onboard --timeout 1s\n");
-  assert.equal(result.stdout, '{"onboarded": true}\nNEXT: onboarding is done; continue with the owner\'s goal.\n');
+  assert.equal(result.stdout, '{"onboarded": true}\nNEXT: onboarding is done; resume the access check or task guide that sent you here. Use the goal list only if no task guide was chosen.\n');
   assert.equal(result.stderr, "");
 });
 
@@ -58,17 +58,3 @@ test("/courier's guarded block runs after the agent says it read the skill direc
   assert.equal(callsOf(run), "--version\ncourier --help\n");
 });
 
-test("skill-owned onboard-first routes still ask the owner before onboarding", () => {
-  const goAhead = "Ask the owner first in one line (\"I need to set up TinyCloud here to finish this. OK?\") and wait for their yes; onboarding tells you the rest.";
-  for (const [source, served] of [
-    ["skills/tc-apps/SKILL.md", "_site/skills/apps/SKILL.md"],
-    ["setup/tc-apps.md", "_site/apps"],
-  ]) {
-    for (const file of [source, served]) {
-      const routes = readFileSync(join(root, file), "utf8").split("\n\n")
-        .filter((p) => p.includes("onboard-first") && p.includes("https://agents.tinycloud.xyz/onboarding") && p.includes("follow it now"));
-      assert.equal(routes.length, 1, file);
-      assert.ok(routes[0].includes(`keeping the owner's original request. ${goAhead}`), file);
-    }
-  }
-});

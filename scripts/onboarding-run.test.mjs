@@ -183,9 +183,9 @@ test("the real CLI ends an expired link as exit 3 APPROVAL_REQUEST_EXPIRED, and 
     assert.equal(result.status, answer === "expired" ? 3 : 8, result.stderr);
     if (answer === "expired") {
       assert.match(result.stdout, /ONBOARD_EXIT 3\nNEXT: Before doing anything else, compare now with pending\.expiresAt/);
-      assert.match(result.stdout, /If more than 2 minutes remain, do not run a command or create a link/);
-      assert.match(result.stdout, /Offer a fresh link only if the owner wants one/);
-      assert.doesNotMatch(result.stdout, /run this block again to create a fresh link/);
+      assert.match(result.stdout, /Say it expired only if that timestamp has passed\. Otherwise, including when the timestamp is unknown, ask exactly "Did you decline that request\?" and wait\./);
+      assert.match(result.stdout, /Create a new link only if the owner asks for one/);
+      assert.match(result.stdout, /If a write may have run, verify the result before retrying or saying nothing was saved/);
     } else {
       assert.equal(result.stdout, "ONBOARD_EXIT 8\n");
     }
@@ -222,7 +222,7 @@ test("ending the turn follows the owner line in its paragraph, and the run's out
 // The block itself says what to do next: exit 0 → done; exit 6 → rerun once; pending exit 8 with a link → send it; otherwise → ONBOARD_EXIT.
 test("the run block prints done on exit 0, a bounded same-block retry on exit 6, and ONBOARD_EXIT otherwise", () => {
   for (const [exit, stdout, last] of [
-    [0, '{\n  "onboarded": true,\n  "profile": "default"\n}', "NEXT: onboarding is done; continue with the owner's goal."],
+    [0, '{\n  "onboarded": true,\n  "profile": "default"\n}', "NEXT: onboarding is done; resume the access check or task guide that sent you here. Use the goal list only if no task guide was chosen."],
     [1, "", "ONBOARD_EXIT 1"],
     [6, "", "NEXT: exit 6 is a network error; run this same block again once. If an approval request was saved, it resumes; do not create a new link. If that rerun also exits 6, follow the shared table."],
     [8, "", "ONBOARD_EXIT 8"],

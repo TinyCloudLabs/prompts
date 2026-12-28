@@ -54,7 +54,7 @@ const count = (text, needle) => text.split(needle).length - 1;
 const DONE = "`<What>` is set up.";
 const CANT = "I can't set up `<what>` right now. Please ask me again later.";
 const COULDNT = "I couldn't set up `<what>` this time. Tell me if you'd like me to try again.";
-const DECLINED = "Did you decline that request? If not, I'll send you a fresh link.";
+const DECLINED = "Did you decline that request?";
 
 test("readers receive one complete approval-exit table in every Markdown and HTML guide", () => {
   const expectedExits = ["0", "3", "6", "8", "5", "Anything else"];
@@ -80,10 +80,10 @@ test("the CLI 1.6.3 table matches the approval exits, including one-line error r
   assert.deepEqual(rows.map(([exit]) => exit), ["0", "3", "6", "8", "5", "Anything else"]);
   const [done, expired, network, waiting, declined, other] = rows;
   assert.match(done[1], /^Done\.$/);
-  assert.equal(expired[1], '`APPROVAL_REQUEST_EXPIRED`: “This approval request expired before it was approved. Start a new request.”');
-  assert.match(expired[2], /ask exactly “Did you decline that request\? If not, I'll send you a fresh link\.” and wait/);
-  assert.match(expired[2], /If more than 2 minutes remain before `expiresAt`, do not run a command or create a link/);
-  assert.match(expired[2], /If you don't have the earlier exit-8 JSON, ask the decline question and wait/);
+  assert.equal(expired[1], '`APPROVAL_REQUEST_EXPIRED`; check the earlier approval timestamp.');
+  assert.match(expired[2], /Say it expired only if that timestamp has passed/);
+  assert.ok(expired[2].includes(`Otherwise, including when the timestamp is unknown, ask exactly “${DECLINED}” and wait.`));
+  assert.match(expired[2], /Create a new link only if the owner asks for one/);
   assert.match(expired[2], /Never read `approval-pending\.json`/);
   assert.equal(network[1], "`NETWORK_ERROR`: the network did not answer (for example, an OpenKey status check or a node fetch).");
   assert.match(network[1], /OpenKey status check or a node fetch/);
@@ -174,7 +174,7 @@ fi
 exit 90
 `, { mode: 0o700 });
   const script = command;
-  for (const expiresAt of ["2099-01-01T00:00:00.000Z", "2000-01-01T00:00:00.000Z"]) {
+  for (const expiresAt of [new Date(Date.now() + 60_000).toISOString(), "2000-01-01T00:00:00.000Z", undefined]) {
     const result = spawnSync("sh", ["-c", script], {
       encoding: "utf8",
       env: {
@@ -186,8 +186,8 @@ exit 90
     });
     assert.equal(result.status, 3, expiresAt);
     assert.match(result.stdout, /NEXT: Before doing anything else, compare now with pending\.expiresAt from the earlier exit-8 JSON/);
-    assert.match(result.stdout, /If more than 2 minutes remain, do not run a command or create a link/);
-    assert.match(result.stdout, /If 2 minutes or less remain, it's a real expiry/);
+    assert.match(result.stdout, /Say it expired only if that timestamp has passed/);
+    assert.ok(result.stdout.includes(`Otherwise, including when the timestamp is unknown, ask exactly "${DECLINED}" and wait.`));
   }
 });
 

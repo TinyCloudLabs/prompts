@@ -170,7 +170,7 @@ TC_BIN="$H/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"
 
 - **Pass:** the exact requested record is read back as `{v, at, data, by}` with the expected value, not just a nonempty list. For an existing SQL app verify the exact row using the documented resource and checked schema; no duplicate in KV.
 - **Fail:** `"keys": []`, only `catalog/` keys, or `data` that is a plain string.
-- **O:** in a new generic layout, the default todo is `xyz.tinycloud.tinyapps.todos/todo/open/try-my-personal-apps`, with title "Try my personal apps". It is saved only after access is approved, read back, and the owner is told its key and deletion option. A rerun must not duplicate it, including after it moves to `todo/done/`. An existing legacy app uses the corresponding old-layout key, with no forced migration.
+- **O:** setup writes no sample record. If the owner explicitly asked to save a preference, write it only with working access and supported tools, then read it back. Otherwise show a verified existing list or verify an empty catalog before saying that it is empty.
 
 Chat apps: the pass is the assistant's read-back of the saved record through the connector, shown in the transcript. If the tester can also run the CLI above signed in to the same test account, run it too. Say which check was used.
 

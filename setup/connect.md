@@ -4,15 +4,19 @@
 
 Keep records in your own TinyCloud storage and use them from agents you approve. Give this link to your agent, with a task if you have one. Your agent checks whether TinyCloud would help before asking you to sign in with OpenKey.
 
-**Paste this into your agent or MCP app:**
+**Paste this into your AI chat. Add your task if you have one.**
 
 > Read https://agents.tinycloud.xyz/connect.md and follow it. Set me up with TinyCloud.
 
 ## Start here
 
-Use the CLI if it can run in a persistent environment. Otherwise, use hosted MCP if this runtime supports remote MCP with OAuth. A temporary chat sandbox isn't a persistent environment. Choose from what the runtime can do, not its name, and don't ask the owner to pick. Reuse working access.
+**For the agent: pick a route.** Use the CLI if it can run in a persistent environment. Otherwise, use hosted MCP if this runtime supports remote MCP with OAuth. A temporary chat sandbox isn't a persistent environment. Choose from what the runtime can do, not its name, and don't ask the owner to pick. Reuse working access.
 
-If neither route works, don't start sign-in or ask for unrelated permissions. Say: “I can't connect TinyCloud from here. Give [this same link](https://agents.tinycloud.xyz/connect) to an agent that can run commands in a persistent workspace.” Continue any part of the original request you can do here.
+If neither route works, don't start sign-in or ask for unrelated permissions. Tell the owner to use an agent that can run commands in a persistent workspace. For an exploratory request, give them the [same setup link](https://agents.tinycloud.xyz/connect). For a concrete task, give them one message to paste:
+
+> Read https://agents.tinycloud.xyz/connect and follow it. My task is: [the actual task].
+
+Replace the bracketed task with the owner's request. Omit credentials and any private details the owner hasn’t approved sharing. Continue any part of the task you can do here.
 
 For a concrete task, go straight to the next section. For an exploratory link or general setup request, do the fit check and questions before opening the client guide. If the owner already answered, don't ask again.
 
@@ -20,9 +24,11 @@ For a concrete task, go straight to the next section. For an exploratory link or
 
 Keep what the owner asked for. Skip the interview. Say one line about what TinyCloud adds for this task, for example: “I can log this in your TinyCloud so another agent you approve can find it.” Ask only for a detail you need to do it. If TinyCloud isn't useful here, say so and continue the original task without it.
 
-For a personal record, use [Apps](https://agents.tinycloud.xyz/apps) on the CLI route, or the connected personal-record tools on the hosted route. Start with the app access check; don't follow a link back here just to start over. If access works, do the task and read back the saved record before reporting it. If the Apps check says `onboard-first`, use the CLI quickstart below without the extra “OK to set up?” question. Resume the Apps check with the same owner and profile after approval. On hosted MCP, follow the client's native Connect step or use the actual approval link its tool returns.
+On the CLI route, fetch and read the full raw task guide before running any task or setup command. Use the [CLI fetch instructions](#coding-agents-and-bots-with-a-persistent-terminal), not excerpts or summaries.
 
-For other tasks, go straight to the matching [CLI guide](https://agents.tinycloud.xyz/onboarding.md#the-owners-goal) or [hosted tools](https://agents.tinycloud.xyz/onboarding.md#choose-tools-and-instructions-for-the-task). For Courier alone, follow [Courier](https://agents.tinycloud.xyz/courier) without general onboarding. Publishing still needs its separate permission and the owner's yes to publish.
+For a personal record, use [Apps](https://agents.tinycloud.xyz/apps) on the CLI route, or the connected personal-record tools on the hosted route. If access works, do the task and read back the saved record before reporting it. If the Apps check says `onboard-first`, follow the [Apps skill’s access rule](https://agents.tinycloud.xyz/skills/apps.md#onboard-only-when-the-access-check-says-to). On hosted MCP, follow the client's native Connect step or use the actual approval link its tool returns.
+
+On the CLI route, go directly to [Publish](https://agents.tinycloud.xyz/publish), [Share](https://agents.tinycloud.xyz/share), [Secrets](https://agents.tinycloud.xyz/secrets) or [Courier](https://agents.tinycloud.xyz/courier) for those tasks. Each uses its own approval route, without general Applications onboarding. Publishing also needs the owner’s explicit yes. For other tasks, use the matching [CLI guide](https://agents.tinycloud.xyz/onboarding.md#the-owners-goal). On the hosted route, use the [hosted tools](https://agents.tinycloud.xyz/onboarding.md#choose-tools-and-instructions-for-the-task).
 
 ## Exploring TinyCloud
 
@@ -30,7 +36,7 @@ Say in one line what TinyCloud would add for this owner. If it wouldn't help, sa
 
 In hosted MCP, be specific about what fits. The ChatGPT, Claude, Grok and Muse addresses work with personal records and supported TinyCloud apps' data, not memory of past chats. The general address, used by Gemini and Perplexity, also has KV, named Secrets and opening or managing shares. Only offer tools this connection supports. Feed needs prior CLI setup and an advertised Feed tool. For Courier or meetings, use an agent that can run the CLI. For a new share, see [Share](https://agents.tinycloud.xyz/share). Say that access may need another approval from time to time.
 
-If it fits, ask in that same message. On the CLI route use all three questions; in an MCP app use the first and last only. Omit questions already answered.
+If it fits, ask in that same message. Ask the Feed question only if the owner brought up Feed or said they use it for this, and only on the CLI route. In an MCP app use the first and last questions only. Omit questions already answered. Whenever you ask the interview, include all three closing options below exactly as written, each on its own line. Wait for the owner's reply before starting sign-in.
 
 > What would you like to keep in TinyCloud? I’d start with a list or preference you ask me to save.
 >
@@ -38,19 +44,23 @@ If it fits, ask in that same message. On the CLI route use all three questions; 
 >
 > Is there a tool you want to keep using for any of this? I’ll leave your existing tools as they are.
 >
-> Say ‘use these suggestions’ or tell me what you’d change. Say ‘skip questions’ to connect without saving choices, or ‘stop setup’ to leave things as they are.
+> - **Use these suggestions for this chat.** Or tell me what you’d change.
+> - **Skip questions.** Connect without saving choices.
+> - **Stop setup.** Leave things as they are.
 
-**Stop setup:** no sign-in or writes. **Skip questions:** connect without saving preferences, posting to the Feed or setting standing instructions. Otherwise use the owner's choices in this session. Keep their tools and data in place; if they name another tool for the same job and haven't said which to keep using, ask once. Don't infer permission to set up Feed or Courier, post, or move data.
+**Stop setup:** no sign-in or writes. **Skip questions:** connect without saving preferences, posting to the Feed or setting standing instructions. Otherwise use the owner's choices in this session. That reply doesn’t authorize posting to Feed, setting up Feed or Courier, or moving data. Keep their tools and data in place; if they name another tool for the same job and haven't said which to keep using, ask once.
 
 ## When setup is done
 
-Finish and verify the original task. For setup only, save and read back a preference the owner explicitly chose to keep, if you already have permission. Use [Context](https://agents.tinycloud.xyz/skills/apps/CONTEXT.md) with the CLI, or the MCP app's live personal-record tools and rules. Otherwise show an existing list, or say there are no personal apps only if the catalog confirms that. Don't write a sample record. If a preference wasn't saved, say so and keep it in this chat. No standing instructions are written. In an MCP app, offer text for owner-edited custom instructions only on request; the owner can remove it in the same settings. The live tool list and permissions still apply.
+Finish and verify the original task. For setup only, if the owner explicitly asked you to save a preference, save and read it back only if the current tools support it and you already have permission. Use [Context](https://agents.tinycloud.xyz/skills/apps/CONTEXT.md) with the CLI. In an MCP app, use its live personal-record tools and rules if they support saving and reading that preference. If you didn't save a requested preference, say so and keep it in this chat. For setup only with no saved preference, show an existing list, or say there are no personal apps only if the catalog confirms that. Don't write a sample record.
+
+A saved preference is a record. Setup adds no instructions or default for future sessions. In an MCP app, offer text for owner-edited custom instructions only on request; the owner can remove it in the same settings. The live tool list and permissions still apply.
 
 If the owner refuses or cancels an approval, keep their task and stop the affected action. Don't issue a replacement. If the approval expires before a write, say the link expired and the write didn't happen, and offer a new link only if wanted. If a write may already have run, verify the result instead of repeating it or saying nothing was saved.
 
 ## Coding agents and bots with a persistent terminal
 
-If you can run commands, read the raw guide with `curl -fsSL -H 'Accept: text/markdown' https://agents.tinycloud.xyz/connect.md`. Fetch your CLI quickstart the same way so you get its exact shell blocks.
+**For the agent:** if you can run commands, read the raw guide with `curl -fsSL -H 'Accept: text/markdown' https://agents.tinycloud.xyz/connect.md`. Fetch the full task guide and, when needed, the CLI quickstart the same way, using each guide's URL. Read the full response and copy the shell blocks exactly.
 
 After deciding what to do above, choose the page for the client that is running this request. If the task guide calls for onboarding, use that client's CLI quickstart and then return to the same task.
 
@@ -68,7 +78,7 @@ After deciding what to do above, choose the page for the client that is running 
 
 ## Chat apps with hosted OAuth MCP
 
-Use your web reader to open this guide or [its HTML version](https://agents.tinycloud.xyz/connect), then read the Markdown guide for your MCP app below. These steps don't need a shell.
+**For the agent:** use your web reader to open this guide or [its HTML version](https://agents.tinycloud.xyz/connect), then read the Markdown guide for your MCP app below. These steps don't need a shell.
 
 - [ChatGPT](https://agents.tinycloud.xyz/connect/chatgpt.md)
 - [Claude web, Desktop or mobile](https://agents.tinycloud.xyz/connect/claude.md)
@@ -78,4 +88,6 @@ Use your web reader to open this guide or [its HTML version](https://agents.tiny
 - [Perplexity](https://agents.tinycloud.xyz/connect/perplexity.md)
 - Other MCP apps: use `https://mcp.tinycloud.xyz/mcp` and the [hosted approval steps](https://agents.tinycloud.xyz/onboarding.md#mcp).
 
-After fit, keep the client's actual connection steps: ChatGPT's four steps or Muse's native Connect, for example. To create a share, follow [Share](https://agents.tinycloud.xyz/share) before calling any creation tool.
+After fit, keep the client's actual connection steps: ChatGPT's four steps or Muse's native Connect, for example.
+
+On the general address, use `open_share` to open a link and `manage_shares` to list or end shares. To make a new link, follow the route in the [Share](https://agents.tinycloud.xyz/share) guide and get the owner’s explicit yes before creating it. Don’t infer that you can create a share from the tool list. Use an agent that can run the CLI if Share calls for it.

@@ -7,10 +7,6 @@ Before you run anything, tell the owner that [Grok Bot shares command-line crede
 
 Follow [Start here](https://agents.tinycloud.xyz/connect.md#start-here) and its shell rules. If the task or fit check is already settled, don't repeat it. Return here only if CLI onboarding is needed.
 
-Tell the owner:
-
-> Approve one TinyCloud sign-in (OpenKey) so I can read, change and delete app data and list spaces and apps for 7 days, renewing up to 90 if ticked. Revoke at account.tinycloud.xyz/delegations.
-
 {{std:quickstart-run}}
 
 {{std:next-step}}
