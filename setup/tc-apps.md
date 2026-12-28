@@ -13,7 +13,7 @@ Your agent keeps your records, like meals, weight, workouts, goals or todos, in 
 
 ## Without the CLI
 
-An agent that can't run the CLI but supports remote MCP, such as Claude on the web, iOS or Android, can add TinyCloud as a custom connector ([/connect](connect.md) has the address and steps for each app), sign in, and approve the connect and personal-record access links it shows you. Then ask naturally: “Log my weight: 80.5 kg today.” No local CLI or skill installation is needed for this connector.
+An agent that can't run the CLI but supports remote MCP can use its connected TinyCloud personal-record tools and ask only for missing access. If it isn't connected, [/connect](connect.md) has the address and native connection steps for each MCP app. Ask naturally: “Log my weight: 80.5 kg today.” No local CLI or skill installation is needed.
 
 In Claude, to avoid approving each record-writing tool call, go to **Settings → Connectors → TinyCloud**, find `tinycloud_apps_write`, or `write_app_records` if your connection lists that instead, and choose **Always allow**. This does not replace the OpenKey access approval.
 
@@ -59,7 +59,7 @@ The skill's own codes come first; the shared table covers the rest. Its owner li
 
 ## Undo
 
-Access expires on the date shown at approval. Onboarding lasts 7 days and renews for up to 90 days unless the owner turned renewal off. New app grants last up to 30 days; the first sign-in of an app's profile also asks to renew for up to 90 days from approval. Revoke access at https://account.tinycloud.xyz/delegations to end it sooner. Local logout is not revocation.
+Access expires on the date shown at approval. A fresh standard onboarding request asks for 7 days, with renewal up to 90 days if ticked. For any other sign-in or a grant added to an existing session, use its actual expiry and renewal terms, if any. Revoke access at https://account.tinycloud.xyz/delegations to end it sooner. Local logout is not revocation.
 
 For the agent: identify the selected profile before undoing anything. A shared onboarding profile serves multiple apps: explain that scope before logging it out. Stop only still-running commands for that profile that you started in this conversation, using their recorded live sessions or PIDs, and observe their exit before logout; never kill by process name or pattern.
 
@@ -72,7 +72,7 @@ TC_BIN='<TC_BIN>'
 
 `PROFILE_NOT_FOUND` means the profile is already absent. Local logout does not end a remote grant.
 
-To stop new sessions checking your TinyCloud context, run this before you delete the folders below. It removes only the lines that end with `<!-- tinycloud-context -->`, from `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` (or `AGENTS.override.md`) and `~/.config/opencode/AGENTS.md`, and changes nothing else. You can also delete that line yourself.
+If you previously enabled context checks in new sessions, run this before you delete the folders below. It removes only the lines that end with `<!-- tinycloud-context -->`, from `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` (or `AGENTS.override.md`) and `~/.config/opencode/AGENTS.md`, and changes nothing else. You can also delete that line yourself.
 
 ```sh
 for d in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps" "$HOME/.agents/skills/tc-apps"; do if [ -f "$d/session-check.sh" ]; then sh "$d/session-check.sh" remove; break; fi; done

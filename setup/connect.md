@@ -36,17 +36,17 @@ Say in one line what TinyCloud would add for this owner. If it wouldn't help, sa
 
 In hosted MCP, be specific about what fits. The ChatGPT, Claude, Grok and Muse addresses work with personal records and supported TinyCloud apps' data, not memory of past chats. The general address, used by Gemini and Perplexity, also has KV, named Secrets and opening or managing shares. Only offer tools this connection supports. Feed needs prior CLI setup and an advertised Feed tool. For Courier or meetings, use an agent that can run the CLI. For a new share, see [Share](https://agents.tinycloud.xyz/share). Say that access may need another approval from time to time.
 
-If it fits, ask in that same message. Ask the Feed question only if the owner brought up Feed or said they use it for this, and only on the CLI route. In an MCP app use the first and last questions only. Omit questions already answered. Whenever you ask the interview, include all three closing options below exactly as written, each on its own line. Wait for the owner's reply before starting sign-in.
+If it fits, ask the two questions below in that same message. Omit questions already answered. Whenever you ask the interview, include all three closing options below exactly as written, each on its own line. Wait for the owner's reply before starting sign-in.
 
 > What would you like to keep in TinyCloud? I’d start with a list or preference you ask me to save.
->
-> If you use the TinyCloud One Feed, when should I leave questions there? I’d post when I need your answer to continue and interrupt only if it can’t wait until tomorrow.
 >
 > Is there a tool you want to keep using for any of this? I’ll leave your existing tools as they are.
 >
 > - **Use these suggestions for this chat.** Or tell me what you’d change.
 > - **Skip questions.** Connect without saving choices.
 > - **Stop setup.** Leave things as they are.
+
+**Optional Feed question:** On the CLI route, add this before the closing options only if the owner mentions Feed or says they use it for this and hasn’t already answered: “If you use the TinyCloud One Feed, when should I leave questions there? I’d post when I need your answer to continue and interrupt only if it can’t wait until tomorrow.”
 
 **Stop setup:** no sign-in or writes. **Skip questions:** connect without saving preferences, posting to the Feed or setting standing instructions. Otherwise use the owner's choices in this session. That reply doesn’t authorize posting to Feed, setting up Feed or Courier, or moving data. Keep their tools and data in place; if they name another tool for the same job and haven't said which to keep using, ask once.
 

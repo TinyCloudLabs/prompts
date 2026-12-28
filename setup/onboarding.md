@@ -8,7 +8,7 @@ Give any AI agent this page, and it sets you up so it can act for you in your ow
 
 > Read https://agents.tinycloud.xyz/onboarding.md and follow it. Set me up with TinyCloud.
 
-- **You approve:** review what the OpenKey screen asks for and how long it lasts. A fresh standard CLI setup requests app data access and read-only space and app lists for 7 days, with renewal up to 90 if ticked. There's no code to send back: tell your agent when you've approved. In an MCP app, signing in and approving access to data are separate steps.
+- **You approve:** review what the OpenKey screen asks for and how long it lasts. A fresh standard CLI setup requests access to all data in Applications, including existing Feed data, and read-only access to the space and app lists. It does not set up Feed. See the [request details](#cli-approval-and-relay). There's no code to send back: tell your agent when you've approved. In an MCP app, signing in and approving access to data are separate steps.
 - **Then:** the agent continues with your request and asks only for permissions it still needs.
 - **Undo:** see [Undo](#undo).
 
@@ -116,7 +116,7 @@ Run it exactly as written; don't pipe it through `tail`, `head` or a filter; rea
 
 Use the fixed intro below only for a verified fresh standard Applications request for 7 days with renewal. A new approval URL alone doesn’t establish that. For an existing session or a narrower request, explain the actual requested scope and lifetime from the CLI and approval details instead. If the CLI doesn’t show a detail, tell the owner to check it on the OpenKey screen rather than guessing. Follow the CLI result; don’t request a second approval to match this example.
 
-> I'll set up TinyCloud so I can act for you. OpenKey (openkey.so) is TinyCloud's sign-in service, where you approve my access. This request asks you to sign in or create your account and approve access to all app data in your Applications space. It asks to read, change and delete saved records, to read and write database rows without requesting changes to table definitions, and to read the lists of your spaces and apps. It doesn't ask for Feed, publishing, Secrets or Courier. The request is for 7 days, with renewal up to 90 if ticked. You can end it at account.tinycloud.xyz/delegations.
+> I'll set up TinyCloud so I can act for you. OpenKey (openkey.so) is TinyCloud's sign-in service, where you approve my access. This request asks you to sign in or create your account and approve access to all app data in your Applications space, including existing Feed data. It asks to read, change and delete saved records, to read and write database rows without requesting changes to table definitions, and to read the lists of your spaces and apps. It doesn’t set up a Feed connection or ask for all the permissions to run one. It doesn’t ask for separate Publish, Secrets or Courier permissions. The request is for 7 days, with renewal up to 90 if ticked. You can end it at account.tinycloud.xyz/delegations.
 
 Keep `pending.expiresAt` from exit 8 for the [exit-3 rule](#exit-codes-and-owner-lines). When a rerun shows a link you already sent, don't send it again; run the block again on the owner's next message. This exit 8 is the normal wait, not a failure: it never counts toward a retry limit.
 

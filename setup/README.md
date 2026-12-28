@@ -66,7 +66,7 @@ Give your agent [one setup link](https://agents.tinycloud.xyz/connect), with a t
 ## Building blocks
 
 - [/onboarding](onboarding.md): the starting OpenKey grant when the selected task needs it. Courier has its own setup, and publishing asks for its own permission and your yes.
-- [/agent](agent.md): sends the agent to the one action page needed for Secrets, publish/share or Courier, after /onboarding.
+- [/agent](agent.md): sends Secrets, publish/share and Courier requests directly to their own action guides, without general Applications onboarding.
 - [/cli](tinycloud.md): routes command-line agents to their client quickstart. Does not grant access.
 - [/openkey](openkey.md): runs the pinned standalone OpenKey CLI for workflows that explicitly need it. No page here uses it. Nothing to approve.
 
