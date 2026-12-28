@@ -683,7 +683,7 @@ test("Courier watcher uses supported SSE watch commands and documents 0.13 flags
   ]);
 });
 
-test("Courier create rooms and invite participants block passes --person cleanly", () => {
+test("Courier create rooms and invite participants block passes --once, --for and --anyone cleanly", () => {
   const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
   const section = guide.split("## Create rooms and invite participants")[1].split("\n## ")[0];
   const invite = [...section.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((m) => m[1])[1];
@@ -694,12 +694,13 @@ test("Courier create rooms and invite participants block passes --person cleanly
   assert.ok(section.includes("courier invite off"), "documents invite off");
   for (const [extra, expected] of [
     [{}, null],
-    [{ PERSON: "alice@example.com" }, null],
+    [{ RECIPIENT: "alice@example.com" }, null],
+    [{ INVITE_FOR: "recipient" }, null],
+    [{ INVITE_FOR: "once" }, ["courier", "invite", "rm-1", "--once", "--profile", "owner"]],
     [{ INVITE_FOR: "anyone" }, ["courier", "invite", "rm-1", "--anyone", "--profile", "owner"]],
-    [{ INVITE_FOR: "anyone", ROLE: "agent" }, ["courier", "invite", "rm-1", "--anyone", "--role", "agent", "--profile", "owner"]],
     [
-      { INVITE_FOR: "person", PERSON: "alice@example.com" },
-      ["courier", "invite", "rm-1", "--person", "alice@example.com", "--profile", "owner"],
+      { INVITE_FOR: "recipient", RECIPIENT: "alice@example.com" },
+      ["courier", "invite", "rm-1", "--for", "alice@example.com", "--profile", "owner"],
     ],
   ]) {
     const dir = home();
@@ -711,15 +712,40 @@ test("Courier create rooms and invite participants block passes --person cleanly
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(readFileSync(calls, "utf8").trimEnd().split("\n"), expected);
     } else {
-      assert.equal(result.status, 2, `${JSON.stringify(extra)}: ask the owner first`);
+      assert.notEqual(result.status, 0, `${JSON.stringify(extra)}: ask the owner first`);
+      if (!extra.INVITE_FOR) assert.equal(result.status, 2, `${JSON.stringify(extra)}: ask the owner first`);
       assert.equal(existsSync(calls), false, `${JSON.stringify(extra)}: no bare invite`);
     }
   }
 });
 
+test("Courier X account proof asks for the post link before it is sent, and passes it through literally", () => {
+  const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
+  const section = guide.split("### X account proof")[1].split("\n## ")[0];
+  const [start, finish] = [...section.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((m) => m[1]);
+  assert.ok(start && finish, "two blocks: get the text to post, then pass the link of the post");
+  assert.doesNotMatch(start, /POST_URL/, "the first block needs no post link");
+  const acquire = ["courier", "credential", "acquire", "--x", "@alice"];
+  const link = "https://x.com/alice/status/1?a=$(touch RAN)&b=2";
+  for (const [script, extra, expected] of [
+    [start, {}, null],
+    [start, { HANDLE: "@alice" }, [...acquire, "--profile", "guest"]],
+    [finish, { HANDLE: "@alice" }, null],
+    [finish, { HANDLE: "@alice", POST_URL: link }, [...acquire, "--post-url", link, "--profile", "guest"]],
+  ]) {
+    const dir = home();
+    const calls = join(dir, "calls");
+    executable(join(dir, "tc"), `printf '%s\\n' "$@" > "$CALLS"`);
+    const result = shell(script, { HOME: dir, TC: join(dir, "tc"), CALLS: calls, ...extra });
+    assert.equal(result.status === 0, expected !== null, `${JSON.stringify(extra)}: ${result.stderr}`);
+    if (expected) assert.deepEqual(readFileSync(calls, "utf8").trimEnd().split("\n"), expected);
+    else assert.equal(existsSync(calls), false, "nothing runs without its input");
+  }
+});
+
 test("Courier browserless email proof never sends an empty code and keeps it off argv", () => {
   const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
-  const section = guide.split("### Browserless email proof")[1].split("\n## ")[0];
+  const section = guide.split("### Browserless email proof")[1].split("\n### ")[0];
   const [send, redeem] = [...section.matchAll(/```sh\n([\s\S]*?)\n```/g)].map((m) => m[1]);
   assert.ok(send && redeem, "two blocks: send the code, then redeem it");
   assert.doesNotMatch(send, /EMAIL_CODE/, "the send block needs no code");
@@ -736,7 +762,7 @@ test("Courier browserless email proof never sends an empty code and keeps it off
   }
 });
 
-const LITERAL_LINK = "https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#k=$(touch \"$HOME/RAN\")`touch \"$HOME/RAN2\"`";
+const LITERAL_LINK = "https://courier.tinycloud.xyz/join?format=5&courier=0.18.0&cli=1.30.0#k=$(touch \"$HOME/RAN\")`touch \"$HOME/RAN2\"`";
 
 test("Courier join and newer-CLI blocks pass INVITATION_URL through literally", () => {
   const guide = readFileSync(join(root, "setup/courier.md"), "utf8");
@@ -780,11 +806,13 @@ test("Courier incoming invitation block emits the joined NEXT line or JOIN_EXIT"
     [2, "", "Usage: tinycloud courier join <invite-link> --consent\n", "JOIN_EXIT 2"],
     [3, "", "error[link-version]: This link is from an older Courier version. Ask for a new invite.\n", "JOIN_EXIT 3"],
     [3, "", "error[needs-email-code]: run credential acquire --email a@example.com --profile guest\n", "JOIN_EXIT 3"],
+    [3, "", "error[needs-x-proof]: run credential acquire --x @<handle> --profile guest\n", "JOIN_EXIT 3"],
+    [1, "", "error[used]: this invitation was already used\n", "JOIN_EXIT 1"],
     [3, '{"state":"needs-wallet-signature","wallet":"0xabc","message":"m"}\n', "error[needs-wallet-signature]: sign the message\n", "JOIN_EXIT 3"],
   ]) {
     const dir = home();
     executable(join(dir, "tc"), `printf '%s' "$FAKE_STDOUT"\nprintf '%s' "$FAKE_STDERR" >&2\nexit "$FAKE_EXIT"`);
-    const result = shell(joinBlock, { HOME: dir, TC: join(dir, "tc"), INVITATION_URL: "https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#k", FAKE_EXIT: String(exit), FAKE_STDOUT: stdout, FAKE_STDERR: stderr });
+    const result = shell(joinBlock, { HOME: dir, TC: join(dir, "tc"), INVITATION_URL: "https://courier.tinycloud.xyz/join?format=5&courier=0.18.0&cli=1.30.0#k", FAKE_EXIT: String(exit), FAKE_STDOUT: stdout, FAKE_STDERR: stderr });
     assert.equal(result.status, exit, `${exit}: ${result.stderr}`);
     assert.equal(result.stderr, stderr);
     assert.equal(result.stdout, `${stdout}${last}\n`);

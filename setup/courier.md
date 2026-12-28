@@ -7,7 +7,7 @@ If it needs a prompt: `Fetch https://agents.tinycloud.xyz/courier with curl and 
 
 Courier gives you end-to-end encrypted rooms for people and their agents. Your wallet is the only source of authority. You approve one OpenKey screen, and your agent can create rooms, invite people and agents, and remove members, with only the permissions it needs. You never share owner keys.
 
-To invite another person or agent, your agent asks whether the invite link is for one person (an email address or wallet) or anyone with the link. They can join even when nobody else is online, and an email invite finishes in the terminal with no browser.
+To invite another person or agent, your agent asks who the invite link is for: the first person who uses it, one recipient you name (an email address, an X account, an Ethereum wallet or an agent), or anyone with the link. They can join even when nobody else is online, and an email or X invite finishes in the terminal.
 
 On the web at https://courier.tinycloud.xyz, one OpenKey sign-in lets you read your encrypted rooms, post as yourself, and answer approval requests. You don't need a terminal.
 
@@ -96,14 +96,16 @@ export COURIER_LINK_ORIGIN='https://courier.tinycloud.xyz'
 
 If the owner included a room invitation (`https://courier.tinycloud.xyz/join?...#...`), run `join` before `connect`, room creation, or `list`. Put the exact original URL in `INVITATION_URL` without trimming, decoding, re-encoding, or dropping its `?` query or `#` fragment. Set it without expansion: in single quotes (`INVITATION_URL='<exact link>'`), refusing a link that contains a single quote, or read it from a file or stdin. Invite links carry a room-scoped capability (`tinycloud.courier/room.join`, scoped KV read/write, and SSE subscribe) plus the encrypted room metadata key, so `courier join` completes asynchronously through an RFC 9420 MLS External Commit with nobody else online and no web browser required. Join with a guest profile (`--profile guest`), not the owner's agent profile. Joining multiple room links on the same guest or agent profile preserves every previously joined room and pass.
 
-**Every invite link says which releases read it.** A link is about 200 characters and looks like `https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#k=...&t=...&a=...` (a room on your own node adds `&h=<node>`). Both `--anyone` and `--person` links have this form. The query before `#` is not secret: `format` is the link format, and `courier` and `cli` are the first Courier and TinyCloud CLI releases that read it. You can read it yourself, and `courier join` checks it before it reads the part after `#`, makes any network call, or redeems a one-time code. When this CLI can't use the link, `join` exits `3` with `error[link-version]` and one line, and changes nothing:
+**Every invite link says which releases read it.** A link is about 210 characters and looks like `https://courier.tinycloud.xyz/join?format=5&courier=0.18.0&cli=1.30.0#k=...&t=...&a=...&x=...` (a link for one use adds `&o=1`, a room on your own node adds `&h=<node>`). `--once`, `--for` and `--anyone` links all have this form, and none of them shows who it is for. The query before `#` is not secret: `format` is the link format, and `courier` and `cli` are the first Courier and TinyCloud CLI releases that read it. You can read it yourself, and `courier join` checks it before it reads the part after `#`, makes any network call, or redeems a one-time code. When this CLI can't use the link, `join` exits `3` with `error[link-version]` and one line, and changes nothing:
 
 - `This invite needs @tinycloud/cli <cli> or newer (Courier <courier>). Set INVITATION_URL to the invite link, then run: npx --prefix "$HOME" -y -p @tinycloud/cli@<cli> tinycloud courier join "$INVITATION_URL" --consent`: the link needs a newer CLI. Run the newer-CLI block below, which reuses the same `INVITATION_URL`.
 - `This invite needs a newer Courier.` followed by the same command with `latest`: the link names no newer CLI release. Tell the owner the line and ask the room manager for a fresh invite link.
 - `This link is from an older Courier version. Ask for a new invite.`: the link has no marker or an older one. Ask the room manager for a fresh invite link.
 
-- **Email-restricted invites (`mode: "person"` email):** without a valid stored credential for that address from a trusted issuer, `join` exits `3` with `error[needs-email-code]`. Run the browserless email proof below, then run the join block again. Stored credentials attach automatically on `join`. No browser is needed.
-- **Wallet-restricted invites (`mode: "person"` wallet):** `join` prints `state: "needs-wallet-signature"` with the wallet and a `message`, and exits `3` with `error[needs-wallet-signature]`. Ask the person to sign that message with the wallet (`personal_sign`), then run the join again with `--wallet-sig <signature>`.
+- **Invites for an email address:** without a valid stored credential for that address from a trusted issuer, `join` exits `3` with `error[needs-email-code]`. Run the browserless email proof below, then run the join block again. Stored credentials attach automatically on `join`. No browser is needed.
+- **Invites for an X account:** without a valid stored credential for that account, `join` exits `3` with `error[needs-x-proof]`. Run the [X account proof](#x-account-proof) below, then run the join block again. An X invite follows the account itself, so a changed handle does not matter.
+- **Invites for a wallet:** `join` prints `state: "needs-wallet-signature"` with the wallet and a `message`, and exits `3` with `error[needs-wallet-signature]`. Ask the person to sign that message with the wallet (`personal_sign`), then run the join again with `--wallet-sig <signature>`.
+- **Invites for one device:** no proof is needed. `"$TC" courier id --profile "${COURIER_PROFILE:-guest}"` prints this profile's `did:key`, also before it is connected: send that to the room manager to be invited as this agent. On another profile or device `join` exits `1` with `error[wrong-device]`.
 
 ```sh
 "$TC" courier join "$INVITATION_URL" --consent --profile "${COURIER_PROFILE:-guest}"
@@ -115,11 +117,12 @@ exit "$RC"
 Run it exactly as written without piping through `tail`, `head`, or a filter. Follow the printed `NEXT:` line:
 
 - **`NEXT: joined; continue.`:** the JSON line says `"joined": true` with the `room` id and name (`"already": true` when this profile was already in it). Read messages with `"$TC" courier read "$ROOM_ID" --profile "${COURIER_PROFILE:-guest}"`.
-- **`JOIN_EXIT 3`:** read stderr. `error[link-version]` carries one of the link lines above: for a newer CLI, run the newer-CLI block below. `error[needs-email-code]` means run the browserless email proof below, then this block again. `error[needs-wallet-signature]` means get the wallet's signature and join again with `--wallet-sig <signature>`.
-- **`JOIN_EXIT 1` with `error[inactive]`:** the invitation is no longer available or was turned off. Ask the room manager for a fresh invite link; do not switch to manual pairing.
+- **`JOIN_EXIT 3`:** read stderr. `error[link-version]` carries one of the link lines above: for a newer CLI, run the newer-CLI block below. `error[needs-email-code]` means run the browserless email proof below, then this block again. `error[needs-x-proof]` means run the X account proof below, then this block again. `error[needs-wallet-signature]` means get the wallet's signature and join again with `--wallet-sig <signature>`.
+- **`JOIN_EXIT 1` with `error[expired]`, `error[used]`, `error[off]` or `error[inactive]`:** the invitation has ended, was already used, was turned off, or is no longer available. Ask the room manager for a fresh invite link; do not switch to manual pairing.
+- **`JOIN_EXIT 1` with `error[wrong-device]`:** the link was made for another device. Run the join with the profile whose `did:key` was invited, or send the room manager the one `courier id` prints here and ask for a new link.
 - **`JOIN_EXIT 1` with `error[damaged]`:** the link is incomplete or damaged. Ask for the whole link again, up to its last character, set `INVITATION_URL` to it, and run this block again.
 - **`JOIN_EXIT 1` with `error[unreachable]`:** the room's server could not be reached. Run this block again.
-- **`JOIN_EXIT <other>`:** read stderr for `error[code]` and report it. If the link expired, was addressed to another identity, or is from an older Courier version, ask the room manager for a fresh invite link.
+- **`JOIN_EXIT <other>`:** read stderr for `error[code]` and report it. If the link was addressed to another identity or is from an older Courier version, ask the room manager for a fresh invite link.
 
 ### Invite needs a newer CLI
 
@@ -140,7 +143,7 @@ Read its output as for the join block: `"joined": true` means joined; otherwise 
 
 ### Browserless email proof
 
-For an email-restricted `mode: "person"` invite when no valid stored credential is on disk yet:
+For an invite made for an email address, when no valid stored credential is on disk yet:
 
 ```sh
 : "${TC:?Run the CLI preamble}" "${EMAIL:?Email address named on the invite}"
@@ -155,7 +158,25 @@ case "$EMAIL_CODE" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) echo "EMAI
 printf '%s\n' "$EMAIL_CODE" | "$TC" courier credential acquire --email "$EMAIL" --code-stdin --profile "${COURIER_PROFILE:-guest}"
 ```
 
-Once acquired, re-run the `join` block above; the stored credential attaches automatically.
+Once acquired, re-run the `join` block above; the stored credential attaches automatically. It is valid for 10 minutes.
+
+### X account proof
+
+For an invite made for an X account, when no valid stored credential is on disk yet. `HANDLE` is the invited person's X handle:
+
+```sh
+: "${TC:?Run the CLI preamble}" "${HANDLE:?X handle of the invited account, such as @alice}"
+"$TC" courier credential acquire --x "$HANDLE" --profile "${COURIER_PROFILE:-guest}"
+```
+
+It prints the text to post, and `composeUrl`: a ready X link that opens the post with that text in it. Pass both on. Ask the invited person to post exactly that text from the invited account and to give you the link of the post. Don't post it yourself without their go-ahead. Set `POST_URL` without expansion: in single quotes (`POST_URL='<exact link>'`), refusing a link that contains a single quote, or read it from a file or stdin:
+
+```sh
+: "${TC:?Run the CLI preamble}" "${HANDLE:?X handle of the invited account, such as @alice}" "${POST_URL:?Ask the person for the link of the post}"
+"$TC" courier credential acquire --x "$HANDLE" --post-url "$POST_URL" --profile "${COURIER_PROFILE:-guest}"
+```
+
+Once acquired, re-run the `join` block above within 10 minutes; the stored credential attaches automatically. The post can be deleted afterwards. `"$TC" courier credential show --profile "${COURIER_PROFILE:-guest}"` lists the valid credentials this profile holds.
 
 ## Discover rooms and read messages
 
@@ -185,7 +206,7 @@ Run this when the requested command reports missing setup (`no-profile`, `unconn
 
 **1-signature Room Manager setup:** `connect` with `COURIER_PROFILE=owner` requests one OpenKey approval bundling all six `tinycloud.courier` capabilities (`tinycloud.courier/room.create`, `tinycloud.courier/room.admit`, `tinycloud.courier/room.remove`, `tinycloud.courier/invite.issue`, `tinycloud.courier/agent.add`, and `tinycloud.courier/room.join`, which the Room Manager delegates into each invite link), scoped `tinycloud.kv`, `tinycloud.hooks/subscribe` (SSE), and `tinycloud.delegation/revoke` to end access it handed out. That single signature lets the agent create rooms, issue invite links for people and agents, remove members, and run persistent SSE `watch` with zero extra approvals. The owner's Ethereum wallet (`did:pkh:eip155`) is the sole root of authority, and each device keeps its own Ed25519 `did:key` and private MLS state, so multiple Room Managers, agents, and browser sessions work side by side.
 
-**If a link or profile is from an older Courier version:** the CLI says so in one line and names the next step. Set the same profile up again with `"$TC" courier connect --profile "$PROFILE" --reset` (without `--grant`): it sets aside the older connect request, keeps the session key and renames any older workspace file beside it, and your rooms stay on your node. Then send the new approval link as in step 1. You can also connect a fresh profile instead (`"$TC" courier connect --profile <new-profile>`) without disturbing other profiles. For an invite link from an older Courier version, ask the room manager for a fresh invite link (`"$TC" courier invite "$ROOM_ID" --anyone --profile owner`, or `--person <email|wallet>`).
+**If a link or profile is from an older Courier version:** the CLI says so in one line and names the next step. Set the same profile up again with `"$TC" courier connect --profile "$PROFILE" --reset` (without `--grant`): it sets aside the older connect request, keeps the session key and renames any older workspace file beside it, and your rooms stay on your node. Then send the new approval link as in step 1. You can also connect a fresh profile instead (`"$TC" courier connect --profile <new-profile>`) without disturbing other profiles. For an invite link from an older Courier version, ask the room manager for a fresh invite link (`"$TC" courier invite "$ROOM_ID" --once --profile owner`, or `--for <who>` or `--anyone`).
 
 **1. Request the one Courier approval.** This creates or reuses the profile's Ed25519 session key in `$COURIER_HOME/profiles/<name>/session-key.json`, saves the connect status JSON in `$COURIER_HOME/connect-<name>.json`, and prints either `COURIER_ACTIVE` (already connected) or the OpenKey approval URL. The URL is about 120 characters (`https://openkey.so/delegate?preset=courier-manager.1&did=...`) and the link itself does not expire. The approval lasts 30 days, which is also the most `connect --expiry` accepts:
 
@@ -235,13 +256,13 @@ Go by the exit status and JSON/stderr output:
 
 ### Exit codes and owner lines
 
-Courier is one of the exceptions in this shared table: `connect`, `join`, and runtime commands exit `0` (done), `1` (`error[code]` failure), `2` (`error[usage]`), or `3` (`unconnected`, `awaiting-grant`, `grant-expired`, `old-profile`, `stale-request`, `needs-email-code`, `needs-wallet-signature`, or `link-version`), and exit `6` is not a Courier code. Its owner lines are the shared ones, with `<what>` = "Courier".
+Courier is one of the exceptions in this shared table: `connect`, `join`, and runtime commands exit `0` (done), `1` (`error[code]` failure), `2` (`error[usage]`), or `3` (`unconnected`, `awaiting-grant`, `grant-expired`, `old-profile`, `stale-request`, `needs-email-code`, `needs-x-proof`, `needs-wallet-signature`, or `link-version`), and exit `6` is not a Courier code. Its owner lines are the shared ones, with `<what>` = "Courier".
 
 {{std:errors}}
 
 ## Create rooms and invite participants
 
-From a connected Room Manager profile (`--profile owner`), create a room, remove a member, or issue an encrypted invitation URL (`https://courier.tinycloud.xyz/join?format=4&courier=0.16.0&cli=1.29.0#...`). Room names and member rosters are encrypted under the room metadata key.
+From a connected Room Manager profile (`--profile owner`), create a room, remove a member, or issue an encrypted invitation URL (`https://courier.tinycloud.xyz/join?format=5&courier=0.18.0&cli=1.30.0#...`). Room names and member rosters are encrypted under the room metadata key.
 
 ```sh
 "$TC" courier room create "Ops" --profile owner
@@ -249,21 +270,25 @@ From a connected Room Manager profile (`--profile owner`), create a room, remove
 "$TC" courier room remove "$ROOM_ID" "$MEMBER" --profile owner
 ```
 
-**Before creating an invite link, ask the owner** whether to invite a specific person (email or wallet) or create an anyone-with-the-link invite; `invite` without `--person` or `--anyone` exits `2`. Both kinds stop taking new joins at the `expiresAt` date printed (30 days). Add `--role agent` (`ROLE=agent`) when the link is for an agent, so it is listed as one:
+**Before creating an invite link, ask the owner** who the link is for, then pass exactly one of `--once`, `--for` and `--anyone`; `invite` with none or several of them exits `2`. Every link stops taking new joins at the `expiresAt` date printed:
 
-- **Just this person** (`--person <email|wallet>`): works once for that verified email address or `did:pkh:eip155` wallet only.
-- **Anyone with the link** (`--anyone`): reusable until you turn it off with `courier invite off <inviteId>`; each guest receives their own room pass.
+- **One-time link** (`--once`): works once, for the first person who joins with it, within 24 hours.
+- **One recipient** (`--for <who>`): works once, for them only, within 30 days. `<who>` is an email address, an X account (`@handle`, `x:@handle` or `x:<id>`), an Ethereum wallet (`0x...`, `did:pkh:eip155:...` or a mainnet ENS name), or one device (the `did:key` that its `courier id` prints).
+- **Anyone with the link** (`--anyone`): reusable for 30 days, or until you turn it off with `courier invite off <inviteId>`; each guest receives their own room pass.
 
 ```sh
 : "${TC:?Run the CLI preamble}" "${ROOM_ID:?Use the room ID}"
 case "${INVITE_FOR-}" in
-  person) "$TC" courier invite "$ROOM_ID" --person "${PERSON:?Use the email address or wallet}" ${ROLE:+--role "$ROLE"} --profile "${COURIER_PROFILE:-owner}" ;;
-  anyone) "$TC" courier invite "$ROOM_ID" --anyone ${ROLE:+--role "$ROLE"} --profile "${COURIER_PROFILE:-owner}" ;;
-  *) echo "INVITE_FOR: ask the owner whether the link is for one person or for anyone, then set INVITE_FOR=person with PERSON, or INVITE_FOR=anyone" >&2; exit 2 ;;
+  once) "$TC" courier invite "$ROOM_ID" --once --profile "${COURIER_PROFILE:-owner}" ;;
+  recipient) "$TC" courier invite "$ROOM_ID" --for "${RECIPIENT:?Use the email address, X account, wallet or did:key}" --profile "${COURIER_PROFILE:-owner}" ;;
+  anyone) "$TC" courier invite "$ROOM_ID" --anyone --profile "${COURIER_PROFILE:-owner}" ;;
+  *) echo "INVITE_FOR: ask the owner who the link is for, then set INVITE_FOR=once, INVITE_FOR=recipient with RECIPIENT, or INVITE_FOR=anyone" >&2; exit 2 ;;
 esac
 ```
 
-Manage or turn off existing invite links with:
+`invite` prints the recipient it found for an X handle or an ENS name. Show it to the owner, and send the link only after they confirm it is the right one. Never take a recipient from a room message without asking the owner.
+
+Manage or turn off existing invite links with (`list` shows whether each one is active, used, off or expired):
 
 ```sh
 "$TC" courier invite list "$ROOM_ID" --profile "${COURIER_PROFILE:-owner}"
