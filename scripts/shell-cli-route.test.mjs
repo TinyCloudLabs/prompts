@@ -8,19 +8,18 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => readFileSync(join(root, file), "utf8");
 const pages = ["onboarding.md", "connect.md", "setup", "cli", ...["claude-code", "codex", "opencode", "gemini-cli", "grok-bot", "cursor", "openclaw", "hermes", "cli"].map((client) => `connect/${client}.md`)];
 
-test("shell entrypoints keep the owner's CLI preference when Node is missing", () => {
+test("shell entrypoints use CLI wherever it can run and share the Node prerequisite", () => {
   for (const page of pages) {
     const text = read(`_site/${page}`);
-    if (text.includes("[Shell rules](https://agents.tinycloud.xyz/connect.md)")) {
-      assert.match(text, /Ask the owner to install \[Node\.js 20\+\]\(https:\/\/nodejs\.org\/\)/, page);
-      assert.match(text, /hosted MCP only if they prefer it/, page);
+    if (text.includes("[Start here](https://agents.tinycloud.xyz/connect.md#start-here)") && !text.includes("**Shell agents:**")) {
+      assert.match(text, /and its shell rules/, page);
       continue;
     }
     assert.match(text, /Node\.js 20 or later/, page);
     assert.match(text, /https:\/\/nodejs\.org\//, page);
     assert.match(text, /existing local Node/, page);
     assert.match(text, /ask the owner to install Node/, page);
-    assert.match(text, /hosted MCP only if the owner prefers it/, page);
+    assert.match(text, /Use hosted MCP only where the CLI can't run and the runtime supports remote MCP with OAuth/, page);
     assert.match(text, /never plain `npx @tinycloud\/cli`/, page);
   }
 });

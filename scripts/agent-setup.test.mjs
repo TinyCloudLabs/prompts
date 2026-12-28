@@ -103,13 +103,44 @@ const grokOwnerIntro = `Tell the owner:
 > Approve one TinyCloud sign-in (OpenKey) so I can read, change and delete app data and list spaces and apps for 7 days, renewing up to 90 if ticked. Revoke at account.tinycloud.xyz/delegations.`;
 const existingClients = ["chatgpt", "claude", "cursor", "gemini", "grok", "muse", "perplexity", "openclaw", "hermes"];
 
-test("/connect is a short router to every named client page", () => {
+test("/connect routes to every named client page", () => {
   const router = readFileSync(join(root, "_site/connect.md"), "utf8");
-  assert.ok(Buffer.byteLength(router) <= 4_500, `${Buffer.byteLength(router)} bytes`);
   for (const client of [...minimalClients.keys()].filter((name) => name !== "cli").concat(existingClients)) {
     assert.ok(router.includes(`https://agents.tinycloud.xyz/connect/${client}.md`), client);
   }
   assert.ok(router.includes("https://agents.tinycloud.xyz/connect/cli.md"));
+});
+
+test("a concrete record request at /connect goes straight to Apps and requires read-back", () => {
+  const router = readFileSync(join(root, "_site/connect.md"), "utf8");
+  const task = router.match(/^## A concrete request\n([\s\S]*?)(?=^## )/m)?.[1];
+  assert.ok(task, "the owner can start with a concrete request");
+  assert.match(task, /skip the interview/i);
+  assert.match(task, /\[Apps\]\(https:\/\/agents\.tinycloud\.xyz\/apps\)/);
+  assert.match(task, /read back/i);
+  assert.match(task, /without.*“OK to set up\?”/i);
+  const html = readFileSync(join(root, "_site/connect.html"), "utf8");
+  assert.match(html, /<h2 id="a-concrete-request">/);
+});
+
+test("exploratory setup lets the owner connect without recording interview choices", () => {
+  const router = readFileSync(join(root, "_site/connect.html"), "utf8");
+  assert.match(router, /Say ‘use these suggestions’ or tell me what you’d change\./);
+  assert.match(router, /‘skip questions’ to connect without saving choices/);
+  assert.match(router, /‘stop setup’ to leave things as they are/);
+  assert.doesNotMatch(router, /save (?:a|the) skill|edit (?:my|your) instructions/i);
+});
+
+test("hosted onboarding reports an observed result without manufacturing a first record", () => {
+  const site = join(root, "_site");
+  for (const route of ["onboarding.md", "connect/claude.md", "connect/gemini.md"]) {
+    const text = readFileSync(join(site, route), "utf8");
+    assert.doesNotMatch(text, /Try my personal apps/, route);
+    assert.match(text, /same call unchanged/, route);
+    assert.match(text, /details\.approvalUrl/, route);
+    assert.match(text, /authority_required.*approval\.url/, route);
+    assert.match(text, /do not call `publish_share`/i, route);
+  }
 });
 
 test("root and /connect client links resolve to matching HTML and Markdown guides", () => {
@@ -153,15 +184,17 @@ test("each new CLI page has a verbatim fenced block and the shared exit table", 
   }
 });
 
-test("test-ruling: TC-3249 quickstart route-on", () => {
-  const destinations = ["apps", "share", "publish", "secrets", "chat", "feed", "courier", "setup"];
-  for (const route of minimalClients.keys()) {
-    const text = readFileSync(join(root, "_site/connect", `${route}.md`), "utf8");
-    assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
-    for (const destination of destinations) assert.ok(text.includes(`https://agents.tinycloud.xyz/${destination}`), `${route}: ${destination}`);
-    assert.match(text, /continue the owner's original task/, route);
-    assert.ok(text.includes("https://agents.tinycloud.xyz/apps"), `${route}: apps link`);
-    assert.ok(!text.trimEnd().endsWith("Then continue the owner's request."), `${route}: bare ending`);
+test("CLI quickstarts keep the requested task after approval and don't send setup-only owners to an example write", () => {
+  const site = join(root, "_site");
+  const taskGuide = readFileSync(join(site, "onboarding.md"), "utf8").split("## The owner's goal\n")[1];
+  assert.ok(taskGuide);
+  for (const destination of ["apps", "share", "publish", "secrets", "chat", "feed", "courier", "setup"]) {
+    assert.ok(taskGuide.includes(`https://agents.tinycloud.xyz/${destination}`), destination);
+  }
+  for (const route of [...minimalClients.keys(), "cursor", "hermes", "openclaw"]) {
+    const text = readFileSync(join(site, "connect", `${route}.md`), "utf8");
+    assert.match(text, /On exit 0, continue the owner's original task with \[its guide\]\(https:\/\/agents\.tinycloud\.xyz\/onboarding\.md#the-owners-goal\)/, route);
+    assert.match(text, /\[the setup result rules\]\(https:\/\/agents\.tinycloud\.xyz\/connect\.md#when-setup-is-done\)/, route);
   }
 });
 

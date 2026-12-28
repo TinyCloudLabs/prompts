@@ -428,7 +428,7 @@ const ABILITIES = [
     title: "Set up TinyCloud",
     url: "connect",
     fetch: "connect.md",
-    text: "Your agent opens the page for its client, then sets you up through the TinyCloud CLI or hosted MCP with OpenKey.",
+    text: "Give your agent the link, with a task if you have one. It checks what would help and asks for OpenKey approval only when needed.",
     minimal: true,
     task: "Set me up with TinyCloud.",
   },
@@ -1017,6 +1017,7 @@ for (const p of pages.filter((p) => p.html)) {
   <link rel="alternate" type="text/markdown" href="/${p.url}.md">
 ${style}
   <style>
+    main { font-size: 1rem; overflow-wrap: anywhere; }
     h2 { margin-top: 2.5rem; border-top: 1px solid #ddd; padding-top: 1rem; }
     h3 { margin-top: 1.75rem; }
     pre { background: #f2f2f2; padding: 1rem; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }

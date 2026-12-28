@@ -5,7 +5,7 @@
 Use this page only in Grok Bot with a persistent terminal.
 Before you run anything, tell the owner that [Grok Bot shares command-line credentials across their Bots](https://docs.x.ai/grok-bot/computer-and-apps#one-computer-shared-by-all-your-bots).
 
-No `node`? Ask the owner to install [Node.js 20+](https://nodejs.org/); hosted MCP only if they prefer it. [Shell rules](https://agents.tinycloud.xyz/connect.md).
+Follow [Start here](https://agents.tinycloud.xyz/connect.md#start-here) and its shell rules. If the task or fit check is already settled, don't repeat it. Return here only if CLI onboarding is needed.
 
 Tell the owner:
 
@@ -15,6 +15,4 @@ Tell the owner:
 
 {{std:next-step}}
 
-Exit 8 with `pending.approvalUrl`: send the complete link once and end your turn. When the owner next writes, rerun the block. Other exits: [shared table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines).
-
-On exit 0, continue the owner's original task: records or trackers, [apps](https://agents.tinycloud.xyz/apps); sharing, [share](https://agents.tinycloud.xyz/share); publishing, [publish](https://agents.tinycloud.xyz/publish); API keys, [secrets](https://agents.tinycloud.xyz/secrets); meetings, [chat](https://agents.tinycloud.xyz/chat); the Feed, [feed](https://agents.tinycloud.xyz/feed); another person's agent, [courier](https://agents.tinycloud.xyz/courier); anything else, [setup](https://agents.tinycloud.xyz/setup), skipping its onboarding step.
+{{std:quickstart-relay}}

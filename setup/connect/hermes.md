@@ -4,6 +4,8 @@
 
 Use TinyCloud CLI when Hermes has a persistent terminal backend that can run it. Keep the selected CLI and owner profile in that execution environment.
 
+Follow [Start here](https://agents.tinycloud.xyz/connect.md#start-here) before sign-in. Don't repeat a fit check or interview that already happened. Reuse working access and start only the route this task needs.
+
 ## Preferred CLI route
 
 Run the following block in Hermes' persistent terminal, preserving the owner's original task.
@@ -14,7 +16,7 @@ Run the following block in Hermes' persistent terminal, preserving the owner's o
 
 {{std:next-step}}
 
-Exit 8 with `pending.approvalUrl`: send the complete link once and end your turn. When the owner next writes, rerun the block. Other exits: [shared table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines).
+{{std:quickstart-relay}}
 
 ## Native remote MCP alternative
 

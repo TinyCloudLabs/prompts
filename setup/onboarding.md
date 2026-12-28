@@ -24,14 +24,14 @@ After an interruption, rerun the same command with the same profile to resume th
 
 {{std:relay}}
 
-The person you are talking to is the **owner**. Onboarding sets up three things so you can act for them: a TinyCloud profile for them on this computer, their sign-in with OpenKey, and a starting grant. Keep their original request; after onboarding, continue it in this conversation without asking for another link.
+The person you are talking to is the **owner**. For a general setup request that hasn't had a fit check, read [Start here](https://agents.tinycloud.xyz/connect.md#start-here) before any sign-in. Don't repeat a choice already made. Keep the original request and use existing access if it covers the task. This page handles sign-in and the starting grant only when needed. For Courier alone, follow [Courier](courier.md) instead.
 
 Pick the route for where you run:
 
 {{std:shell-cli}}
 
 - **You can run the TinyCloud CLI**, on the owner's computer or in your own workspace: follow [CLI](#cli). This is the preferred route.
-- **Otherwise, if you support remote MCP** (for example ChatGPT, Claude, Gemini, Grok or Perplexity): follow [MCP](#mcp).
+- **Only if the CLI can't run here** and this runtime supports remote MCP with OAuth: follow [MCP](#mcp). If neither works, give the owner the same [setup link](https://agents.tinycloud.xyz/connect) for an agent that can run commands persistently. Don't ask them to choose a route.
 
 ### Principles
 
@@ -95,7 +95,7 @@ unset OUT
 if [ "$RC" = 0 ]; then echo "NEXT: onboarding is done; continue with the owner's goal."
 elif [ "$RC" = 8 ] && [ -n "$URL" ]; then echo "NEXT: send the owner this link in your reply now, on its own line, with the onboarding guide's line: $URL When the owner next writes to you, run this block again. If you already sent this exact link, don't send it again."
 elif [ "$RC" = 6 ]; then echo "NEXT: exit 6 is a network error; run this same block again once. If an approval request was saved, it resumes; do not create a new link. If that rerun also exits 6, follow the shared table."
-elif [ "$RC" = 3 ]; then echo "ONBOARD_EXIT 3"; echo "NEXT: Before doing anything else, compare now with pending.expiresAt from the earlier exit-8 JSON. If more than 2 minutes remain, do not run a command or create a link; ask exactly \"Did you decline that request? If not, I'll send you a fresh link.\" and wait. If 2 minutes or less remain, it's a real expiry: run this block again to create a fresh link. If you do not have the earlier exit-8 JSON, ask the owner the decline question and wait."
+elif [ "$RC" = 3 ]; then echo "ONBOARD_EXIT 3"; echo "NEXT: Before doing anything else, compare now with pending.expiresAt from the earlier exit-8 JSON. If more than 2 minutes remain, do not run a command or create a link; ask exactly \"Did you decline that request? If not, I'll send you a fresh link.\" and wait. If 2 minutes or less remain, it's a real expiry: tell the owner it expired. If approval was needed before a write and none was attempted, say that write didn't happen. Offer a fresh link only if the owner wants one. If you do not have the earlier exit-8 JSON, ask the owner the decline question and wait."
 else echo "ONBOARD_EXIT $RC"; fi
 exit "$RC"
 ```
@@ -104,11 +104,17 @@ Run it exactly as written; don't pipe it through `tail`, `head` or a filter; rea
 
 {{std:next-step}}
 
-`ONBOARD_EXIT <code>` means: use "If something goes wrong" below and the [shared table](#exit-codes-and-owner-lines). Run the block again until it exits 0, and go by its exit code each time.
+`ONBOARD_EXIT <code>` means: use "If something goes wrong" below and the [shared table](#exit-codes-and-owner-lines). Rerun only when that outcome calls for it. If the owner refuses or cancels, keep the task and stop the affected action; don't send a replacement.
 
-**Exit 8 is pending only when stdout contains a non-empty `pending.approvalUrl`.** The owner hasn't approved yet. The object has `step` (1), `of` (1), `approvalUrl` (the link) and `expiresAt`; stderr shows the same link on the line after `Approve in OpenKey (open the complete link):`. Send each new link as the **complete URL on its own line** (do not shorten, re-encode, split or strip its fragment), followed by: "Open this link and approve, then tell me." Then end your turn. When the owner next writes to you, run the block again: the command itself sees the approval. Before the first link, say this text word for word:
+### CLI approval and relay
+
+**Exit 8 is pending only when stdout contains a non-empty `pending.approvalUrl`.** The owner hasn't approved yet. The object has `step` (1), `of` (1), `approvalUrl` (the link) and `expiresAt`; stderr shows the same link on the line after `Approve in OpenKey (open the complete link):`. Send each new link as the **complete URL on its own line** (do not shorten, re-encode, split or strip its fragment), followed by: "Open this link and approve, then tell me." Then end your turn. When the owner next writes to you, run the block again: the command itself sees the approval. Before the first link for the fresh standard CLI approval, say this text word for word:
 
 > I'll set up TinyCloud so I can act for you. OpenKey (openkey.so) is TinyCloud's sign-in service, where you approve my access. Your apps, like a todo list or meal log, keep their data in TinyCloud spaces you control. You'll approve one OpenKey screen: sign in (or create your account) and let me read, change and delete your apps' data, and see which spaces and apps you have, read-only. The approval lasts 7 days, renewing up to 90 if ticked. It names what it covers, and you can end it any time at account.tinycloud.xyz/delegations.
+
+For the fresh standard CLI approval, add this before sending the link. For another grant, say what that request actually permits and for how long instead.
+
+> This covers all app data in your Applications space: I can read, change and delete saved records and read and write database rows, but not change table definitions. I can see the lists of your spaces and apps. It doesn't set up your Feed, publishing, Secrets or Courier.
 
 When a rerun shows a link you already sent, don't send it again; run the block again on the owner's next message. This exit 8 is the normal wait, not a failure: it never counts toward a retry limit.
 
@@ -129,17 +135,13 @@ Never run `onboard --code` in place of the link: onboarding's automatic links do
 
 ## MCP
 
-If the owner wants to create a share link, do not call `publish_share`. Tell them link creation isn't available through hosted MCP yet and to use an agent that can run the TinyCloud CLI.
+If the tools aren't available yet, use the MCP app's native connector steps from [Set up TinyCloud](connect.md#chat-apps-with-hosted-oauth-mcp).
 
-**1. Connect TinyCloud.** If TinyCloud tools aren't available yet, give the owner the steps for their app from [Set up TinyCloud](connect.md), then stop until they've connected. Signing in there with OpenKey creates their account if they don't have one.
-
-**2. Connect the account.** Call the connect tool if it is listed: `tinycloud_connect` or `connect_account`, depending on the address. If it returns `approvalUrl`, send it with this line: "Open this link, check what it asks for, and approve. Then tell me to continue." It lets you see which spaces and apps the owner has, read-only, for 30 days. It also asks OpenKey to renew it for up to 90 days from approval; the renewal box starts ticked, and the owner can untick it. When they say to continue, call it again until it reports `connected`.
-
-**3. Continue.** Go to [the owner's goal](#the-owners-goal) and use the TinyCloud tools for it. When a tool returns `authority_required` with `approval.url`, access to the data it needs is missing or has expired: send that link with the same line, wait, then call the same tool again unchanged. When it returns an error with `details.approvalUrl`, whatever its code, the connection approval from step 2 is missing or has ended: send that link and repeat the call in the same way.
+{{std:connect-hosted}}
 
 ## The owner's goal
 
-Fetch the guide for what the owner asked for yourself and follow it from the start, in this conversation. Most guides reuse this profile and sign-in; publishing and Secrets each have their own single approval. If the task needs more than the starting grant, ask once with one OpenKey link (see [Asking for more later](#asking-for-more-later)) and say in one line what it's for.
+Fetch the guide for what the owner asked for yourself. Reuse this profile and sign-in where they cover the task. Ask for only the missing permission, stating its actual scope and lifetime. Publish only after the owner's explicit yes. For setup only, use [the result rules](https://agents.tinycloud.xyz/connect.md#when-setup-is-done) instead of writing a sample record.
 
 For CLI tasks below, read the quickstart first; use the full skill for details and runnable blocks, and keep the task guide's instructions.
 
@@ -150,11 +152,11 @@ For CLI tasks below, read the quickstart first; use the full skill for details a
 | Publish a page with a link | [Publish quickstart](https://agents.tinycloud.xyz/skills/publish/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/publish.md); [/publish](publish.md) |
 | Use an API key or other secret | [Secrets quickstart](https://agents.tinycloud.xyz/skills/secrets/QUICKSTART.md) first; [full skill for details](https://agents.tinycloud.xyz/skills/secrets.md); [/secrets](secrets.md) |
 | Ask about their meetings (CLI route only) | [/chat](../apps/tinychat/setup.md) |
-| Post to their TinyCloud One Feed (CLI route only) | [/feed](https://agents.tinycloud.xyz/feed) |
+| Set up posting to their TinyCloud One Feed | [/feed](https://agents.tinycloud.xyz/feed) (requires the CLI) |
 | Let you work with another person's agent | [/courier](courier.md) |
 | Something not listed here | The ability list at [/setup](README.md) |
 
-For KV data, secrets, or opening, listing or ending shares through the ChatGPT, Claude, Grok or Muse address, follow "Choose tools and instructions for the task" on that assistant's page, linked from [Set up TinyCloud](connect.md). For meetings, or anything else the connected tools don't cover, tell the owner it needs an agent that can run the TinyCloud CLI.
+For hosted MCP, use the [hosted tool table](#choose-tools-and-instructions-for-the-task), not these CLI setup flows.
 
 ### Asking for more later
 

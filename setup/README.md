@@ -2,15 +2,15 @@
 
 # TinyCloud for your agent
 
-Give your AI agent abilities that keep your data in your own TinyCloud space. Agents that can run the TinyCloud CLI use it; others that support remote MCP connect through /connect. Each ability has one page. Every page says what it does, the one prompt or command to run, what you'll be asked to approve, and how to undo it.
+Give your agent [one setup link](https://agents.tinycloud.xyz/connect), with a task if you have one. The agent checks what would help and uses the CLI where it can run persistently, or hosted MCP where supported otherwise. The guides below explain each task and what you approve.
 
 **Access and privacy:** agents get only the scopes you approve, and you can end access at any time. The node that hosts your space can read ordinary records so it can serve them; the Data Vault encrypts values on your device first. Hosted MCP handles what it passes in readable form, and the connected assistant receives what it reads and can keep a copy. See [Security and trust](https://docs.tinycloud.xyz/concepts/security-and-trust) for key custody, TEEs and encryption.
 
-**New to TinyCloud, or want it set up first?** Start at [/onboarding](onboarding.md). Follow its current OpenKey approval steps; your agent carries on with your request.
+**New to TinyCloud?** Start at [/connect](connect.md). If access is needed, your agent follows the current OpenKey steps and then carries on with your request.
 
 {{std:shell-cli}}
 
-**Agents:** the owner sent you this page, maybe with a request. Start with [/onboarding](onboarding.md), then continue the owner's request. Reuse existing permissions and ask only for missing access.
+**Agents:** if the owner has a task, use the matching guide below. Reuse existing permissions and ask only for missing access. For general setup, start at [/connect](connect.md#start-here) before sign-in.
 
 ## Personal records: [/apps](tc-apps.md)
 
@@ -65,7 +65,7 @@ Give your AI agent abilities that keep your data in your own TinyCloud space. Ag
 
 ## Building blocks
 
-- [/onboarding](onboarding.md): the one setup. Signs you in and gives the starting grant. Personal records reuse it; the other abilities each ask for their own approval too.
+- [/onboarding](onboarding.md): the starting OpenKey grant when the selected task needs it. Courier has its own setup, and publishing asks for its own permission and your yes.
 - [/agent](agent.md): sends the agent to the one action page needed for Secrets, publish/share or Courier, after /onboarding.
 - [/cli](tinycloud.md): routes command-line agents to their client quickstart. Does not grant access.
 - [/openkey](openkey.md): runs the pinned standalone OpenKey CLI for workflows that explicitly need it. No page here uses it. Nothing to approve.

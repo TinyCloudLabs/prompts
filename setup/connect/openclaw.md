@@ -4,6 +4,8 @@
 
 Use TinyCloud CLI in the OpenClaw execution environment when it has a persistent shell. The chat channel does not determine where tools or credentials run.
 
+Follow [Start here](https://agents.tinycloud.xyz/connect.md#start-here) before sign-in. Don't repeat a fit check or interview that already happened. Reuse working access and start only the route this task needs.
+
 ## Preferred CLI route
 
 Run the following block in the active persistent workspace/node, preserving the owner's original task.
@@ -14,7 +16,7 @@ Run the following block in the active persistent workspace/node, preserving the 
 
 {{std:next-step}}
 
-Exit 8 with `pending.approvalUrl`: send the complete link once and end your turn. When the owner next writes, rerun the block. Other exits: [shared table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines).
+{{std:quickstart-relay}}
 
 ## Native remote MCP alternative
 
