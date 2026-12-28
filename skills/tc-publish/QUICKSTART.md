@@ -38,7 +38,7 @@ That rebuilds the state paths, keeps the state directory at 0700, repairs any re
 
 ## What the owner sees
 
-The link opens OpenKey's approval page on any device, phone included. It lists the requested capabilities — a capability-list read (required), KV get/put on `xyz.tinycloud.share/shares/`, and KV get/metadata/put/list on `shares/` and `artifacts/` — and the lifetime. The owner signs in with a passkey and presses **Approve**; no code is shown or needed. Unticking `xyz.tinycloud.share/shares/` breaks links.
+The link opens OpenKey's approval page on any device, phone included. It lists the requested capabilities — a capability-list read (required), KV get/put on `xyz.tinycloud.share/shares/`, and KV get/metadata/put/list on `artifacts/` — and the lifetime. The owner signs in with a passkey and presses **Approve**; no code is shown or needed. Unticking `xyz.tinycloud.share/shares/` breaks links.
 
 ## Keeping the sign-in running
 
