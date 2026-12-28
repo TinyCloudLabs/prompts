@@ -4,6 +4,8 @@
 
 Add TinyCloud as a custom remote MCP connector with OpenKey OAuth and Streamable HTTP. A prompt link is setup guidance, not a preinstalled or officially listed plugin.
 
+**Before connecting:** For general setup, follow [Exploring TinyCloud](https://agents.tinycloud.xyz/connect.md#exploring-tinycloud). Check fit, ask only the first and last questions that are still unanswered, and wait for the owner before starting native Connect. If they skip the questions, connect without saving choices; if they stop, leave things as they are. Don't repeat an opening or interview they already had. For a concrete task, skip the interview. Use working TinyCloud access as it is; if sign-in is needed again, keep the same connector and address.
+
 ## Add the remote connector
 
 1. Open **Plugins → Add custom → Add MCP connector**, then choose **Remote**. If your UI shows **Customize → Connectors**, add the custom remote connector there.
