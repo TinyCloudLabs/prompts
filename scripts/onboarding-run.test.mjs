@@ -74,7 +74,7 @@ test("the readiness check passes for the pinned CLI and only for a CLI whose onb
   writeFileSync(join(config, "agent-env.mjs"), readFileSync(join(root, "scripts/agent-env.mjs")));
   const fakes = [["  --timeout <duration>  Wait at most this long", true], ["  --code <code>  Manual fallback", false]].map(([help, ready]) => {
     const cli = join(base, `tinycloud-${ready}`);
-    writeFileSync(cli, `#!/bin/sh\ncase "$*" in --version) echo 1.31.0 ;; "onboard --help") printf '%s\\n' 'Usage: tinycloud onboard [options]' '${help}' ;; esac\n`, { mode: 0o700 });
+    writeFileSync(cli, `#!/bin/sh\ncase "$*" in --version) echo 1.34.0 ;; "onboard --help") printf '%s\\n' 'Usage: tinycloud onboard [options]' '${help}' ;; esac\n`, { mode: 0o700 });
     return [cli, ready];
   });
   for (const [cli, ready] of [[CLI, true], ...fakes]) {
@@ -222,7 +222,7 @@ test("ending the turn follows the owner line in its paragraph, and the run's out
 // The block itself says what to do next: exit 0 → done; exit 6 → rerun once; pending exit 8 with a link → send it; otherwise → ONBOARD_EXIT.
 test("the run block prints done on exit 0, a bounded same-block retry on exit 6, and ONBOARD_EXIT otherwise", () => {
   for (const [exit, stdout, last] of [
-    [0, '{\n  "onboarded": true,\n  "profile": "default"\n}', "NEXT: onboarding is done; resume the access check or task guide that sent you here. Use the goal list only if no task guide was chosen."],
+    [0, '{\n  "onboarded": true,\n  "profile": "default"\n}', "NEXT: onboarding is done; resume the access check or task guide that sent you here. Use the goal list only if no task guide was chosen. Afterward, if onboard printed a Next: line for future-session setup, follow https://agents.tinycloud.xyz/connect.md#when-setup-is-done."],
     [1, "", "ONBOARD_EXIT 1"],
     [6, "", "NEXT: exit 6 is a network error; run this same block again once. If an approval request was saved, it resumes; do not create a new link. If that rerun also exits 6, follow the shared table."],
     [8, "", "ONBOARD_EXIT 8"],
