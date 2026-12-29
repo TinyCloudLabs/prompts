@@ -246,6 +246,10 @@ test("Apps reuses the selected CLI and keeps the original request through the Op
   const skill = readFileSync(join(site, "skills/apps/SKILL.md"), "utf8");
   const legacy = readFileSync(join(site, "skills/apps/LEGACY.md"), "utf8");
   assert.match(skill, /\[LEGACY\.md\]\(https:\/\/agents\.tinycloud\.xyz\/skills\/apps\/LEGACY\.md\)/);
+  const legacyRoute = skill.split("\n").find((line) => line.startsWith("- `legacy` →"));
+  assert.match(legacyRoute, /Keep the selected legacy profile and its working session\. For missing access only, follow \[LEGACY\.md §4\]\(https:\/\/agents\.tinycloud\.xyz\/skills\/apps\/LEGACY\.md#4-sign-in\)/);
+  assert.match(legacy, /^## 4\. Sign in$/m);
+  assert.doesNotMatch(legacyRoute, /Request no new approval/);
   assert.match(legacy, /\[LEGACY-SQL\.md\]\(https:\/\/agents\.tinycloud\.xyz\/skills\/apps\/LEGACY-SQL\.md\)/);
   for (const guide of [skill, legacy]) assert.doesNotMatch(guide, /the one default record that the setup guide documents/);
   assert.match(skill, /If the owner explicitly asked for a TinyCloud record task, that request is enough to start setup/);
@@ -272,6 +276,10 @@ test("publish, Share, Secrets and Courier enter their own approval guides", () =
     assert.doesNotMatch(task, /read \[setup\/agent\.md\]/, guide);
     assert.match(task, destination, guide);
   }
+  const secrets = readFileSync(join(site, "secrets"), "utf8");
+  assert.match(secrets, /For the same request, resume its profile store and reuse any valid grant that covers the requested names\. A different request uses its own profile store/);
+  const cli = readFileSync(join(site, "connect/cursor.md"), "utf8");
+  assert.match(cli, /Follow that guide’s profile and grant rules\. Reuse working access the guide allows/);
 });
 
 test("hosted onboarding and feedback have browser paths, not shell prerequisites", () => {

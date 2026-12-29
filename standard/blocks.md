@@ -81,7 +81,7 @@ For `SPACE_NOT_HOSTED`, or `NODE_ERROR` with reason `space_not_hosted`, a new ac
 <!-- std:connect-cli -->
 ## CLI route: continue with the right skill
 
-**Only for the CLI route:** go straight to the original task’s guide. Keep the selected owner, profile and host, reuse existing grants and ask only for missing access. The Publish, Share, Secrets and Courier guides use their own CLI selection and approval, not general Applications onboarding. Do not copy an old approval URL, request credentials in chat, overwrite an existing profile or broaden permissions to make a check pass. For setup without a task, follow [When setup is done](https://agents.tinycloud.xyz/connect.md#when-setup-is-done).
+**Only for the CLI route:** go straight to the original task’s guide. Keep the selected owner and host. Follow that guide’s profile and grant rules. Reuse working access the guide allows and ask only for missing access. The Publish, Share, Secrets and Courier guides use their own CLI selection and approval, not general Applications onboarding. Do not copy an old approval URL, request credentials in chat, overwrite an existing profile or broaden permissions to make a check pass. For setup without a task, follow [When setup is done](https://agents.tinycloud.xyz/connect.md#when-setup-is-done).
 
 | Original request | Guide and skill |
 | --- | --- |
