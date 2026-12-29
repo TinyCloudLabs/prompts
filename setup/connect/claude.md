@@ -4,9 +4,9 @@
 
 Claude web, Desktop and mobile use the hosted custom connector with OpenKey OAuth. Claude Code is a different runtime: use CLI onboarding instead.
 
-## Add the connector
+**Before connecting:** For general setup, follow [Exploring TinyCloud](https://agents.tinycloud.xyz/connect.md#exploring-tinycloud). Check fit, ask only the first and last questions that are still unanswered, and wait for the owner before starting native Connect. If they skip the questions, connect without saving choices; if they stop, leave things as they are. Don't repeat an opening or interview they already had. For a concrete task, skip the interview. Use working TinyCloud access as it is; if sign-in is needed again, keep the same connector and address.
 
-If TinyCloud is already connected and working, keep that connection, whichever TinyCloud address it uses, and continue the original request. If an existing connection has lapsed, sign in again on that same connector, at the address it already uses; do not add a second one.
+## Add the connector
 
 1. On web or Desktop, open [Customize → Connectors](https://claude.ai/customize/connectors) → **+ Add → Add custom connector**.
 2. Name it **TinyCloud**, enter `https://mcp.tinycloud.xyz/claude/mcp`, and continue. Review detected OAuth settings and sign in with OpenKey. Use automatic client registration if the default client-identity option is rejected; do not invent a client ID or secret.

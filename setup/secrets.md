@@ -15,7 +15,7 @@ Your agent uses API keys and other secrets you keep in TinyCloud Secrets (secret
 
 {{std:read-raw}}
 
-Keep the owner's request, read [setup/agent.md](agent.md), select **Secrets**, and follow the [Secrets skill](https://agents.tinycloud.xyz/skills/secrets.md). Start each request in the fresh profile store §1 creates. Missing CLI or owner DID isn't a reason to request a value in chat or a broad grant.
+Keep the owner's request and follow the [Secrets skill](https://agents.tinycloud.xyz/skills/secrets.md) for its CLI check and named-secret approval, not general Applications onboarding. For the same request, resume its profile store and reuse any valid grant that covers the requested names. A different request uses its own profile store from §1. Missing CLI or owner DID isn't a reason to request a value in chat or a broad grant.
 
 ## Exit codes and owner lines
 

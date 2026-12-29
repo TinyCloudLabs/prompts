@@ -13,7 +13,7 @@ Your agent keeps your records, like meals, weight, workouts, goals or todos, in 
 
 ## Without the CLI
 
-An agent that can't run the CLI but supports remote MCP, such as Claude on the web, iOS or Android, can add TinyCloud as a custom connector ([/connect](connect.md) has the address and steps for each app), sign in, and approve the connect and personal-record access links it shows you. Then ask naturally: “Log my weight: 80.5 kg today.” No local CLI or skill installation is needed for this connector.
+An agent that can't run the CLI but supports remote MCP can use its connected TinyCloud personal-record tools and ask only for missing access. If it isn't connected, [/connect](connect.md) has the address and native connection steps for each MCP app. Ask naturally: “Log my weight: 80.5 kg today.” No local CLI or skill installation is needed.
 
 In Claude, to avoid approving each record-writing tool call, go to **Settings → Connectors → TinyCloud**, find `tinycloud_apps_write`, or `write_app_records` if your connection lists that instead, and choose **Always allow**. This does not replace the OpenKey access approval.
 
@@ -23,11 +23,11 @@ In Claude, to avoid approving each record-writing tool call, go to **Settings �
 
 Keep the owner's original request in this conversation and carry it out with the skill; don't ask the owner to send it again. Do not repeat onboarding or install another CLI. Keep the selected owner, profile, host and existing permissions.
 
-**Onboard first when needed.** When the app access check returns `onboard-first` (no profile on this computer has an owner or a session), fetch https://agents.tinycloud.xyz/onboarding raw, as above, and follow it now, keeping the owner's original request. Ask the owner first in one line ("I need to set up TinyCloud here to finish this. OK?") and wait for their yes; onboarding tells you the rest. It sends you back here; rerun the check and it reuses that access.
+Use the [Apps skill’s access rule](https://agents.tinycloud.xyz/skills/apps.md#onboard-only-when-the-access-check-says-to) if the app access check returns `onboard-first`.
 
 What is and isn't secret: [the list on the shared setup page](https://agents.tinycloud.xyz/agent#what-is-and-isnt-secret).
 
-Only for a setup-only request, follow skill §0 discovery first. Reuse an existing matching kind, checking for this example in any state before saving it. Do not fork another store or write on unresolved access. With no existing match, save one default record without asking, after sign-in is approved (skill §1a, §3 and §4) and not before: app `todos`, kind `todo`, value `{"v":1,"at":"<UTC>","data":{"title":"Try my personal apps"},"by":<client>}`, where `<UTC>` is the clock's time from `date -u +%FT%TZ` (skill §1; run it again if it is more than 5 minutes old), never an estimate. Run skill §1a for `todos` first. If it prints `legacy`, an earlier version already keeps `todos` records for this owner: use the old layout (skill `LEGACY.md`, no new approval) with key `xyz.tinycloud.agent-data/todos/todo/open/try-my-personal-apps` and done twin `xyz.tinycloud.agent-data/todos/todo/done/try-my-personal-apps`, and, if they don't exist yet, the catalog records `xyz.tinycloud.agent-data/catalog/todos` and `xyz.tinycloud.agent-data/catalog/todos/todo`. Only for `new`, use the new layout in the `applications` space with key `xyz.tinycloud.tinyapps.todos/todo/open/try-my-personal-apps`, done twin `xyz.tinycloud.tinyapps.todos/todo/done/try-my-personal-apps`, and catalog records `xyz.tinycloud.tinyapps.todos/catalog` and `xyz.tinycloud.tinyapps.todos/catalog/todo`, followed by the discovery entry `xyz.tinycloud.tinyapps.catalog/todos/entry` = `{"v":1,"app":"todos","id":"xyz.tinycloud.tinyapps.todos","title":"Todos"}`. If the `todos` app or its `todo` kind doesn't exist yet, write the catalog records first (skill §2 rule 2): the app record is `{"app":"todos","title":"Todos","about":"Things to do.","created":"<TODAY>","by":<client>}` and the kind record is `{"app":"todos","kind":"todo","about":"One record per thing to do.","shape":"item","states":["open","done"],"v":1,"fields":{"title":"text: what to do"}}`. Write commands are in skill §6 (`LEGACY.md` §6 in the old layout). Get that key and its done twin first (skill §5), and skip saving if either exists, so a todo the owner already ticked off isn't saved again. Afterwards tell the owner the key, that “What’s on my todo list?” shows it, and that you'll delete it on request (the skill's `kv delete`, §6).
+For setup only, use skill §0 discovery and follow [When setup is done](https://agents.tinycloud.xyz/connect.md#when-setup-is-done) for what to save or show.
 
 Keep the owner's request, and note your client: `claude-code`, `codex` or `opencode` (any other agent: `codex`).
 
@@ -35,9 +35,7 @@ Run each block as one shell tool call. Use the same `TC_BIN` and `TC_HOME` as on
 
 ## 1. Reuse the CLI
 
-If CLI onboarding has not completed in this conversation, read and follow https://agents.tinycloud.xyz/connect for the current client, then return here with the owner's original request. Preserve an operator-provided `TC_BIN`; a missing or broken override stops setup.
-
-If `TC_BIN` is unset and no CLI is found, skip the shared CLI setup: skill §1 writes a launcher that runs the pinned CLI with `npx` and prints its path. Use that path as `<TC_BIN>`.
+Reuse the CLI and working access even if they were set up in another conversation. Start with skill §1 to select the CLI and honor any operator-provided `TC_BIN`, then check access as the skill directs.
 
 ## 2. Carry on with the skill
 
@@ -61,7 +59,7 @@ The skill's own codes come first; the shared table covers the rest. Its owner li
 
 ## Undo
 
-Access expires on the date shown at approval. Onboarding lasts 7 days and renews for up to 90 days unless the owner turned renewal off. New app grants last up to 30 days; the first sign-in of an app's profile also asks to renew for up to 90 days from approval. Revoke access at https://account.tinycloud.xyz/delegations to end it sooner. Local logout is not revocation.
+Access expires on the date shown at approval. A fresh standard onboarding request asks for 7 days, with renewal up to 90 days if ticked. For any other sign-in or a grant added to an existing session, use its actual expiry and renewal terms, if any. Revoke access at https://account.tinycloud.xyz/delegations to end it sooner. Local logout is not revocation.
 
 For the agent: identify the selected profile before undoing anything. A shared onboarding profile serves multiple apps: explain that scope before logging it out. Stop only still-running commands for that profile that you started in this conversation, using their recorded live sessions or PIDs, and observe their exit before logout; never kill by process name or pattern.
 
@@ -74,7 +72,7 @@ TC_BIN='<TC_BIN>'
 
 `PROFILE_NOT_FOUND` means the profile is already absent. Local logout does not end a remote grant.
 
-To stop new sessions checking your TinyCloud context, run this before you delete the folders below. It removes only the lines that end with `<!-- tinycloud-context -->`, from `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` (or `AGENTS.override.md`) and `~/.config/opencode/AGENTS.md`, and changes nothing else. You can also delete that line yourself.
+If you previously enabled context checks in new sessions, run this before you delete the folders below. It removes only the lines that end with `<!-- tinycloud-context -->`, from `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` (or `AGENTS.override.md`) and `~/.config/opencode/AGENTS.md`, and changes nothing else. You can also delete that line yourself.
 
 ```sh
 for d in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/tc-apps" "$HOME/.agents/skills/tc-apps"; do if [ -f "$d/session-check.sh" ]; then sh "$d/session-check.sh" remove; break; fi; done

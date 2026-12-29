@@ -4,6 +4,8 @@
 
 In Gemini Apps, add TinyCloud as a custom connected app using hosted MCP and OpenKey OAuth. Gemini CLI is a separate command-running runtime, not the Gemini Apps sandbox.
 
+**Before connecting:** For general setup, follow [Exploring TinyCloud](https://agents.tinycloud.xyz/connect.md#exploring-tinycloud). Check fit, ask only the first and last questions that are still unanswered, and wait for the owner before starting native Connect. If they skip the questions, connect without saving choices; if they stop, leave things as they are. Don't repeat an opening or interview they already had. For a concrete task, skip the interview. Use working TinyCloud access as it is; if sign-in is needed again, keep the same connector and address.
+
 ## Add the custom app
 
 1. On a computer, open [Gemini](https://gemini.google.com) → **Settings → Connected Apps**.

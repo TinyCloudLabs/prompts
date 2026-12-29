@@ -94,22 +94,76 @@ const minimalClients = new Map([
   ["grok-bot", { title: "Set up TinyCloud in Grok Bot", use: "Use this page only in Grok Bot with a persistent terminal." }],
   ["cli", { title: "Set up TinyCloud in another CLI agent", use: "Use this page only in a CLI-capable agent without a named TinyCloud page." }],
 ]);
-const cliOwnerIntro = `Send the owner this message, then the link:
-
-> I'll set up TinyCloud so I can act for you. You'll approve one screen in OpenKey, TinyCloud's sign-in service: sign in, then let me read, change and delete your apps' data, and see which spaces and apps you have, read-only.
-> The approval lasts 7 days, renewing up to 90 if ticked. You can end it at account.tinycloud.xyz/delegations.`;
-const grokOwnerIntro = `Tell the owner:
-
-> Approve one TinyCloud sign-in (OpenKey) so I can read, change and delete app data and list spaces and apps for 7 days, renewing up to 90 if ticked. Revoke at account.tinycloud.xyz/delegations.`;
 const existingClients = ["chatgpt", "claude", "cursor", "gemini", "grok", "muse", "perplexity", "openclaw", "hermes"];
 
-test("/connect is a short router to every named client page", () => {
+test("/connect routes to every named client page", () => {
   const router = readFileSync(join(root, "_site/connect.md"), "utf8");
-  assert.ok(Buffer.byteLength(router) <= 4_500, `${Buffer.byteLength(router)} bytes`);
   for (const client of [...minimalClients.keys()].filter((name) => name !== "cli").concat(existingClients)) {
     assert.ok(router.includes(`https://agents.tinycloud.xyz/connect/${client}.md`), client);
   }
   assert.ok(router.includes("https://agents.tinycloud.xyz/connect/cli.md"));
+});
+
+test("a concrete record request at /connect goes straight to Apps and requires read-back", () => {
+  const router = readFileSync(join(root, "_site/connect.md"), "utf8");
+  const task = router.match(/^## A concrete request\n([\s\S]*?)(?=^## )/m)?.[1];
+  assert.ok(task, "the owner can start with a concrete request");
+  assert.match(task, /skip the interview/i);
+  assert.match(task, /\[Apps\]\(https:\/\/agents\.tinycloud\.xyz\/apps\)/);
+  assert.match(task, /read back/i);
+  assert.match(task, /follow the \[Apps skill’s access rule\]/);
+  assert.match(task, /fetch and read the full raw task guide before running any task or setup command/);
+  const html = readFileSync(join(root, "_site/connect.html"), "utf8");
+  assert.match(html, /<h2 id="a-concrete-request">/);
+});
+
+test("exploratory setup lets the owner connect without recording interview choices", () => {
+  const router = readFileSync(join(root, "_site/connect.html"), "utf8").replaceAll("&#39;", "'");
+  assert.match(router, /Paste this into your AI chat\. Add your task if you have one\./);
+  assert.match(router, /id="start-here"/);
+  assert.match(router, /Read <a href="https:\/\/agents\.tinycloud\.xyz\/connect">https:\/\/agents\.tinycloud\.xyz\/connect<\/a> and follow it\. My task is: \[the actual task\]\./);
+  assert.match(router, /Omit credentials and any private details the owner hasn’t approved sharing/);
+  const interview = router.split('<h2 id="exploring-tinycloud">')[1].split('<h2 id="when-setup-is-done">')[0];
+  const template = interview.match(/<blockquote>([\s\S]+?)<\/blockquote>/)?.[1];
+  assert.ok(template, "the owner reply has a default template");
+  assert.doesNotMatch(template, /Feed/);
+  assert.match(interview.slice(interview.indexOf("</blockquote>")), /On the CLI route, add this before the closing options only if the owner mentions Feed or says they use it for this/);
+  assert.match(router, /include all three closing options below exactly as written, each on its own line\. Wait for the owner's reply before starting sign-in/);
+  assert.match(router, /<li><strong>Use these suggestions for this chat\.<\/strong> Or tell me what you’d change\.<\/li>\s*<li><strong>Skip questions\.<\/strong> Connect without saving choices\.<\/li>\s*<li><strong>Stop setup\.<\/strong> Leave things as they are\.<\/li>/);
+  assert.match(router, /That reply doesn’t authorize posting to Feed/);
+  assert.doesNotMatch(router, /save (?:a|the) skill|edit (?:my|your) instructions/i);
+  assert.match(router, /use the owner's choices in this session/);
+  assert.match(router, /explicitly asked you to save a preference, save and read it back only if the current tools support it and you already have permission/);
+  assert.match(router, /In an MCP app, use its live personal-record tools and rules if they support saving and reading that preference/);
+  assert.match(router, /A saved preference is a record\. Setup adds no instructions or default for future sessions/);
+});
+
+test("hosted onboarding verifies uncertain writes before repeating a call", () => {
+  const site = join(root, "_site");
+  const routes = ["onboarding.md", ...["chatgpt", "claude", "gemini", "grok", "muse", "perplexity"].map((client) => `connect/${client}.md`)];
+  for (const route of routes) {
+    const text = readFileSync(join(site, route), "utf8");
+    assert.doesNotMatch(text, /Try my personal apps/, route);
+    assert.match(text, /If working access covers the task, continue without connecting again\. If the task needs connection approval, call the connect tool only if it’s listed: `tinycloud_connect`, or `connect_account` on the general address/, route);
+    assert.match(text, /Wait for approval, then follow the retry rule below\. An approval URL alone doesn’t show whether a write already ran/, route);
+    assert.match(text, /Connect and read-only calls can be repeated unchanged\. Repeat a write unchanged only if you know the original call could not have changed anything\. If the outcome is uncertain, verify it before any retry; if you can’t verify it, don’t repeat the write/, route);
+    assert.match(text, /finishing.*unavailable.*no approval link.*use the same retry rule\. Don’t send a new link or reconnect/, route);
+    assert.match(text, /`SPACE_NOT_HOSTED`.*`space_not_hosted`.*follow the retry rule above, including verification for uncertain writes/, route);
+    assert.match(text, /details\.approvalUrl/, route);
+    assert.match(text, /authority_required.*approval\.url/, route);
+  }
+});
+
+test("the shared entry points separate existing shares from creating a new link", () => {
+  const site = join(root, "_site");
+  for (const route of ["connect.md", "onboarding.md", "connect/claude.md"]) {
+    const text = readFileSync(join(site, route), "utf8");
+    assert.match(text, /On the general address, use `open_share` to open a link and `manage_shares` to list or end shares\. To make a new link, follow the route in the \[Share\]\(https:\/\/agents\.tinycloud\.xyz\/share\) guide and get the owner’s explicit yes before creating it\./, route);
+    assert.doesNotMatch(text, /before calling any creation tool/, route);
+    assert.doesNotMatch(text, /`publish_share`/, route);
+    assert.match(text, /Don’t infer that you can create a share from the tool list\. Use an agent that can run the CLI if Share calls for it\./, route);
+  }
+  assert.match(readFileSync(join(site, "share"), "utf8"), /Do not call `publish_share` through hosted MCP/);
 });
 
 test("root and /connect client links resolve to matching HTML and Markdown guides", () => {
@@ -142,7 +196,8 @@ test("each new CLI page has a verbatim fenced block and the shared exit table", 
     assert.ok(Buffer.byteLength(text) <= 2_500, `${route}: ${Buffer.byteLength(text)} bytes`);
     assert.ok(text.includes(`# ${expected.title}`), route);
     assert.ok(text.includes(expected.use), route);
-    assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
+    assert.match(text, /\[scope and relay\]\(https:\/\/agents\.tinycloud\.xyz\/onboarding\.md#cli-approval-and-relay\)/, route);
+    assert.doesNotMatch(text, /renewing up to 90 if ticked|Approve one TinyCloud sign-in/, route);
     assert.match(text, /```sh\n[\s\S]*?"\$TC" onboard --timeout 1s\n```/, route);
     assert.match(text, /onboarding\.md#exit-codes-and-owner-lines/, route);
     assert.equal(text.split("@tinycloud/cli@1.31.0").length - 1, 1, `${route}: one pinned version`);
@@ -153,15 +208,17 @@ test("each new CLI page has a verbatim fenced block and the shared exit table", 
   }
 });
 
-test("test-ruling: TC-3249 quickstart route-on", () => {
-  const destinations = ["apps", "share", "publish", "secrets", "chat", "feed", "courier", "setup"];
-  for (const route of minimalClients.keys()) {
-    const text = readFileSync(join(root, "_site/connect", `${route}.md`), "utf8");
-    assert.ok(text.includes(route === "grok-bot" ? grokOwnerIntro : cliOwnerIntro), `${route}: owner intro`);
-    for (const destination of destinations) assert.ok(text.includes(`https://agents.tinycloud.xyz/${destination}`), `${route}: ${destination}`);
-    assert.match(text, /continue the owner's original task/, route);
-    assert.ok(text.includes("https://agents.tinycloud.xyz/apps"), `${route}: apps link`);
-    assert.ok(!text.trimEnd().endsWith("Then continue the owner's request."), `${route}: bare ending`);
+test("CLI quickstarts keep the requested task after approval and don't send setup-only owners to an example write", () => {
+  const site = join(root, "_site");
+  const taskGuide = readFileSync(join(site, "onboarding.md"), "utf8").split("## The owner's goal\n")[1];
+  assert.ok(taskGuide);
+  for (const destination of ["apps", "share", "publish", "secrets", "chat", "feed", "courier", "setup"]) {
+    assert.ok(taskGuide.includes(`https://agents.tinycloud.xyz/${destination}`), destination);
+  }
+  for (const route of [...minimalClients.keys(), "cursor", "hermes", "openclaw"]) {
+    const text = readFileSync(join(site, "connect", `${route}.md`), "utf8");
+    assert.match(text, /On exit 0, resume the access check or task guide that sent you here, using the same profile\. Use \[the goal list\]\(https:\/\/agents\.tinycloud\.xyz\/onboarding\.md#the-owners-goal\) only if no task guide was chosen/, route);
+    assert.match(text, /\[the setup result rules\]\(https:\/\/agents\.tinycloud\.xyz\/connect\.md#when-setup-is-done\)/, route);
   }
 });
 
@@ -172,20 +229,76 @@ test("hosted split pages route their CLI names to the new entry pages", () => {
   }
 });
 
-test("tc-apps preserves the request across consent and onboarding", () => {
+test("Apps reuses the selected CLI and keeps the original request through the OpenKey approval", () => {
   const site = join(root, "_site");
-  const onboarding = "https://agents.tinycloud.xyz/onboarding";
-  for (const file of ["apps", "skills/apps/SKILL.md"]) {
-    const rules = readFileSync(join(site, file), "utf8").split("\n").filter((line) => line.includes("`onboard-first`") && line.includes(onboarding));
-    assert.equal(rules.length, 1, file);
-    assert.match(rules[0], /wait for their yes/);
-    assert.match(rules[0], /original request/);
-    assert.match(rules[0], /rerun/);
+  const apps = readFileSync(join(site, "apps"), "utf8");
+  assert.doesNotMatch(apps, /read and follow https:\/\/agents\.tinycloud\.xyz\/connect|Try my personal apps|try-my-personal-apps|wait for their yes/);
+  assert.match(apps, /Reuse the CLI and working access even if they were set up in another conversation/);
+  assert.match(apps, /https:\/\/agents\.tinycloud\.xyz\/skills\/apps\.md#onboard-only-when-the-access-check-says-to/);
+  assert.match(apps, /https:\/\/agents\.tinycloud\.xyz\/connect\.md#when-setup-is-done/);
+  const quickstart = readFileSync(join(site, "skills/apps/QUICKSTART.md"), "utf8");
+  assert.match(apps, /\[Apps quickstart\]\(https:\/\/agents\.tinycloud\.xyz\/skills\/apps\/QUICKSTART\.md\)/);
+  assert.match(quickstart, /\[Apps skill\]\(https:\/\/agents\.tinycloud\.xyz\/skills\/apps\.md\)/);
+  assert.match(quickstart, /https:\/\/agents\.tinycloud\.xyz\/skills\/apps\.md#onboard-only-when-the-access-check-says-to/);
+  assert.match(quickstart, /Your agent saves a preference only when you ask it to[^\n]*It reads the saved record back before saying it’s saved/);
+  assert.doesNotMatch(quickstart, /read and follow https:\/\/agents\.tinycloud\.xyz\/connect|tinycloud-context|One question at setup/i);
+  assert.match(quickstart, /\[undo steps\]\(https:\/\/agents\.tinycloud\.xyz\/apps#undo\)/);
+  const skill = readFileSync(join(site, "skills/apps/SKILL.md"), "utf8");
+  const legacy = readFileSync(join(site, "skills/apps/LEGACY.md"), "utf8");
+  assert.match(skill, /\[LEGACY\.md\]\(https:\/\/agents\.tinycloud\.xyz\/skills\/apps\/LEGACY\.md\)/);
+  const legacyRoute = skill.split("\n").find((line) => line.startsWith("- `legacy` →"));
+  assert.match(legacyRoute, /Keep the selected legacy profile and its working session\. For missing access only, follow \[LEGACY\.md §4\]\(https:\/\/agents\.tinycloud\.xyz\/skills\/apps\/LEGACY\.md#4-sign-in\)/);
+  assert.match(legacy, /^## 4\. Sign in$/m);
+  assert.doesNotMatch(legacyRoute, /Request no new approval/);
+  assert.match(legacy, /\[LEGACY-SQL\.md\]\(https:\/\/agents\.tinycloud\.xyz\/skills\/apps\/LEGACY-SQL\.md\)/);
+  for (const guide of [skill, legacy]) assert.doesNotMatch(guide, /the one default record that the setup guide documents/);
+  assert.match(skill, /If the owner explicitly asked for a TinyCloud record task, that request is enough to start setup/);
+  assert.match(skill, /OpenKey approval is still required for any missing permission/);
+  assert.match(skill, /rerun the same app access check/);
+});
+
+test("publish, Share, Secrets and Courier enter their own approval guides", () => {
+  const site = join(root, "_site");
+  const connect = readFileSync(join(site, "connect.md"), "utf8").split("## A concrete request")[1].split("## Exploring TinyCloud")[0];
+  const agent = readFileSync(join(site, "agent"), "utf8");
+  const setup = readFileSync(join(site, "setup"), "utf8");
+  assert.match(setup, /\[\/agent\]\(https:\/\/agents\.tinycloud\.xyz\/agent\).*without general Applications onboarding/);
+  assert.match(agent, /Do not run general Applications onboarding/);
+  assert.doesNotMatch(agent, /https:\/\/agents\.tinycloud\.xyz\/connect|Follow \[\/onboarding\]/);
+  for (const [guide, destination] of [
+    ["publish", /\/skills\/publish\/QUICKSTART\.md/],
+    ["share", /\/skills\/publish\/QUICKSTART\.md/],
+    ["secrets", /\/skills\/secrets\.md/],
+    ["courier", /\/skills\/courier\/SKILL\.md/],
+  ]) {
+    for (const route of [connect, agent]) assert.ok(route.includes(`https://agents.tinycloud.xyz/${guide}`), guide);
+    const task = readFileSync(join(site, guide), "utf8");
+    assert.doesNotMatch(task, /read \[setup\/agent\.md\]/, guide);
+    assert.match(task, destination, guide);
+  }
+  const secrets = readFileSync(join(site, "secrets"), "utf8");
+  assert.match(secrets, /For the same request, resume its profile store and reuse any valid grant that covers the requested names\. A different request uses its own profile store/);
+  const cli = readFileSync(join(site, "connect/cursor.md"), "utf8");
+  assert.match(cli, /Follow that guide’s profile and grant rules\. Reuse working access the guide allows/);
+});
+
+test("hosted onboarding and feedback have browser paths, not shell prerequisites", () => {
+  const site = join(root, "_site");
+  const onboarding = readFileSync(join(site, "onboarding.md"), "utf8");
+  assert.match(onboarding, /^> \*\*Agents: read this page in full/);
+  assert.doesNotMatch(onboarding.split("## CLI\n")[0], /curl|```sh/);
+  assert.match(onboarding.split("## MCP\n")[1].split("## The owner's goal")[0], /Use your web reader/);
+  assert.match(onboarding, /Use the fixed intro below only for a verified fresh standard Applications request/);
+  assert.match(onboarding, /For an existing session or a narrower request, explain the actual requested scope and lifetime/);
+  for (const client of ["chatgpt", "claude", "gemini", "grok", "muse", "perplexity"]) {
+    const page = readFileSync(join(site, "connect", `${client}.md`), "utf8");
+    assert.match(page, /If you can’t run commands, give the owner a short summary.*\[TinyCloud Support\]\(https:\/\/tinycloud\.xyz\/support\)/, client);
+    assert.match(page, /If you can run commands,[\s\S]*submit with `curl`/, client);
   }
 });
 
 // Hero-route matching is deliberately small and static:
-// - cards come from the built home page's abilities list; their `Fetch` URL starts each route;
+// - cards come from the built home page's abilities list; their prompt's URL starts each route;
 // - a route follows built, same-origin pages named by a direct read/fetch/follow instruction,
 //   a client-selection list, or a shell fallback; inline `FILE.md` references resolve inside a skill;
 // - shell inputs are literal .md/.sh/.mjs/.js/.json names on local-path probe/read/run lines;
@@ -303,10 +416,10 @@ test("every home-page hero route supplies the local files its shell blocks read"
   const index = readFileSync(join(site, "index.html"), "utf8");
   const abilities = index.split('<ul class="abilities">')[1]?.split("</ul>")[0];
   assert.ok(abilities, "built home-page abilities list");
-  const cards = [...abilities.matchAll(/<li>[\s\S]*?<h3><a href="[^"]+">([^<]+)<\/a><\/h3>[\s\S]*?<p>Try: <code>Fetch (https:\/\/agents\.tinycloud\.xyz\/[^\s<]+) with curl/g)]
+  const cards = [...abilities.matchAll(/<li>[\s\S]*?<h3><a href="[^"]+">([^<]+)<\/a><\/h3>[\s\S]*?<p>Try: <code>(?:Read|Fetch) (https:\/\/agents\.tinycloud\.xyz\/[^\s<]+)(?: with curl)? and follow it\./g)]
     .map((match) => ({ title: match[1], start: resolveServed(match[2], "index.html") }));
-  assert.ok(cards.length, "home-page hero tiles");
-  assert.ok(cards.every((card) => card.start), "every hero tile has a built Fetch URL");
+  assert.ok(cards.some((card) => card.start === "connect.md"), "home-page setup prompt starts at /connect");
+  assert.ok(cards.every((card) => card.start), "every hero tile has a built guide URL");
 
   const shellBlocks = (text) => {
     const blocks = [];

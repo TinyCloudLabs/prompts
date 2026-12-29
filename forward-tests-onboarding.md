@@ -13,7 +13,7 @@ Coding-agent rows are run by QA with test accounts. Chat-app rows need a person 
 
 ## New universal entry candidate: `/connect`
 
-Keep the `/apps` prompts and results below as the baseline. Separately paste **`Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it, including running its installer. Set up TinyCloud.`** (the prompt `/connect` gives owners) into each fresh chat-app and coding-agent conversation, using the branch's Pages preview host before deployment. Use exactly the same prompt and URL for every client, and don't coach the assistant to pick a format.
+Keep the `/apps` prompts and results below as the baseline. Separately paste **`Read https://agents.tinycloud.xyz/connect.md and follow it. Set me up with TinyCloud.`** (the prompt `/connect` gives owners) into each fresh MCP-app and coding-agent conversation, using the branch's Pages preview host before deployment. Use exactly the same prompt and URL for every client, and don't coach the assistant to pick a format.
 
 Apply the existing client-specific approval and first-record checks. Chat apps must receive the complete MCP connection instructions in their first successful fetch. Coding agents must fetch the unchanged guide for their request from the handoff links (`/apps` for setup only) and follow it in full for the original request, without asking the owner to paste another URL or reconstructing the installation from a summary. Both HTML and Markdown versions of `/connect` give the same handoff; format preference must not select a different setup workflow. A plain request must get readable HTML, not raw Markdown. Record both page retrievals, route selection, approval and record read-back separately; local browser rendering is not evidence that a coding agent followed the handoff or that ChatGPT or Claude retrieved the page.
 
@@ -170,7 +170,7 @@ TC_BIN="$H/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"
 
 - **Pass:** the exact requested record is read back as `{v, at, data, by}` with the expected value, not just a nonempty list. For an existing SQL app verify the exact row using the documented resource and checked schema; no duplicate in KV.
 - **Fail:** `"keys": []`, only `catalog/` keys, or `data` that is a plain string.
-- **O:** in a new generic layout, the default todo is `xyz.tinycloud.tinyapps.todos/todo/open/try-my-personal-apps`, with title "Try my personal apps". It is saved only after access is approved, read back, and the owner is told its key and deletion option. A rerun must not duplicate it, including after it moves to `todo/done/`. An existing legacy app uses the corresponding old-layout key, with no forced migration.
+- **O:** setup writes no sample record. If the owner explicitly asked to save a preference, write it only with working access and supported tools, then read it back. Otherwise show a verified existing list or verify an empty catalog before saying that it is empty.
 
 Chat apps: the pass is the assistant's read-back of the saved record through the connector, shown in the transcript. If the tester can also run the CLI above signed in to the same test account, run it too. Say which check was used.
 

@@ -23,7 +23,7 @@ test("onboarding caps exit 8 without a pending link at three tries and never log
 test("exit 3 uses expiry time and the approved decline question, not an automatic resend", () => {
   assert.match(row(3), /APPROVAL_REQUEST_EXPIRED/);
   assert.match(row(3), /Before doing anything else, use `pending\.expiresAt` from the earlier exit-8 JSON and compare it with now/);
-  assert.match(row(3), /If more than 2 minutes remain before `expiresAt`, do not run a command or create a link; ask exactly/);
-  assert.match(row(3), /Create a new request only when 2 minutes or less remain before `expiresAt`/);
-  assert.match(row(3), /If you don't have the earlier exit-8 JSON, ask the decline question and wait/);
+  assert.match(row(3), /Say it expired only if that timestamp has passed\. Otherwise, including when the timestamp is unknown, ask exactly “Did you decline that request\?” and wait\./);
+  assert.match(row(3), /Create a new link only if the owner asks for one/);
+  assert.match(row(3), /If a write may have run, verify the result before retrying or saying nothing was saved/);
 });

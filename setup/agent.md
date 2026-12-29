@@ -2,7 +2,7 @@
 
 # Set up a TinyCloud action for your agent
 
-Give your agent one task and this page: `https://agents.tinycloud.xyz/agent`. It sets up only the action that task needs: Secrets, publish/share, or Courier. Follow [/onboarding](onboarding.md) first if TinyCloud isn't set up yet. Each action asks for its own approval: the owner approves one OpenKey link. When the agent sends that link in the chat, there's nothing to send back.
+Give your agent one task and this page: `https://agents.tinycloud.xyz/agent`. It sets up only the action that task needs: Secrets, publish/share, or Courier. Each action has its own approval steps when access is missing. You don’t need general TinyCloud setup first.
 
 ## For the agent
 
@@ -20,18 +20,13 @@ Before a new approval, tell the owner in one line what it's for. Call it "permis
 - **Keep private:** private keys, session keys and the profile folder (`~/.tinycloud`, under `TC_HOME` if it is set), recovery phrases, API keys and secret values, and the part of a share link after `#`.
 - **Approve only a request you started or recognise.** OpenKey's approval screen shows who is asking and exactly what is requested.
 
-### 1. CLI
+### The one action guide
 
-Read and follow https://agents.tinycloud.xyz/connect for the current client, then return here with the owner's original task. Preserve an operator-provided `TC_BIN`; a missing or broken override stops setup. Do not change a conflicting `tc` or sign in yet.
+Keep the owner's request and open exactly one guide. Use that guide's CLI selection and access check, keeping any operator-provided `TC_BIN`. Reuse working access. Do not run general Applications onboarding or ask for an unrelated permission.
 
-If `TC_BIN` is unset and no CLI is found, skip the shared CLI setup: the skill's first check writes a launcher that runs the pinned CLI with `npx`. Otherwise follow the steps above.
-
-### 2. The one action guide
-
-Read and follow exactly one page for the selected action, keeping the owner's original request:
-
-- Secrets: https://agents.tinycloud.xyz/secrets
-- Publish or share: https://agents.tinycloud.xyz/publish
+- Named Secrets: https://agents.tinycloud.xyz/secrets
+- Publish a page: https://agents.tinycloud.xyz/publish
+- Make a share link: https://agents.tinycloud.xyz/share
 - Courier: https://agents.tinycloud.xyz/courier
 
 Continue the original task in this conversation without asking for it again. For Secrets, select a role-and-purpose-specific profile (for example `voiceover-reader`) and set `TC_SECRETS_PROFILE` for every skill shell call; do not silently use or share the `api-keys` default.

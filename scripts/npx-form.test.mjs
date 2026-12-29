@@ -207,8 +207,11 @@ test("no served guide sends an agent to /cli when TC_BIN is unset", () => {
     assert.doesNotMatch(text, /TC_NOT_FOUND: set up the CLI at/, file);
   }
   const agent = served("agent");
-  assert.match(agent, /If `TC_BIN` is unset and no CLI is found, skip the shared CLI setup: the skill's first check writes a launcher that runs the pinned CLI with `npx`\./);
-  assert.match(served("apps"), /If `TC_BIN` is unset and no CLI is found, skip the shared CLI setup: skill §1 writes a launcher/);
+  assert.match(agent, /Use that guide's CLI selection and access check/);
+  assert.doesNotMatch(agent, /https:\/\/agents\.tinycloud\.xyz\/(?:cli|connect|onboarding)\b/);
+  const apps = served("apps").split("## 1. Reuse the CLI\n")[1].split("## 2. Carry on with the skill\n")[0];
+  assert.match(apps, /Start with skill §1 to select the CLI and honor any operator-provided `TC_BIN`/);
+  assert.doesNotMatch(apps, /https:\/\/agents\.tinycloud\.xyz\/(?:cli|connect|onboarding)\b/);
   assert.match(served("courier"), /If no CLI is found, skip the CLI setup: the next check writes a launcher/);
 });
 

@@ -4,6 +4,8 @@
 
 Use the TinyCloud CLI from Cursor Agent when it can run commands in a persistent workspace. A remote MCP configuration is an alternative, not an official marketplace listing.
 
+Follow [Start here](https://agents.tinycloud.xyz/connect.md#start-here) before sign-in. Don't repeat a fit check or interview that already happened. Reuse working access and start only the route this task needs.
+
 ## Cursor Agent: preferred CLI route
 
 Run the following block in Cursor's persistent terminal with network access; keep the owner's original task.
@@ -14,7 +16,7 @@ Run the following block in Cursor's persistent terminal with network access; kee
 
 {{std:next-step}}
 
-Exit 8 with `pending.approvalUrl`: send the complete link once and end your turn. When the owner next writes, rerun the block. Other exits: [shared table](https://agents.tinycloud.xyz/onboarding.md#exit-codes-and-owner-lines).
+{{std:quickstart-relay}}
 
 ## Remote MCP alternative
 

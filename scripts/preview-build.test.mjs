@@ -114,7 +114,16 @@ test("every served Markdown guide and every skill, opens with the read-raw line 
   for (const [site, base] of [[production, SITE], [preview, PREVIEW]]) {
     const guides = readdirSync(site, { withFileTypes: true }).filter((e) => e.isFile() && /^[a-z]+(\.md)?$/.test(e.name)).map((e) => e.name).sort();
     assert.deepEqual(guides, GUIDES.sort(), site);
-    for (const guide of GUIDES) assert.ok(readFileSync(join(site, guide), "utf8").startsWith(rawLine(`${base}/${guide}`)), `${base}/${guide}`);
+    for (const guide of GUIDES) {
+      const text = readFileSync(join(site, guide), "utf8");
+      const url = `${base}/${guide}`;
+      if (guide === "connect.md" || guide === "onboarding.md") {
+        assert.ok(text.startsWith(`> **Agents: read this page in full, not summarized.** If your fetch tool returned a summary, open the raw page at ${url} and follow that text.\n\n`), `${url}: browser-readable entry`);
+        assert.ok(text.includes(`curl -fsSL -H 'Accept: text/markdown' ${url}`), `${url}: exact CLI fetch`);
+      } else {
+        assert.ok(text.startsWith(rawLine(url)), url);
+      }
+    }
     const { skills } = JSON.parse(readFileSync(join(site, "skills/index.json"), "utf8"));
     assert.deepEqual(skills.map((s) => s.short).sort(), ["apps", "chat", "cli", "courier", "feed", "mcp", "publish", "secrets"]);
     for (const { short } of skills) {
@@ -138,12 +147,12 @@ test("the owner-facing HTML pages leave the read-raw line out", () => {
 
 // The set-up example is /connect's own prompt, word for word: the front page's first card, llms.txt's
 // first ability and its /connect guide entry.
-const SET_UP = (base) => `Fetch ${base}/connect.md with curl and follow it. Set me up with TinyCloud.`;
-test("the front page and llms.txt open with /connect's set-up example", () => {
-  assert.equal(SET_UP(SITE), "Fetch https://agents.tinycloud.xyz/connect.md with curl and follow it. Set me up with TinyCloud.");
+const SET_UP = (base) => `Read ${base}/connect.md and follow it. Set me up with TinyCloud.`;
+test("the front page and llms.txt open with /connect's shell-neutral set-up example", () => {
   for (const [site, base] of [[production, SITE], [preview, PREVIEW]]) {
     const prompt = SET_UP(base);
     assert.ok(readFileSync(join(site, "connect.md"), "utf8").includes(`\n> ${prompt}\n`), `${base}/connect.md`);
+    assert.ok(readFileSync(join(site, "connect.html"), "utf8").includes(`Read <a href="${base}/connect.md">${base}/connect.md</a> and follow it. Set me up with TinyCloud.`), `${base}/connect: browser paste prompt`);
     const index = readFileSync(join(site, "index.html"), "utf8");
     const card = index.split('<ul class="abilities">\n')[1].split("</li>")[0];
     assert.match(card, /<h3><a href="\/connect">Set up TinyCloud<\/a><\/h3>/, base);

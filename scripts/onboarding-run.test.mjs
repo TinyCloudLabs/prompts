@@ -85,8 +85,8 @@ test("the readiness check passes for the pinned CLI and only for a CLI whose onb
 
 // The real CLI with no network: stubs for the links API's create call and OpenKey's poll, which answers
 // "not approved yet" (202), "expired" (410 expired_request) or "unavailable" (503). Any other connection fails and is logged.
-const OPENKEY = "https://openkey.example.invalid";
-const LINKS_API = "https://links.example.invalid";
+const OPENKEY = "https://127.0.0.1:39101";
+const LINKS_API = "https://127.0.0.1:39102";
 const sandbox = (answer) => {
   const dir = mkdtempSync(join(base, `onboard-${answer}-`));
   // These approval-flow cases keep the optional core skill present; separate coverage verifies absence.
@@ -129,10 +129,16 @@ const sandbox = (answer) => {
   const env = {
     PATH: process.env.PATH, HOME: dir, TC_HOME: join(dir, "tc"), FORCE_COLOR: "0", NODE_OPTIONS: `--require=${fence}`,
     TC_OPENKEY_HOST: OPENKEY, TC_OPENKEY_API_HOST: OPENKEY, TC_LINKS_API_ORIGIN: LINKS_API,
+    TC_HOST: "http://127.0.0.1:39103", TC_REGISTRY_URL: "http://127.0.0.1:39104",
   };
   // The guide's run block for the selected CLI, as written: the owner never approves.
   const script = blocks(run)[0];
-  const onboard = () => spawnSync("sh", ["-c", script], { env: { ...env, TC_BIN: CLI }, encoding: "utf8", timeout: 20000 });
+  const onboard = () => {
+    for (const key of ["TC_HOST", "TC_REGISTRY_URL", "TC_OPENKEY_HOST", "TC_OPENKEY_API_HOST", "TC_LINKS_API_ORIGIN"]) {
+      assert.equal(new URL(env[key]).hostname, "127.0.0.1", key);
+    }
+    return spawnSync("sh", ["-c", script], { env: { ...env, TC_BIN: CLI }, encoding: "utf8", timeout: 20000 });
+  };
   const untouched = () => assert.equal(existsSync(forbidden), false, existsSync(forbidden) ? readFileSync(forbidden, "utf8") : "");
   return { onboard, polled: () => readFileSync(polls, "utf8").trim().split("\n"), untouched };
 };
@@ -152,7 +158,8 @@ test("the real CLI's first run exits 8 with step 1's pending link, and a rerun w
   assert.equal(lastLine(first), next(pending.approvalUrl));
   assert.deepEqual(Object.keys(pending), ["step", "of", "approvalUrl", "expiresAt"]);
   assert.deepEqual({ step: pending.step, of: pending.of }, { step: 1, of: 1 });
-  assert.match(pending.approvalUrl, /^https:\/\/openkey\.example\.invalid\/a\/[a-z2-7]{26}#v=4&/);
+  assert.equal(new URL(pending.approvalUrl).origin, OPENKEY);
+  assert.match(pending.approvalUrl, /\/a\/[a-z2-7]{26}#v=4&/);
   assert.ok(Date.parse(pending.expiresAt) > Date.now(), pending.expiresAt);
   const lines = first.stderr.split("\n");
   assert.equal(lines[lines.indexOf(PROMPT) + 1], pending.approvalUrl, first.stderr);
@@ -176,7 +183,9 @@ test("the real CLI ends an expired link as exit 3 APPROVAL_REQUEST_EXPIRED, and 
     assert.equal(result.status, answer === "expired" ? 3 : 8, result.stderr);
     if (answer === "expired") {
       assert.match(result.stdout, /ONBOARD_EXIT 3\nNEXT: Before doing anything else, compare now with pending\.expiresAt/);
-      assert.match(result.stdout, /If more than 2 minutes remain, do not run a command or create a link/);
+      assert.match(result.stdout, /Say it expired only if that timestamp has passed\. Otherwise, including when the timestamp is unknown, ask exactly "Did you decline that request\?" and wait\./);
+      assert.match(result.stdout, /Create a new link only if the owner asks for one/);
+      assert.match(result.stdout, /If a write may have run, verify the result before retrying or saying nothing was saved/);
     } else {
       assert.equal(result.stdout, "ONBOARD_EXIT 8\n");
     }
@@ -213,7 +222,7 @@ test("ending the turn follows the owner line in its paragraph, and the run's out
 // The block itself says what to do next: exit 0 → done; exit 6 → rerun once; pending exit 8 with a link → send it; otherwise → ONBOARD_EXIT.
 test("the run block prints done on exit 0, a bounded same-block retry on exit 6, and ONBOARD_EXIT otherwise", () => {
   for (const [exit, stdout, last] of [
-    [0, '{\n  "onboarded": true,\n  "profile": "default"\n}', "NEXT: onboarding is done; continue with the owner's goal."],
+    [0, '{\n  "onboarded": true,\n  "profile": "default"\n}', "NEXT: onboarding is done; resume the access check or task guide that sent you here. Use the goal list only if no task guide was chosen."],
     [1, "", "ONBOARD_EXIT 1"],
     [6, "", "NEXT: exit 6 is a network error; run this same block again once. If an approval request was saved, it resumes; do not create a new link. If that rerun also exits 6, follow the shared table."],
     [8, "", "ONBOARD_EXIT 8"],

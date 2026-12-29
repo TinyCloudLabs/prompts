@@ -490,9 +490,9 @@ PY
   - an item they unticked;
   - or, if the declined entry is the decrypt permission and everything was ticked, an OpenKey deployment too old to grant agent decryption.
 - `LOGIN_STOPPED` → the sign-in stopped without a result (a restart, or its process was ended). First run §2: if every name is `READY`, the sign-in had already completed; go on. Otherwise run §3c again. It resumes the same link, so §3d then prints `APPROVAL_READY same`: don't send it again. The same goes for `LOGIN_FAILED exit-143`, a sign-in that was ended. If §3d prints `LOGIN_STOPPED` (or `exit-143`) twice in a row, stop: tell the operator this shell can't keep a background process running.
-- `LOGIN_FAILED APPROVAL_REQUEST_EXPIRED` → the link expired before it was approved (the CLI's own message). Use the shared exit-3 rule below: this flow has no earlier exit-8 JSON, so ask the decline question and wait. When the owner says they didn't decline or wants a new link, run §3c again, then this block, and send only the new link: "Open this link and approve; tell me when you're done."
+- `LOGIN_FAILED APPROVAL_REQUEST_EXPIRED` → use the shared exit-3 rule below. This flow has no earlier exit-8 JSON, so ask the decline question and wait. Only if the owner asks for a new link, run §3c again, then this block, and send only the new link: "Open this link and approve; tell me when you're done."
 - `LOGIN_FAILED APPROVAL_REQUEST_DECLINED` (exit 5) → the owner declined and nothing was shared. Don't send a new link. Follow the shared exit-5 row: send the “couldn't” line, and run §3c again only if the owner asks.
-- `LOGIN_FAILED APPROVAL_RESULT_EXPIRED` → the owner approved, but the sign-in wasn't running to collect it within 10 minutes. Run §3c again, then this block, and send only the new link: "Open this link and approve; tell me when you're done."
+- `LOGIN_FAILED APPROVAL_RESULT_EXPIRED` → tell the owner the approval result wasn’t collected in time. Stop and wait. Only if the owner asks for a new link, run §3c again for the same names and scope, then this block, and send only the new link: "Open this link and approve; tell me when you're done."
 - `LOGIN_FAILED APPROVAL_REQUEST_UNAVAILABLE`, `APPROVAL_RESULT_UNAVAILABLE`, `APPROVAL_ACK_PENDING` or `APPROVAL_RESULT_ACKNOWLEDGED` (exit 8) → OpenKey is unavailable for now, or the approval is saved and still being acknowledged. Wait a minute, then run §3c again, at most three times in a row; it resumes the same link, so don't send it again. §3d prints the CLI's message after the code. If it still fails, stop and report it; don't retry. Never edit or delete the CLI's files yourself.
 - `LOGIN_FAILED <other code>` → the CLI refused or failed. Handle `<code>` with §5; for example, `SESSION_IN_USE` means ask the owner.
 - `REQUEST_MISMATCH <why>` → don't send a link; tell the owner what the check reported.
@@ -605,8 +605,8 @@ Branch on `code`, never on the exit status alone: exit 8 means "still pending" o
 | `INVALID_SECRET_NAME`, `TOO_MANY_SECRET_NAMES` | The name isn't `UPPER_SNAKE`, or more than 10 names | Fix the names |
 | `SESSION_IN_USE` | A new request would narrow or shorten the live session | Ask the owner. Never add `--replace-session` on your own |
 | `INVALID_LOGIN_SCOPE` | The request has no secrets, or mixes spaces | Rebuild the manifest with §3b |
-| `APPROVAL_REQUEST_EXPIRED` (exit 3) | The approval link expired before it was approved | §3d: the shared exit-3 rule, then §3c again and send only the new link |
-| `APPROVAL_RESULT_EXPIRED` (exit 3) | An approval wasn't collected in time | §3c again; send only the new link |
+| `APPROVAL_REQUEST_EXPIRED` (exit 3) | The CLI reported a request expiry | Follow the shared exit-3 rule in §3d; no new request unless the owner asks |
+| `APPROVAL_RESULT_EXPIRED` (exit 3) | An approval wasn't collected in time | Follow §3d; no new request unless the owner asks |
 | `APPROVAL_REQUEST_DECLINED` (exit 5) | The owner declined; nothing was shared | No new link. The shared exit-5 row; §3c again only if the owner asks |
 | `INVALID_RENEW` (exit 2) | `--renew` beside secrets is over 30 days | Use `--renew 30d` or less |
 | `APPROVAL_REQUEST_UNAVAILABLE`, `APPROVAL_RESULT_UNAVAILABLE`, `APPROVAL_ACK_PENDING`, `APPROVAL_RESULT_ACKNOWLEDGED` (exit 8) | OpenKey is unavailable for now, or the approval is saved and still being acknowledged | Wait a minute, then §3c again, at most three times in a row; it resumes the same link. If it still fails, stop and report it. Never edit or delete the CLI's files yourself |
