@@ -60,15 +60,15 @@ if [ -z "$TC" ] && [ -r "$H" ]; then
   TC=$(node "$H" get TC_BIN) || { S=$?; [ "$S" = 1 ] || exit "$S"; TC=; }
 fi
 [ -n "$TC" ] || { P="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ ! -x "$P" ] || TC=$P; }
-[ -n "$TC" ] || TC=$(npx --prefix "$HOME" -y -p @tinycloud/cli@1.31.0 -c 'command -v tinycloud') || exit 1
+[ -n "$TC" ] || TC=$(npx --prefix "$HOME" -y -p @tinycloud/cli@1.34.0 -c 'command -v tinycloud') || exit 1
 [ -x "$TC" ] || { echo "TC_NOT_FOUND: $TC is not executable; set TC_BIN to an executable path" >&2; exit 1; }
 V=$("$TC" --version) || V=
 [ -n "$V" ] || { echo "TC_NOT_FOUND: $TC doesn't run; follow https://agents.tinycloud.xyz/connect for this client or set TC_BIN" >&2; exit 1; }
-if printf '%s\n' "$V" | awk -F. -v p=1.31.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
+if printf '%s\n' "$V" | awk -F. -v p=1.34.0 '{split(p,q,".");for(i=1;i<4;i++){n=$i+0;if(n!=q[i]+0)exit(n>q[i]+0)};exit($3!~/^[0-9]+-/)}'; then
   O=${TC_BIN:-}
   if [ -z "$O" ] && [ -r "$H" ]; then O=$(node "$H" get TC_BIN) || O=; fi
   [ -z "$O" ] || ! node -e 'const{realpathSync:r}=require("fs"),[f,d]=process.argv.slice(1),i=(a,b)=>a.startsWith(b+"/");let x=i(f,d);try{x=x||i(r(f),r(d))}catch{}process.exit(x?0:1)' "$O" "$HOME/.local/share/tinycloud/cli" || O=
-  if [ "$TC" = "$O" ]; then M="TC_OLDER $V $TC is older than the pinned 1.31.0; keeping this operator-selected CLI"
+  if [ "$TC" = "$O" ]; then M="TC_OLDER $V $TC is older than the pinned 1.34.0; keeping this operator-selected CLI"
   else M="CLI_OLDER $V $TC: this CLI is older than this guide needs. Tell the owner what it printed, then update: https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding"; fi
   echo "$M" >&2; exit 1
 fi
@@ -79,7 +79,7 @@ node "$H" set TC_BIN "$TC" || exit 1
 printf 'TC_BIN=%s\nONBOARD_READY\n' "$TC"
 ```
 
-**CLI rule (stable `1.31.0`): only the selection block checks the executable's version and features. Don't run a `tinycloud` or `--version` check of your own. Only `TC_OLDER` means an operator-selected older CLI: tell the owner in one line that it is older than the required `1.31.0`, and stop. For `CLI_OLDER`, tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding) and rerun this selection block. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.** No `ONBOARD_READY` means selection failed: report the selected path; for `CLI_OLDER`, use the update path above, otherwise stop.
+**CLI rule (stable `1.34.0`): only the selection block checks the executable's version and features. Don't run a `tinycloud` or `--version` check of your own. Only `TC_OLDER` means an operator-selected older CLI: tell the owner in one line that it is older than the required `1.34.0`, and stop. For `CLI_OLDER`, tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding) and rerun this selection block. Never run `tinycloud upgrade` or a global npm install of the TinyCloud CLI. A newer CLI is never downgraded.** No `ONBOARD_READY` means selection failed: report the selected path; for `CLI_OLDER`, use the update path above, otherwise stop.
 
 **2. Run onboarding.** It asks for one approval. It uses the selected default profile, or `TC_PROFILE` if set. Run this in the foreground, as its own shell call. Each run prints the pending link and exits, unless the owner has approved; a rerun resumes the same link, and a resumed run can spend up to about 10 seconds checking the approval:
 
@@ -96,7 +96,7 @@ if [ "$RC" = 8 ]; then
 fi
 [ -z "$OUT" ] || printf '%s\n' "$OUT"
 unset OUT
-if [ "$RC" = 0 ]; then echo "NEXT: onboarding is done; resume the access check or task guide that sent you here. Use the goal list only if no task guide was chosen."
+if [ "$RC" = 0 ]; then echo "NEXT: onboarding is done; resume the access check or task guide that sent you here. Use the goal list only if no task guide was chosen. Afterward, if onboard printed a Next: line for future-session setup, follow https://agents.tinycloud.xyz/connect.md#when-setup-is-done."
 elif [ "$RC" = 8 ] && [ -n "$URL" ]; then echo "NEXT: send the owner this link in your reply now, on its own line, with the onboarding guide's line: $URL When the owner next writes to you, run this block again. If you already sent this exact link, don't send it again."
 elif [ "$RC" = 6 ]; then echo "NEXT: exit 6 is a network error; run this same block again once. If an approval request was saved, it resumes; do not create a new link. If that rerun also exits 6, follow the shared table."
 elif [ "$RC" = 3 ]; then echo "ONBOARD_EXIT 3"; echo "NEXT: Before doing anything else, compare now with pending.expiresAt from the earlier exit-8 JSON. Say it expired only if that timestamp has passed. Otherwise, including when the timestamp is unknown, ask exactly \"Did you decline that request?\" and wait. Create a new link only if the owner asks for one. If a write may have run, verify the result before retrying or saying nothing was saved."
@@ -120,15 +120,15 @@ Use the fixed intro below only for a verified fresh standard Applications reques
 
 Keep `pending.expiresAt` from exit 8 for the [exit-3 rule](#exit-codes-and-owner-lines). When a rerun shows a link you already sent, don't send it again; run the block again on the owner's next message. This exit 8 is the normal wait, not a failure: it never counts toward a retry limit.
 
-- **Exit 0, stdout `"onboarded": true`:** retain the returned `profile`, `ownerDid` and `host`. If there is a `handoff.url`, say: "This opens your setup page in TinyCloud One, TinyCloud's own app. It shows your connected agent and app list. Don't share this link." Then relay the complete URL on its own line, once, only to the owner in this private conversation. If the link lasts less than 24 hours, tell them when it ends using `handoff.expiresAt`. Keep the URL out of notes, files, diagnostics and other commands. If there is a `handoff.message` instead, relay that line. If the CLI returned no `handoff` field, run `"$TC" space list` once: on exit 0 say "TinyCloud is set up."; on any other exit use the shared table. Resume the access check or task guide that sent you here with this profile. Use [the goal list](#the-owners-goal) only if no task guide was chosen. Don’t repeat the interview or request a permission you already have. Details: TC-3302
+- **Exit 0, stdout `"onboarded": true`:** retain the returned `profile`, `ownerDid` and `host`. If there is a `handoff.url`, say: "This opens your setup page in TinyCloud One, TinyCloud's own app. It shows your connected agent and app list. Don't share this link." Then relay the complete URL on its own line, once, only to the owner in this private conversation. If the link lasts less than 24 hours, tell them when it ends using `handoff.expiresAt`. Keep the URL out of notes, files, diagnostics and other commands. If there is a `handoff.message` instead, relay that line. If the CLI returned no `handoff` field, run `"$TC" space list` once: on exit 0 say "TinyCloud is set up."; on any other exit use the shared table. Resume the access check or task guide that sent you here with this profile. Use [the goal list](#the-owners-goal) only if no task guide was chosen. Don’t repeat the interview or request a permission you already have. After the owner's original task is done (or after setup only), if `onboard` printed the `Next:` line for future-session setup, follow [the optional CLI skill-save step](https://agents.tinycloud.xyz/connect.md#when-setup-is-done) even though the block prints its own `NEXT:` line; never save automatically or change sign-in or OpenKey access. Details: TC-3302
 - **The command stopped first** (a tool timeout, a restart): rerun the identical command/profile. It preserves completed approvals and shows the pending link again; if it's a link you already sent, don't send it again. If it says `PROFILE_LOCK_TIMEOUT`, wait 30 seconds and run it again.
 
 Never run `onboard --code` in place of the link: onboarding's automatic links don't produce a code, and the approval is retrieved automatically, including from a phone. That is why onboarding is a live-conversation flow: send its link only to the owner in the chat, never on a card or in an inbox.
 
 **If something goes wrong:** exit codes go by the [shared table](#exit-codes-and-owner-lines), with `<what>` = "TinyCloud". These come first:
 
-- **`CLI_OLDER <version> <path>`:** the CLI is older than `1.31.0` and the block stopped before `onboard`. Tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding), keeping the current profile, and rerun this selection block.
-- **`TC_OLDER <version> <path>`:** the operator selected that older CLI. Tell the owner in one line that it is older than the required `1.31.0`, and stop; don't replace it.
+- **`CLI_OLDER <version> <path>`:** the CLI is older than `1.34.0` and the block stopped before `onboard`. Tell the owner what it printed, then follow [the existing-agent update path](https://agents.tinycloud.xyz/cli#existing-agents-update-without-onboarding), keeping the current profile, and rerun this selection block.
+- **`TC_OLDER <version> <path>`:** the operator selected that older CLI. Tell the owner in one line that it is older than the required `1.34.0`, and stop; don't replace it.
 - **Your client asks the owner to confirm the command:** show them the step and this reply to send: "Go ahead: run `tinycloud onboard` to set up TinyCloud." Run it again once they agree. Don't change their settings or run it another way.
 - **Exit 6:** a network error. Follow the shared table: run the same command again once, without a new link or reporting it to the owner; if it exits 6 again, tell the owner exactly "I can't set up TinyCloud right now. Please ask me again later.", then put the stderr error code on its own line and stop.
 - **`SPACE_SETUP_PENDING`:** a new account's storage can take a moment after the first approval. Tell the owner, wait a minute, and run the same command again. Don't ask for another approval.
@@ -185,4 +185,4 @@ Don't add `--paste`; it selects the manual code flow.
 
 ## Undo
 
-For the owner: an approval ends when it expires. Check its dates or end it sooner at https://account.tinycloud.xyz/delegations. For the CLI only, `tinycloud auth logout` signs out this computer; it does not revoke the approval.
+For the owner: an approval ends when it expires. Check its dates or end it sooner at https://account.tinycloud.xyz/delegations. For the CLI only, `tinycloud auth logout` signs out this computer; it does not revoke the approval. To remove only the local skill (and reminder, if added) that TinyCloud saved—without changing sign-in or OpenKey access—run `tinycloud skill remove`.

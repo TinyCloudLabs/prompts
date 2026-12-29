@@ -27,7 +27,7 @@ function fresh() {
   writeFileSync(tc, `#!/bin/sh
 echo "$*" >> ${JSON.stringify(join(dir, "calls"))}
 case "$*" in
-  --version) echo 1.31.0 ;;
+  --version) echo 1.34.0 ;;
   "courier --help") printf '%s\\n' '  connect [--owner]' '  invite [channel-id]' '  join link --consent' ;;
   "onboard --timeout 1s") echo '{"onboarded": true}' ;;
 esac
@@ -47,7 +47,7 @@ test("/onboarding runs with the selected CLI when the optional core skill is abs
   const result = await exec("sh", ["-c", onboardingBlock], { cwd: run.cwd, env: { ...envFor(run), TC_BIN: run.tc } });
   assert.equal(result.code, 0, result.stderr);
   assert.equal(callsOf(run), "onboard --timeout 1s\n");
-  assert.equal(result.stdout, '{"onboarded": true}\nNEXT: onboarding is done; resume the access check or task guide that sent you here. Use the goal list only if no task guide was chosen.\n');
+  assert.equal(result.stdout, '{"onboarded": true}\nNEXT: onboarding is done; resume the access check or task guide that sent you here. Use the goal list only if no task guide was chosen. Afterward, if onboard printed a Next: line for future-session setup, follow https://agents.tinycloud.xyz/connect.md#when-setup-is-done.\n');
   assert.equal(result.stderr, "");
 });
 

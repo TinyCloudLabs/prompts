@@ -171,7 +171,7 @@ const SKILLS = [
     short: "cli",
     version: CLI_VERSION,
     tarball: `https://registry.npmjs.org/@tinycloud/cli/-/cli-${CLI_VERSION}.tgz`,
-    integrity: "sha512-9q9+KKwZ1Pk/y+Io+1Qkd52FlEMg/PIliDrMLwtVcYxuWna+ZS1lHHvX1ih73Xy+4b8pYaOH7C+iAIcTWYcTEA==",
+    integrity: "sha512-Ga43J4ys5l88iBCndeOCFZThh3C9ehEKyX7iufnWbzfkDkvGqgqJzAk/+MOV8h+7wYi9wG0YUL74VuYsVpepAw==",
     dir: "package/skills/tinycloud-cli",
     checkCli: true,
     changes: {
@@ -198,7 +198,7 @@ const SKILLS = [
         ],
         [
           "TinyCloud's agent guides use Node.js 22.20 or later. Check [release.json](release.json) for the CLI range this skill describes.",
-          "TinyCloud's agent guides use Node.js 20 or later and CLI `1.31.0`. If the CLI is missing, read and follow https://agents.tinycloud.xyz/connect for the current client. Check [release.json](release.json) for the CLI range this skill describes.",
+          "TinyCloud's agent guides use Node.js 20 or later and CLI `1.34.0`. If the CLI is missing, read and follow https://agents.tinycloud.xyz/connect for the current client. Check [release.json](release.json) for the CLI range this skill describes.",
         ],
         [
           "Shares live in the owner's `default` space, so publish from a dedicated profile. The sign-in prints one approval link on stderr; send it to the owner, and the command finishes on its own once they approve (no code to paste back). It lasts 7 days, so the links it publishes can keep their 7-day life:\n\n```bash\ntinycloud init --name publisher --key-only\ntinycloud --profile publisher auth login --manifest builtin:share-publishing --no-popup\n```",
@@ -254,10 +254,6 @@ tinycloud secrets delete ANTHROPIC_API_KEY
         [
           /^### Scoped secret reads for agents\n[\s\S]*?(?=^## Local Replicas)/m,
           "### Scoped secret reads for agents\n\nUse the [Secrets skill](https://agents.tinycloud.xyz/skills/secrets.md) with `TC_SECRETS_SCOPE`. Do not send an approval link from a secret read or follow the CLI's read approval hints.\n\n",
-        ],
-        [
-          "tinycloud --profile agent secrets get OPENAI_API_KEY --raw",
-          "tinycloud --profile agent secrets run OPENAI_API_KEY -- true </dev/null 2>secrets-run.err",
         ],
         [
           "polls until every name is readable.",

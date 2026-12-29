@@ -50,7 +50,7 @@ test("CLI setup respects an operator binary without replacing a conflicting tc",
   const result = spawnSync("sh", [join(root, "_site/skills/install-cli.sh")], { encoding: "utf8", env: { HOME: dir, TC_BIN: selected, PATH: `${bin}:${process.env.PATH}` } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /TC_CONFLICT tc other/);
-  assert.match(result.stdout, /^TC_OLDER 1\.5\.0 \S+custom-cli is older than the pinned 1\.31\.0; keeping this operator-selected CLI$/m);
+  assert.match(result.stdout, /^TC_OLDER 1\.5\.0 \S+custom-cli is older than the pinned 1\.34\.0; keeping this operator-selected CLI$/m);
   assert.deepEqual(readFileSync(conflicting), original);
   assert.equal(existsSync(join(dir, ".local/share/tinycloud/cli")), false);
 });
@@ -135,7 +135,60 @@ test("exploratory setup lets the owner connect without recording interview choic
   assert.match(router, /use the owner's choices in this session/);
   assert.match(router, /explicitly asked you to save a preference, save and read it back only if the current tools support it and you already have permission/);
   assert.match(router, /In an MCP app, use its live personal-record tools and rules if they support saving and reading that preference/);
-  assert.match(router, /A saved preference is a record\. Setup adds no instructions or default for future sessions/);
+  assert.match(router, /A saved preference is a record\. Neither onboarding nor setup saves a skill or instructions automatically, and the optional skill setup doesn't change sign-in or OpenKey access\./);
+  assert.match(router, /On the hosted MCP route, setup adds no instructions or default for future sessions\./);
+});
+
+test("optional post-onboarding CLI skill-save step is present in /connect, /onboarding and CLI quickstarts without altering hosted MCP pages", () => {
+  const site = join(root, "_site");
+  const connectMd = readFileSync(join(site, "connect.md"), "utf8");
+  const connectHtml = readFileSync(join(site, "connect.html"), "utf8").replaceAll("&#39;", "'").replaceAll("&quot;", '"');
+  const onboardingMd = readFileSync(join(site, "onboarding.md"), "utf8");
+  const onboardingHtml = readFileSync(join(site, "onboarding.html"), "utf8").replaceAll("&#39;", "'").replaceAll("&quot;", '"');
+
+  for (const [name, text] of [["connect.md", connectMd], ["connect.html", connectHtml]]) {
+    assert.doesNotMatch(text, /1\.31\.0/, name);
+    assert.match(text, /Neither onboarding nor setup saves a skill or instructions automatically, and the optional skill setup doesn't change sign-in or OpenKey access/, name);
+    assert.match(text, /Skip questions/, name);
+    assert.match(text, /don't run .*skill decline/, name);
+    assert.match(text, /"\$TC" skill save --check/, name);
+    assert.match(text, /every listed skill and reminder is already present \(or kept\/not supported with no skill to save\), don't ask/, name);
+    assert.match(text, /instructionsEffect/, name);
+    assert.match(text, /clearsDecline/, name);
+    assert.match(text, /Yes.*save this setup.*No.*save no skill or reminder, and stop asking on this computer.*Not now.*save nothing and don't remember an answer/, name);
+    assert.match(text, /Never save without the owner's yes/, name);
+    assert.match(text, /"\$TC" skill save --expect/, name);
+    assert.match(text, /tell the owner setup changed and nothing was saved, re-run .*--check.*, and ask again only if there is still setup to save/, name);
+    assert.match(text, /"\$TC" skill decline/, name);
+    assert.match(text, /confirm no skill or reminder was saved, only that choice is remembered locally so TinyCloud stops asking/, name);
+    assert.match(text, /don't claim nothing changed if cleanup couldn't confirm rollback, in which case say some changes may remain/, name);
+    assert.match(text, /tinycloud skill remove/, name);
+    assert.match(text, /On the hosted MCP route, setup adds no instructions or default for future sessions\. In an MCP app, offer text for owner-edited custom instructions only on request; the owner can remove it in the same settings\. The live tool list and permissions still apply\./, name);
+  }
+
+  for (const [name, text] of [["onboarding.md", onboardingMd], ["onboarding.html", onboardingHtml]]) {
+    assert.ok(text.includes("@tinycloud/cli@1.34.0"), `${name}: pins 1.34.0`);
+    assert.doesNotMatch(text, /1\.31\.0/, name);
+  }
+  assert.match(onboardingMd, /NEXT: onboarding is done; resume the access check or task guide that sent you here\. Use the goal list only if no task guide was chosen\. Afterward, if onboard printed a Next: line for future-session setup, follow https:\/\/agents\.tinycloud\.xyz\/connect\.md#when-setup-is-done\./);
+  const exit0Bullet = onboardingMd.split("- **Exit 0, stdout `\"onboarded\": true`:**")[1]?.split("\n- ")[0] ?? "";
+  assert.match(exit0Bullet, /After the owner's original task is done \(or after setup only\), if `onboard` printed the `Next:` line for future-session setup, follow \[the optional CLI skill-save step\]\(https:\/\/agents\.tinycloud\.xyz\/connect\.md#when-setup-is-done\) even though the block prints its own `NEXT:` line; never save automatically or change sign-in or OpenKey access\./);
+  const undoSection = onboardingMd.split("## Undo\n")[1] ?? "";
+  assert.match(undoSection, /To remove only the local skill \(and reminder, if added\) that TinyCloud saved—without changing sign-in or OpenKey access—run `tinycloud skill remove`\./);
+
+  for (const client of ["claude-code", "codex"]) {
+    for (const ext of ["md", "html"]) {
+      const text = readFileSync(join(site, "connect", `${client}.${ext}`), "utf8");
+      assert.ok(text.includes("@tinycloud/cli@1.34.0"), `${client}.${ext}: pins 1.34.0`);
+      assert.match(text, /optional CLI skill-save step/, `${client}.${ext}: links skill-save step`);
+      assert.match(text, /instead of the raw .*Next:.* line wording—never save automatically/, `${client}.${ext}: overrides raw Next wording and no auto-save`);
+    }
+  }
+
+  for (const hosted of ["chatgpt", "claude", "gemini", "grok", "muse", "perplexity"]) {
+    const text = readFileSync(join(site, "connect", `${hosted}.md`), "utf8");
+    assert.doesNotMatch(text, /skill save|skill decline|skill remove|instructionsEffect/, `${hosted}.md: hosted page untouched`);
+  }
 });
 
 test("hosted onboarding verifies uncertain writes before repeating a call", () => {
@@ -200,7 +253,7 @@ test("each new CLI page has a verbatim fenced block and the shared exit table", 
     assert.doesNotMatch(text, /renewing up to 90 if ticked|Approve one TinyCloud sign-in/, route);
     assert.match(text, /```sh\n[\s\S]*?"\$TC" onboard --timeout 1s\n```/, route);
     assert.match(text, /onboarding\.md#exit-codes-and-owner-lines/, route);
-    assert.equal(text.split("@tinycloud/cli@1.31.0").length - 1, 1, `${route}: one pinned version`);
+    assert.equal(text.split("@tinycloud/cli@1.34.0").length - 1, 1, `${route}: one pinned version`);
     const prose = text.replace(/```sh\n[\s\S]*?\n```/g, "");
     assert.doesNotMatch(text, /\bPATH\b/, route);
     assert.doesNotMatch(prose, /install\.js|install-cli|needs-install|--version|--check/, route);
@@ -648,9 +701,9 @@ test("Courier selection resolves saved TC_BIN before approval and preserves proc
     const saved = scenario === "private" ? join(dir, ".local/share/tinycloud/cli/node_modules/.bin/tinycloud") : join(bin, "saved-cli");
     const override = join(bin, "process-cli");
     mkdirSync(dirname(saved), { recursive: true });
-    executable(saved, `case "$*" in --version) echo ${scenario === "old" || scenario === "private" ? "1.5.2" : "1.31.0"} ;; esac`);
-    executable(override, 'case "$*" in --version) echo 1.31.0 ;; esac');
-    executable(join(bin, "npx"), `case "$*" in "--prefix ${dir} -y -p @tinycloud/cli@1.31.0 tinycloud --version") echo 1.31.0 ;; *) exit 90 ;; esac`);
+    executable(saved, `case "$*" in --version) echo ${scenario === "old" || scenario === "private" ? "1.5.2" : "1.34.0"} ;; esac`);
+    executable(override, 'case "$*" in --version) echo 1.34.0 ;; esac');
+    executable(join(bin, "npx"), `case "$*" in "--prefix ${dir} -y -p @tinycloud/cli@1.34.0 tinycloud --version") echo 1.34.0 ;; *) exit 90 ;; esac`);
     const envFile = join(dir, "owner/agent.env");
     const config = join(dir, ".config/tinycloud");
     mkdirSync(config, { recursive: true, mode: 0o700 });
@@ -687,7 +740,7 @@ test("Courier preview resolver preserves an explicitly selected binary and check
     mkdirSync(join(dir, ".agents/skills/courier"), { recursive: true });
     writeFileSync(join(dir, ".agents/skills/courier/SKILL.md"), "");
     const body = `case "$*" in
-      --version) ${scenario === "broken" ? "exit 23" : `echo ${scenario === "old" ? "1.5.2" : "1.31.0"}`} ;;
+      --version) ${scenario === "broken" ? "exit 23" : `echo ${scenario === "old" ? "1.5.2" : "1.34.0"}`} ;;
       "courier --help") printf '%s\\n' '  connect [--owner]' '  invite [channel-id]' ${scenario === "no-join" ? "" : "'  join link --consent'"} ;;
       *) exit 90 ;;
     esac`;
@@ -717,7 +770,7 @@ test("Courier without TC_BIN uses the pinned home-prefix CLI for probes and setu
 printf '%s\\n' "$*" >> ${JSON.stringify(calls)}
 shift 6
 case "$*" in
-  --version) echo 1.31.0 ;;
+  --version) echo 1.34.0 ;;
   "courier --help") printf '%s\\n' '  connect ' '  invite ' '  join ' ;;
   "courier connect --profile owner") echo '{"state":"awaiting-grant","approvalUrl":"https://openkey.so/delegate?test=1"}' ;;
   *) exit 90 ;;
@@ -727,7 +780,7 @@ ${beforeApproval}
 ${cliCheck}
 ${setup}`, { HOME: dir, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin` });
   assert.equal(result.status, 0, result.stderr);
-  const prefix = `--prefix ${dir} -y -p @tinycloud/cli@1.31.0 tinycloud`;
+  const prefix = `--prefix ${dir} -y -p @tinycloud/cli@1.34.0 tinycloud`;
   assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), [
     `${prefix} --version`,
     `${prefix} --version`,

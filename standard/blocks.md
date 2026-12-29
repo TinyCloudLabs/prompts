@@ -99,6 +99,8 @@ On exit 8 with `pending.approvalUrl`, use the [scope and relay](https://agents.t
 
 On exit 0, resume the access check or task guide that sent you here, using the same profile. Use [the goal list](https://agents.tinycloud.xyz/onboarding.md#the-owners-goal) only if no task guide was chosen. For setup only, follow [the setup result rules](https://agents.tinycloud.xyz/connect.md#when-setup-is-done). Don’t repeat the interview or ask for a permission you already have.
 
+After finishing the owner's task (or after setup only), if the CLI printed a `Next:` line for future-session setup, follow [the optional CLI skill-save step](https://agents.tinycloud.xyz/connect.md#when-setup-is-done) instead of the raw `Next:` line wording—never save automatically.
+
 <!-- std:connect-feedback -->
 ## If something went wrong
 

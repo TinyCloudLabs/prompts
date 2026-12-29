@@ -17,8 +17,8 @@ after(() => rmSync(work, { recursive: true, force: true }));
 
 // version -> true when it is older than the pin (a prerelease of the pin is older).
 const APP_AND_COURIER_MINIMUM = "1.29.0";
-const VERSIONS = { "1.5.9": true, "1.6.0": true, "1.6.2": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.7.0": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.16.0": true, "1.17.0": true, "1.20.0": true, "1.24.0": true, "1.25.2": true, "1.28.0": true, "1.29.0-beta.0": true, "1.29.0": true, "1.30.0": true, "1.31.0-rc.0": true, "1.31.0": false, "1.31.1": false };
-assert.equal(CLI_VERSION, "1.31.0");
+const VERSIONS = { "1.5.9": true, "1.6.0": true, "1.6.2": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.7.0": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.16.0": true, "1.17.0": true, "1.20.0": true, "1.24.0": true, "1.25.2": true, "1.28.0": true, "1.29.0-beta.0": true, "1.29.0": true, "1.30.0": true, "1.31.0": true, "1.32.0": true, "1.33.0": true, "1.34.0-rc.0": true, "1.34.0": false, "1.34.1": false };
+assert.equal(CLI_VERSION, "1.34.0");
 
 let site;
 before(async () => {

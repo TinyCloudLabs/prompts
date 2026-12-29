@@ -25,7 +25,7 @@ const section = (file, heading) => {
 };
 
 const OLDER = "1.5.1";
-const PASSING = [CLI_VERSION, "1.31.1", "2.0.0"];
+const PASSING = [CLI_VERSION, "1.34.1", "2.0.0"];
 const MINIMUM = "1.29.0";
 const tcOlder = (bin, minimum) => `TC_OLDER ${OLDER} ${bin} is older than the ${minimum ? "required" : "pinned"} ${minimum ?? CLI_VERSION}; keeping this operator-selected CLI`;
 
@@ -160,7 +160,7 @@ for (const block of blocks) {
 
 
 test("every gate's comparison: older below the pin, equal or newer passes, a prerelease of the pin is older", () => {
-  const cases = { "1.5.1": true, "1.4.99": true, "0.9.0": true, "1.5.2": true, "1.5.9": true, "1.6.0": true, "1.6.0-beta.1": true, "1.6.2-beta.2": true, "1.6.2-rc.0": true, "1.6.2": true, "1.6.3-beta.2": true, "1.6.3-rc.0": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.6.10": true, "1.7.0": true, "1.7.0-beta.1": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.16.0": true, "1.16.1": true, "1.17.0": true, "1.20.0": true, "1.24.0": true, "1.25.2": true, "1.28.0": true, "1.29.0-beta.0": true, "1.29.0": "minimum", "1.30.0": "minimum", "1.31.0-rc.0": "minimum", "1.31.0": false, "1.31.1": false, "2.0.0": false, "1.6.2+build.7": true };
+  const cases = { "1.5.1": true, "1.4.99": true, "0.9.0": true, "1.5.2": true, "1.5.9": true, "1.6.0": true, "1.6.0-beta.1": true, "1.6.2-beta.2": true, "1.6.2-rc.0": true, "1.6.2": true, "1.6.3-beta.2": true, "1.6.3-rc.0": true, "1.6.3": true, "1.6.4-beta.2": true, "1.6.5-beta.2": true, "1.6.6-beta.2": true, "": true, "1.6.4": true, "1.6.5": true, "1.6.6": true, "1.6.10": true, "1.7.0": true, "1.7.0-beta.1": true, "1.8.0": true, "1.9.0-beta.21": true, "1.9.0": true, "1.16.0": true, "1.16.1": true, "1.17.0": true, "1.20.0": true, "1.24.0": true, "1.25.2": true, "1.28.0": true, "1.29.0-beta.0": true, "1.29.0": "minimum", "1.30.0": "minimum", "1.31.0": "minimum", "1.32.0": "minimum", "1.33.0": "minimum", "1.34.0-rc.0": "minimum", "1.34.0": false, "1.34.1": false, "2.0.0": false, "1.6.2+build.7": true };
   for (const block of blocks) {
     const compare = section(block.file, block.heading).match(/awk -F\. -v p=\S+ '[^']*'/)?.[0];
     assert.ok(compare, `${block.name}: no comparison`);
