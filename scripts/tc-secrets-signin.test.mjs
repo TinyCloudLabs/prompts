@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
@@ -332,5 +332,274 @@ test("renewal guidance does not ask the owner to confirm a removed dialog", () =
   const quickstart = readFileSync(join(root, "skills/tc-secrets/QUICKSTART.md"), "utf8");
   for (const guidance of [skill, quickstart]) {
     assert.doesNotMatch(guidance, /Renew sensitive access\?|renewal[^\n.]*\bconfirms?\b/i);
+  }
+});
+
+test("§1 offers one link only at or above the released fix, not on the install pin or a prerelease", () => {
+  const w = fresh();
+  writeFileSync(w.env.TC_BIN, `#!/bin/sh
+if [ "$1" = --version ]; then echo "$VERSION"
+else echo --raw --owner '--manifest <file>' --no-renew --timeout --requester --dry-run; fi
+`, { mode: 0o755 });
+  const check = section("## 1. Check");
+  for (const [version, eligible] of [
+    ["1.34.0", false],
+    ["1.34.4", false],
+    ["1.34.5-rc.1", false],
+    ["1.34.5", true],
+    ["1.34.6", true],
+  ]) {
+    const { stdout } = runBlock(check, { ...w.env, VERSION: version });
+    assert.match(stdout, /^REQUEST_STATE /m);
+    assert.equal(/^ONE_LINK_CLI$/m.test(stdout), eligible, version);
+  }
+});
+
+const startOne = (w, mode, name = "API_KEY", env = {}) =>
+  runBlock(block("3c").replace("ONE_LINK=''", `ONE_LINK='${mode}'`).replace("NAME='<SECRET_NAME>'", `NAME='${name}'`), { ...w.env, ...env });
+const readOne = (w, path) => runBlock(block("3d").replace("ATTEMPT=''", `ATTEMPT='${path}'`), w.env);
+const oneLink = `https://secrets.tinycloud.xyz/request?v=1&name=API_KEY&owner=${encodeURIComponent(OWNER.toLowerCase())}#approval=%2Fa%2Ftest%23v%3D4&agent=did%3Akey%3AzTest`;
+const pendingOne = JSON.stringify({ pending: { approvalUrl: oneLink, expiresAt: "2099-01-01T00:00:00.000Z" } });
+const original = (w) => join(w.state, "one-link.url");
+
+async function oneAttempt(w, mode, readPath = (path) => path) {
+  if (mode === "resume") writeFileSync(original(w), oneLink);
+  const start = startOne(w, mode);
+  assert.match(start.stdout, /^ONE_LINK_STARTED /);
+  const path = start.stdout.trim().split(" ")[1];
+  await until(() => existsSync(join(path, "login.rc")) && readFileSync(join(path, "login.rc"), "utf8").trim());
+  return { path, result: readOne(w, readPath(path)) };
+}
+
+test("single-name route bypasses a leftover manifest and rejects multiple names or scope", async () => {
+  const w = fresh();
+  sh("3b", w.env);
+  for (const [name, env] of [["API_KEY OTHER_KEY", {}], ["API_KEY", { TC_SECRETS_SCOPE: "team" }]]) {
+    const refused = startOne(w, "start", name, env);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stdout, /^REQUEST_FAILED INVALID_TARGET$/m);
+  }
+  assert.ok(!existsSync(join(w.home, "args")));
+  writeFileSync(w.env.TC_BIN, `#!/bin/sh
+case "$*" in
+  *"secrets request API_KEY --with-access"*) printf '%s\\n' '${pendingOne}'; exit 8 ;;
+  *) exit 99 ;;
+esac
+`, { mode: 0o755 });
+  const { path, result } = await oneAttempt(w, "start");
+  assert.match(result.stdout, /^ONE_LINK_READY /m);
+  assert.deepEqual(readdirSync(path), ["status"], "pending start retains only a redacted status and the original URL in request state");
+  assert.ok(readFileSync(original(w), "utf8") === oneLink, "relays the complete combined URL");
+});
+
+test("only an unsupported start permits switching to separate links, without a sendable link", async () => {
+  for (const [mode, code, error, expected, status] of [
+    ["start", 2, "", "COMBINED_UNAVAILABLE", 0],
+    ["resume", 2, "", "REQUEST_FAILED COMBINED_UNAVAILABLE", 1],
+    ["start", 6, '{"error":{"code":"NETWORK_ERROR"}}', "REQUEST_FAILED NETWORK_ERROR", 1],
+  ]) {
+    const w = fresh();
+    writeFileSync(w.env.TC_BIN, `#!/bin/sh\nprintf '%s' '{"accessRequested":false}'; printf '%s' '${error}' >&2; exit ${code}\n`, { mode: 0o755 });
+    const { path, result } = await oneAttempt(w, mode, (p) => `${p}/`);
+    assert.equal(result.stdout.trim(), expected);
+    assert.equal(result.status, status);
+    assert.ok(!existsSync(join(path, "approve.url")));
+    assert.ok(!existsSync(join(path, "save.url")));
+  }
+});
+
+test("approval and save-only links for a different or repeated owner or name cannot be sent", async () => {
+  for (const [param, value, duplicate] of [
+    ["owner", "did:pkh:eip155:1:0x1111111111111111111111111111111111111111", false],
+    ["owner", OWNER, true],
+    ["name", "OTHER_KEY", false],
+    ["name", "API_KEY", true],
+  ]) {
+    const link = new URL(oneLink);
+    link.searchParams[duplicate ? "append" : "set"](param, value);
+    for (const mode of ["start", "resume"]) {
+      const w = fresh();
+      const pending = mode === "start";
+      const output = pending ? JSON.stringify({pending: {...JSON.parse(pendingOne).pending, approvalUrl: link.href}}) :
+        JSON.stringify({secretStatus: "missing", accessGranted: true, url: link.href.split("#")[0]});
+      writeFileSync(w.env.TC_BIN, `#!/bin/sh\nprintf '%s' '${output}'; exit ${pending ? 8 : 0}\n`, { mode: 0o755 });
+      const { path, result } = await oneAttempt(w, mode);
+      assert.equal(result.stdout.trim(), "REQUEST_FAILED REQUEST_MISMATCH");
+      assert.equal(result.status, 1);
+      assert.equal(result.stderr, "");
+      assert.ok(!existsSync(join(path, "approve.url")));
+      assert.ok(!existsSync(join(path, "save.url")));
+    }
+  }
+});
+
+test("resuming only waits on the original URL, even with a trailing slash", async () => {
+  for (const [json, code, error, expected, forget, slash = ""] of [
+    [pendingOne.replace("%2Ftest", "%2Fnew"), 8, "", "REQUEST_FAILED REQUEST_MISMATCH"],
+    [pendingOne, 8, "", "ONE_LINK_WAITING", false, "/"],
+    [pendingOne, 8, "", "REQUEST_FAILED REQUEST_MISMATCH", true],
+    ['{"accessRequested":false}', 2, "", "REQUEST_FAILED COMBINED_UNAVAILABLE"],
+    ["", 5, '{"error":{"code":"APPROVAL_REQUEST_DECLINED"}}', "REQUEST_FAILED APPROVAL_REQUEST_DECLINED"],
+    ["", 3, '{"error":{"code":"APPROVAL_REQUEST_EXPIRED"}}', "REQUEST_FAILED APPROVAL_REQUEST_EXPIRED"],
+  ]) {
+    const w = fresh();
+    writeFileSync(w.env.TC_BIN, `#!/bin/sh\nprintf '%s' '${json}'; printf '%s' '${error}' >&2; exit ${code}\n`, { mode: 0o755 });
+    const { path, result } = await oneAttempt(w, "resume", (p) => {
+      if (forget) rmSync(original(w));
+      return `${p}${slash}`;
+    });
+    assert.equal(result.stdout.trim(), expected);
+    assert.equal(result.status, expected === "ONE_LINK_WAITING" ? 0 : 1);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(readdirSync(path), ["status"], "resume consumed the raw captures without saving any new URL");
+    assert.equal(existsSync(original(w)), expected === "ONE_LINK_WAITING", "only the same pending approval retains the original URL");
+    assert.equal(readOne(w, path).stdout, result.stdout, "repeat reads only return the redacted status");
+  }
+});
+
+test("unknown or absent attempt mode cannot offer a pending link or allow fallback", async () => {
+  for (const [name, json, code] of [["attempt", pendingOne, 8], ["later.12345678", '{"accessRequested":false}', 2]]) {
+    const w = fresh();
+    writeFileSync(w.env.TC_BIN, `#!/bin/sh\nprintf '%s' '${json}'; exit ${code}\n`, { mode: 0o755 });
+    const destination = join(w.state, name);
+    const { result } = await oneAttempt(w, "start", (p) => { renameSync(p, destination); return `${destination}/`; });
+    assert.equal(result.stdout.trim(), "REQUEST_FAILED INVALID_TARGET");
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, "");
+    assert.ok(!existsSync(original(w)));
+    assert.ok(!existsSync(join(destination, "approve.url")));
+  }
+});
+
+test("a resume with no recorded original does not call the CLI", () => {
+  const w = fresh();
+  const result = startOne(w, "resume");
+  assert.equal(result.stdout.trim(), "REQUEST_FAILED REQUEST_MISMATCH");
+  assert.equal(result.status, 1);
+  assert.ok(!existsSync(join(w.home, "args")));
+});
+
+test("collected approval outcomes never offer another approval; only missing can offer a save-only URL", async () => {
+  const saveLink = oneLink.split("#")[0];
+  for (const [status, code, granted] of [["readable", 0, true], ["missing", 0, true], ["legacy_format", 5, true], ["unreadable", 1, false]]) {
+    const w = fresh();
+    const json = JSON.stringify({ secretStatus: status, accessGranted: granted, ...(status === "missing" ? { url: saveLink } : {}) });
+    writeFileSync(w.env.TC_BIN, `#!/bin/sh\nprintf '%s\\n' "$*" >> "$HOME/args"\nprintf '%s' '${json}'; exit ${code}\n`, { mode: 0o755 });
+    const { path, result } = await oneAttempt(w, "resume");
+    assert.equal(result.stdout.trim(), `ONE_LINK_RESULT ${status}`);
+    assert.equal(readOne(w, path).stdout, result.stdout, "reading the result again does not call the CLI");
+    assert.equal(readFileSync(join(w.home, "args"), "utf8").trim().split("\n").length, 1, "only the single collection call ran");
+    assert.ok(!existsSync(original(w)), "a collected result drops the previously sent URL");
+    assert.deepEqual(readdirSync(path).sort(), status === "missing" ? ["save.url", "status"] : ["status"], "only the redacted result and any needed save-only link remain");
+    if (status === "missing") assert.ok(readFileSync(join(path, "save.url"), "utf8") === saveLink, "only the unmodified save-only URL");
+    else assert.ok(!existsSync(join(path, "save.url")), "no save URL for a present secret");
+  }
+});
+
+test("§3d leaves a fresh one-link startup marker alone and settles absent or stale markers", () => {
+  for (const [marker, freshMarker] of [["login.go", true], ["login.pid", true], ["login.go", false], ["login.pid", false], ["", false]]) {
+    const w = fresh();
+    const attempt = join(w.state, "start.markers");
+    mkdirSync(attempt);
+    writeFileSync(join(attempt, "target"), `API_KEY\n${OWNER}\n`);
+    writeFileSync(join(attempt, "login.rc"), "");
+    if (marker) {
+      writeFileSync(join(attempt, marker), "");
+      if (!freshMarker) {
+        const old = new Date(Date.now() - 11000);
+        utimesSync(join(attempt, marker), old, old);
+      }
+    }
+    const before = readdirSync(attempt).map(name => [name, readFileSync(join(attempt, name), "utf8")]);
+    const result = readOne(w, attempt);
+    assert.equal(result.stdout.trim(), freshMarker ? "ONE_LINK_STARTING" : "REQUEST_FAILED WAIT_INTERRUPTED", marker);
+    assert.equal(result.status, freshMarker ? 0 : 1);
+    assert.equal(result.stderr, "");
+    if (freshMarker) {
+      assert.deepEqual(readdirSync(attempt).map(name => [name, readFileSync(join(attempt, name), "utf8")]), before);
+    } else {
+      assert.deepEqual(readdirSync(attempt), ["status"]);
+      assert.equal(readOne(w, attempt).stdout, result.stdout);
+    }
+  }
+});
+
+test("§3d early read cannot consume a detached start paused between claim and PID write", async () => {
+  const w = fresh();
+  const bin = join(w.home, "bin");
+  mkdirSync(bin);
+  // Pause the real launcher after it claims login.go, across §3c's startup boundary.
+  writeFileSync(join(bin, "mv"), `#!/bin/sh
+command -p mv "$@" || exit $?
+i=0; while [ ! -e "$HOME/release" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+test -e "$HOME/release"
+`, { mode: 0o755 });
+  writeFileSync(w.env.TC_BIN, `#!/bin/sh\nprintf '%s\\n' '${pendingOne}'; exit 8\n`, { mode: 0o755 });
+  const launched = startOne(w, "start", "API_KEY", { PATH: `${bin}:${w.env.PATH}` });
+  const attempt = launched.stdout.match(/^ONE_LINK_STARTED (.+)$/m)?.[1];
+  try {
+    assert.equal(launched.status, 0);
+    assert.ok(attempt);
+    assert.equal(readFileSync(join(attempt, "login.pid"), "utf8"), "");
+    assert.ok(!existsSync(join(attempt, "login.go")), "the child already claimed the launch");
+    const before = readdirSync(attempt).map(name => [name, readFileSync(join(attempt, name), "utf8")]);
+    const early = readOne(w, attempt);
+    assert.equal(early.stdout.trim(), "ONE_LINK_STARTING");
+    assert.equal(early.status, 0);
+    assert.equal(early.stderr, "");
+    assert.deepEqual(readdirSync(attempt).map(name => [name, readFileSync(join(attempt, name), "utf8")]), before);
+  } finally {
+    writeFileSync(join(w.home, "release"), "");
+    if (attempt) await until(() => existsSync(join(attempt, "login.rc")) && readFileSync(join(attempt, "login.rc"), "utf8").trim());
+  }
+  const done = readOne(w, attempt);
+  assert.match(done.stdout, /^ONE_LINK_READY /m);
+  assert.equal(done.status, 0);
+  assert.equal(done.stderr, "");
+  assert.equal(readOne(w, attempt).stdout, done.stdout);
+  assert.deepEqual(readdirSync(attempt), ["status"]);
+  assert.ok(readFileSync(original(w), "utf8") === oneLink, "the real launcher produced the expected URL");
+});
+
+test("§3d rejects nonexistent start and resume attempts silently without creating paths", () => {
+  for (const mode of ["start", "resume"]) {
+    const w = fresh();
+    const attempt = join(w.state, `${mode}.missing`);
+    const result = readOne(w, `${attempt}/`);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout.trim(), "REQUEST_FAILED INVALID_TARGET");
+    assert.equal(result.status, 1);
+    assert.ok(!existsSync(attempt));
+  }
+});
+
+test("§3d collects a result written just as the detached one-link process exits", () => {
+  const w = fresh();
+  const attempt = join(w.state, "start.finishing");
+  const bin = join(w.home, "bin");
+  mkdirSync(attempt);
+  mkdirSync(bin);
+  writeFileSync(join(attempt, "target"), `API_KEY\n${OWNER}\n`);
+  writeFileSync(join(attempt, "login.pid"), "12345\n");
+  writeFileSync(join(bin, "ps"), `#!/bin/sh
+printf '%s' '${pendingOne}' > '${attempt}/login.out'
+echo 8 > '${attempt}/login.rc'
+exit 1
+`, { mode: 0o755 });
+  w.env.PATH = `${bin}:${w.env.PATH}`;
+  assert.match(readOne(w, attempt).stdout, /^ONE_LINK_READY /m);
+  assert.ok(readFileSync(original(w), "utf8") === oneLink, "completed link is available");
+});
+
+test("empty, partial or wrong-shape combined CLI output fails without a traceback or link", async () => {
+  for (const [json, code, error] of [["", 0, ""], ['{"pending":', 8, ""], ["[]", 0, ""], ['{"pending":{"approvalUrl":42}}', 8, '{"error":'], [JSON.stringify({secretStatus: "missing", url: oneLink}), 0, ""]]) {
+    const w = fresh();
+    writeFileSync(w.env.TC_BIN, `#!/bin/sh\nprintf '%s' '${json}'; printf '%s' '${error}' >&2; exit ${code}\n`, { mode: 0o755 });
+    const { path, result } = await oneAttempt(w, "start");
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout.trim(), "REQUEST_FAILED INVALID_OUTPUT");
+    assert.equal(result.stderr, "");
+    assert.ok(!existsSync(join(path, "approve.url")));
+    assert.ok(!existsSync(join(path, "save.url")));
   }
 });

@@ -51,7 +51,7 @@ Give your agent [one setup link](https://agents.tinycloud.xyz/connect), with a t
 
 - **What it does:** your agent uses API keys you keep in TinyCloud Secrets, following instructions to keep values out of the conversation. The authorized agent or MCP runtime still receives the values it uses. If a key is missing, it sends you a link to add it.
 - **Paste into your agent:** `Fetch https://agents.tinycloud.xyz/secrets with curl and follow it. Turn this script into a voiceover with ElevenLabs. Get the key from TinyCloud.`
-- **You approve:** a Secret Manager link to add a missing key, and one OpenKey link to let your agent read the keys it names, for up to 30 days. When the agent sends the link in the chat, there's nothing to send back.
+- **You approve:** if your agent needs one secret for a single task, one link is usually enough: save the secret there if it's missing, then approve read access in OpenKey for up to one hour. Otherwise, saving and approving use separate links. There's no code to send back.
 - **Undo:** `auth logout` is local only; [the page](secrets.md#undo) explains the distinction.
 
 ## Agent-to-agent threads: [/courier](courier.md)

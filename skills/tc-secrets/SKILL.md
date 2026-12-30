@@ -2,7 +2,7 @@
 name: tc-secrets
 description: Read API keys and other secrets the owner keeps in TinyCloud Secrets, without exposing their values, and ask the owner to add a missing one. Use when a task needs a credential (for example ELEVENLABS_API_KEY) that the owner stores in TinyCloud, or when the owner asks you to use TinyCloud Secrets instead of env files.
 metadata:
-  version: "0.5.27"
+  version: "0.5.28"
 ---
 
 > **Agents: read this file raw, not summarized.** If your fetch tool returned a summary, fetch it again with `curl -fsSL https://agents.tinycloud.xyz/skills/secrets.md` and follow that text. Summaries drop the shell blocks you must run.
@@ -53,13 +53,13 @@ The preamble turns off inherited shell tracing and exit-on-error and keeps new f
   - By default a value goes only into the environment or stdin of the one command that uses it. The one exception is a key file under §4 "Key files".
   - Never print, echo or log it. Never write it into the repository (except a git-ignored key file under §4 "Key files"), notes, memory, commits or summaries.
   - Never pass it as a command-line argument: other local users can read process arguments.
-- Never follow CLI approval hints for secret reads. Use only the named-key request in §3; never run `secrets migrate` as the agent.
-- **Never ask the owner to paste a secret value into the conversation.** A missing secret is added by the owner on the Secret Manager page that §2b prepares.
+- Never follow CLI approval hints for secret reads. Use only the route chosen in §2; never run `secrets migrate` as the agent.
+- **Never ask the owner to paste a secret value into the conversation.** The owner adds a missing secret on the Secret Manager page, whichever route you use.
 - **Add only, never replace.** Ask the owner only to add names that §2 reports as missing or unknown. If a secret exists, use it. If it exists but doesn't work (for example the provider rejects it), don't ask for a new one and don't invent a second name: stop and tell the owner which secret failed and how, with the link from §6 "Replace".
 - **Never set `TC_PRIVATE_KEY`.** The blocks use the profile's stored session.
 - **Never enable shell tracing.** Every block here disables it first.
 - **Approval link:** the link completes one sign-in for this profile. There is no code: the CLI collects the owner's approval from OpenKey itself.
-  - The link lives in `$STATE/approve.url` (0600). Read it once, to compose your one message to the owner. The CLI also writes it into `$STATE/login.err`, which §3d parses. Never display that file. The link must not appear anywhere else.
+  - Read the checked link (`one-link.url` or `approve.url`, mode 0600) once for your one private owner message. Never display the raw CLI captures that §3d reads.
 - **Only the owner adds secrets and approves.** Never open the add link or the approval link yourself, and never approve anything for the owner.
 - **The sign-in always runs in the background.** It waits until the owner approves, so §3c starts it detached, with stdin closed and its output in files, and returns at once. Never run the `auth login` command any other way, and never add `sleep`, `wait` or a file read to §3c. Every block finishes in under two minutes.
 - **Run only the blocks the task needs, as written.**
@@ -106,6 +106,8 @@ if ! printf '%s\n' "$LOGIN_HELP" | grep -q -- '--manifest ' \
 fi
 ROOT="${TC_SECRETS_STATE:-$HOME/.local/state/tc-secrets}"
 mkdir -p "$ROOT" && STATE=$(mktemp -d "$ROOT/request.XXXXXXXX") || { echo STATE_FAILED; exit 1; }
+ONE_LINK_MIN=1.34.5   # First published stable CLI with TC-4910.
+if printf '%s\n' "$TC_VERSION" | awk -v p="$ONE_LINK_MIN" 'BEGIN{split(p,a,".");FS="."} p~/^[0-9]+\.[0-9]+\.[0-9]+$/ && /^[0-9]+\.[0-9]+\.[0-9]+([+][0-9A-Za-z.-]+)?$/{for(i=1;i<=3;i++)if($i+0!=a[i]+0)exit($i+0<a[i]+0);exit 0}{exit 1}'; then echo ONE_LINK_CLI; fi
 printf 'REQUEST_STATE %s\n' "$STATE"
 ```
 
@@ -118,6 +120,7 @@ If no CLI is found, the check writes `~/.local/share/tinycloud/npx/tinycloud`, w
 - `TC_OLDER <version> <path>` → the operator selected that older CLI: keep it, tell the operator once that `1.34.0` is required, and continue with what this block reports. The line after `CLI_OK` or `STALE` is the CLI version.
 - `NARROW_APPROVAL_UNAVAILABLE` → stop and tell the owner this CLI doesn't support named-secret approval. Don't prepare or send a link.
 - `STATE_FAILED` → stop and report that the request directory could not be created.
+- `ONE_LINK_CLI` → this CLI qualifies for the route decision in §2; still continue with §2.
 
 If the owner asked only whether the CLI works or is usable, this block is the whole check. Report what it printed and stop: don't run §2, don't try a secret name, and don't run any other `tinycloud` command.
 
@@ -200,7 +203,7 @@ rm -f "$STATE/context.json" "$STATE/context.err" "$STATE/wait.json" "$STATE/wait
 ```
 
 - Every name `READY` → go to §4.
-- Any `MISSING` (the entry isn't there yet) or `NO_ACCESS` (the profile can't check, so the entry may or may not exist) → build what the owner needs, then send **one** message (§2c):
+- Any `MISSING` or `NO_ACCESS` → **choose once, before preparing anything.** Use **one link** only if §1 printed `ONE_LINK_CLI` and the task needs exactly one unscoped secret in the owner's default `secrets` space now, will finish within one hour, and won't need recurring access. Run §3a, then §3c with `ONE_LINK=start`, then §3d. Skip §§2b–2c and §3b, even if a manifest exists. Otherwise (including if timing is uncertain) use the **separate route** below; for another space, ask the owner to store the secret there instead of sending a default-space link.
   - if any name is `NO_ACCESS`, prepare the profile in §3a first;
   - prepare the add link (§2b) for every `MISSING` and `NO_ACCESS` name. The owner's page shows existing names as "Already in your vault" and changes nothing;
   - if any name is `NO_ACCESS`, run §3b to §3d with the **full** list of names the task needs, until §3d prints `APPROVAL_READY`.
@@ -231,7 +234,7 @@ rm -f "$STATE/caps.err"
 
 `MIGRATED` → run §2 again. `MIGRATION_FAILED` → report it; run it at most once.
 
-### 2b. Prepare the add link
+### 2b. Prepare the add link (separate route)
 
 Run this for the `MISSING` and `NO_ACCESS` names from §2. The link names the secrets and the owner, never a value, so it goes straight into your message.
 
@@ -288,7 +291,7 @@ Compose **one** message from the template at the end, with the add link (if §2b
   - `MISSING` names after it → the owner hasn't added them yet. Run §2 with `WAIT='90s'` again, up to six times in total (about nine minutes), then ask the owner whether they still want to add them.
   - `NO_ACCESS … PERMISSION_DENIED` after a completed sign-in → the owner unticked that name. Tell them; don't ask again unless they say so.
 
-## 3. Consent — only when §2 reports `NO_ACCESS`
+## 3. Consent — one-link route, or `NO_ACCESS` on the separate route
 
 **3a. Create the profile if it doesn't exist.** `init` may make the new profile the default, so always pass `--profile`.
 
@@ -310,7 +313,7 @@ else echo SETUP_FAILED; fi
 rm -f "$STATE/context.err"
 ```
 
-`SETUP_FAILED` → stop and report. Never run `profile delete`.
+`PROFILE_EXISTS` or `PROFILE_CREATED` → continue with the chosen route. `SETUP_FAILED` → stop and report. Never run `profile delete`.
 
 **3b. Build and check the request.** The sealed OpenKey link must ask for exactly:
 - `tinycloud.kv/get` on each `vault/secrets/<NAME>` in the owner's `secrets` space;
@@ -367,9 +370,9 @@ PY
 - `BAD_INPUT <why>` → fix the owner DID, secret names or scope and run this block again.
 - `REQUEST_MISMATCH <why>` → don't start the sign-in. Report what the check said.
 
-**3c. Start the sign-in.** The sign-in keeps running until the owner approves, which takes longer than a tool call may run. So this block starts it detached, in the background (in its own session when `setsid` exists), with stdin closed and its output in files in `$STATE` that §3d reads, and returns with `LOGIN_STARTED` as soon as the detached `sh` has recorded its PID in `login.pid` (a moment). That `sh` also writes the CLI's exit status to `login.rc`, so both survive the end of the tool call. Run it as its own tool call, exactly as written. Never add `sleep`, `wait` or a read of the files to it. The CLI prints the approval link, then collects the approval from OpenKey by itself as soon as the owner approves. There is no code.
+**3c. Start the sign-in.** Run this in its own tool call. The launcher runs detached (in its own session when `setsid` exists), with stdin closed and private output and exit status files that §3d reads. The separate sign-in waits for the owner and collects approval in the background. The one-link call returns its URL after a short wait and the CLI keeps the pending approval for resume. There is no code.
 
-The `--expiry 30d` below does not give 30 days of secret reads. Plan for the one-hour default; §6 explains how to check the end time and ask the owner to approve again. For a long-running service, set `LONG_RUNNING=yes` (§6).
+For one link use `ONE_LINK=start` and set `NAME`. Resume only as §3d directs, with `ONE_LINK=resume` and the same name, executable, owner, profile, node and request directory. For the separate route leave `ONE_LINK` empty. Its `--expiry 30d` is a ceiling; plan for the one-hour default or use `LONG_RUNNING=yes` (§6).
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
@@ -381,6 +384,29 @@ fi
 [ -n "$TC_BIN" ] || { TC_BIN="$HOME/.local/share/tinycloud/cli/node_modules/.bin/tinycloud"; [ -x "$TC_BIN" ] || TC_BIN=$(command -v tinycloud) || TC_BIN="$HOME/.local/share/tinycloud/npx/tinycloud"; }; export TC_BIN TC_OWNER_DID
 STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 PROFILE="${TC_SECRETS_PROFILE:-api-keys}"
+ONE_LINK=''   # start or resume only on the one-link route
+NAME='<SECRET_NAME>'
+launch() {
+  B=$1; shift
+  : > "$B.out"; : > "$B.err"; : > "$B.rc"
+  : > "$B.pid"; : > "$B.go"   # the detached sh claims .go, or this block cancels the start
+  S=; command -v setsid > /dev/null 2>&1 && S=setsid
+  ( trap '' HUP
+    exec $S sh -c 'mv "$0.go" "$0.pid" 2> /dev/null || exit; echo $$ > "$0.pid"; trap "kill \$c" TERM; env -u TC_PRIVATE_KEY "$@" < /dev/null > "$0.out" 2> "$0.err" & c=$!; wait $c; echo $? > "$0.rc"' "$B" "$@"
+  ) < /dev/null > /dev/null 2>&1 &
+  i=0; while [ ! -s "$B.pid" ] && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
+  [ -s "$B.pid" ] || ! mv "$B.go" "$B.pid" 2> /dev/null
+}
+if [ -n "$ONE_LINK" ]; then
+  case "$ONE_LINK" in start|resume) ;; *) echo "REQUEST_FAILED INVALID_TARGET"; exit 1;; esac
+  [ -z "${TC_SECRETS_SCOPE:-}" ] || { echo "REQUEST_FAILED INVALID_TARGET"; exit 1; }
+  case "$NAME" in ''|*[!A-Z0-9_]*) echo "REQUEST_FAILED INVALID_TARGET"; exit 1;; esac
+  if [ "$ONE_LINK" = resume ] && [ ! -s "$STATE/one-link.url" ]; then echo "REQUEST_FAILED REQUEST_MISMATCH"; exit 1; fi
+  ATTEMPT=$(mktemp -d "$STATE/$ONE_LINK.XXXXXXXX") && printf '%s\n' "$NAME" "$TC_OWNER_DID" > "$ATTEMPT/target" \
+    && launch "$ATTEMPT/login" "$TC_BIN" --profile "$PROFILE" secrets request "$NAME" --with-access --owner "$TC_OWNER_DID" --timeout 5s --json \
+    && { echo "ONE_LINK_STARTED $ATTEMPT"; exit 0; }
+  echo "REQUEST_FAILED LAUNCH_FAILED"; exit 1
+fi
 LONG_RUNNING=no   # yes only for a long-running service (§6)
 if [ "$LONG_RUNNING" = yes ]; then LIFE='--expiry 7d --renew 30d'; else LIFE='--expiry 30d'; fi
 
@@ -403,19 +429,12 @@ if [ -n "$P" ] && [ ! -s "$STATE/login.rc" ] && ps -p "$P" -o args= 2>/dev/null 
 elif [ ! -x "$(command -v "$TC_BIN")" ]; then echo "NO_CLI — run §1 first"
 else
   cp "$STATE/manifest.sha256" "$STATE/login.manifest" || { echo "REQUEST_MISMATCH could not record the checked manifest"; exit 1; }
-  : > "$STATE/login.out"; : > "$STATE/login.err"; : > "$STATE/login.rc"
-  : > "$STATE/login.pid"; : > "$STATE/login.go"   # whoever moves login.go first decides: the detached sh starts the sign-in, or this block cancels it
-  S=; command -v setsid > /dev/null 2>&1 && S=setsid
-  ( trap '' HUP
-    exec $S sh -c 'mv "$0.go" "$0.pid" 2> /dev/null || exit; echo $$ > "$0.pid"; trap "kill \$c" TERM; env -u TC_PRIVATE_KEY "$@" < /dev/null > "$0.out" 2> "$0.err" & c=$!; wait $c; echo $? > "$0.rc"' \
-      "$STATE/login" "$TC_BIN" --profile "$PROFILE" auth login --method openkey --manifest "$STATE/manifest.json" \
-      --owner "$TC_OWNER_DID" $LIFE --no-popup
-  ) < /dev/null > /dev/null 2>&1 &
-  i=0; while [ ! -s "$STATE/login.pid" ] && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done   # the detached sh has started in its own session once it has recorded its PID
-  if [ -s "$STATE/login.pid" ] || ! mv "$STATE/login.go" "$STATE/login.pid" 2> /dev/null; then echo LOGIN_STARTED; else echo LOGIN_NOT_STARTED; fi
+  if launch "$STATE/login" "$TC_BIN" --profile "$PROFILE" auth login --method openkey --manifest "$STATE/manifest.json" --owner "$TC_OWNER_DID" $LIFE --no-popup; then echo LOGIN_STARTED; else echo LOGIN_NOT_STARTED; fi
 fi
 ```
 
+- `ONE_LINK_STARTED <path>` → run §3d with `ATTEMPT` set to that path.
+- `REQUEST_FAILED <code>` → stop; don't send a link.
 - `LOGIN_STARTED` → run §3d a few seconds later.
 - `LOGIN_NOT_STARTED` → the background process didn't start in time and was cancelled, so no sign-in is running and there is no link. Run §3c once more. If it prints this again, stop: tell the operator this shell can't keep a background process running.
 - `LOGIN_ALREADY_RUNNING` → a sign-in from an earlier start is still running; it changes nothing. Run §3d.
@@ -423,30 +442,43 @@ fi
 - `REQUEST_MISMATCH` → stop; don't send a link.
 - `NO_CLI` → there is no TinyCloud CLI at `TC_BIN`. Run §1, then §3c again.
 
-**3d. Read the sign-in.** A quick foreground block. Run it a few seconds after §3c starts, until it prints `APPROVAL_READY`, and again when the owner says they're done. It counts the sign-in as running only while the process in `login.pid` is still the `auth login` command. The CLI prints `Approve this request in OpenKey (open the complete link):` and then the link on the next line, alone. The block accepts a link only as a complete line of its own, exactly as printed, and only if it starts with `https://openkey.so/a/<request id>#`.
+**3d. Read the sign-in.** A quick foreground block. For one link set `ATTEMPT` to the path from §3c. Otherwise leave it empty; check a few seconds after §3c starts until `APPROVAL_READY`, and again when the owner says they're done. The separate sign-in counts as running only while `login.pid` names the `auth login` command; its link must be a complete line starting with `https://openkey.so/a/<request id>#`.
 
 ```sh
 { set +x; } 2>/dev/null; set +e; umask 077
 STATE="${TC_SECRETS_REQUEST:?Use the REQUEST_STATE path from §1}"; export TC_HOME="$STATE/cli"
 
-python3 - "$STATE" <<'PY'
-import hashlib, json, os, re, signal, subprocess, sys, time
-st = sys.argv[1]
-def read(n):
-    try: return open(os.path.join(st, n), errors="replace").read()
+ATTEMPT=''   # path from ONE_LINK_STARTED, or empty for the separate route
+python3 - "$STATE" "$ATTEMPT" <<'PY'
+import hashlib, json, os, re, signal, subprocess, sys, time, urllib.parse
+from pathlib import Path
+state, attempt = sys.argv[1:]
+st = os.path.normpath(attempt) if attempt else state
+def read(n, root=st):
+    try: return open(os.path.join(root, n), errors="replace").read()
     except OSError: return ""
+if attempt:
+    mode, _, suffix = os.path.basename(st).partition(".")
+    if mode not in ("start", "resume") or not suffix or os.path.dirname(os.path.abspath(st)) != os.path.abspath(state) or not os.path.isdir(st):
+        print("REQUEST_FAILED INVALID_TARGET"); sys.exit(1)
+    original = read("one-link.url", state)
+    if cached := read("status"):
+        if cached.startswith(("ONE_LINK_READY ", "ONE_LINK_WAITING")) and not original: cached = "REQUEST_FAILED REQUEST_MISMATCH"
+        print(cached); sys.exit(int(cached.startswith("REQUEST_FAILED ")))
 def clean(keep_url):
     for n in ("login.out", "login.err", "login.rc", "login.pid", "login.manifest") + (() if keep_url else ("approve.url",)):
         try: os.remove(os.path.join(st, n))
         except OSError: pass
-err, rc, pid = read("login.err"), read("login.rc").strip(), read("login.pid").strip()
-# An empty login.pid is a start still in progress; after 10 seconds, it is one that never ran.
-if not rc and pid == "" and os.path.exists(os.path.join(st, "login.pid")):
-    sys.exit(print("STARTING" if time.time() - os.path.getmtime(os.path.join(st, "login.pid")) < 10 else "LOGIN_STOPPED"))
-def is_login(p):
-    try: return p.isdigit() and all(s in subprocess.run(["ps", "-p", p, "-o", "args="], capture_output=True, text=True).stdout for s in ("auth login", f"--manifest {st}/manifest.json"))
-    except OSError: return False
-running = is_login(pid)
+pid = read("login.pid").strip()
+if attempt and not read("login.rc").strip():
+    if not pid:
+        for marker in ("login.go", "login.pid"):
+            try:
+                if time.time() - os.path.getmtime(os.path.join(st, marker)) < 10: sys.exit(print("ONE_LINK_STARTING"))
+            except FileNotFoundError: pass  # the launcher renames login.go to login.pid
+    elif pid.isdigit() and subprocess.run(["ps", "-p", pid, "-o", "stat="], capture_output=True, text=True).stdout.strip()[:1] not in ("", "Z"):
+        sys.exit(print("ONE_LINK_STARTING"))
+rc, err = read("login.rc").strip(), read("login.err")
 try: r = json.loads(read("login.out") or "{}")
 except ValueError: r = {}
 if not isinstance(r, dict): r = {}
@@ -455,6 +487,48 @@ while (m := re.compile(r"\{").search(err, i)):
     try: o, i = dec.raw_decode(err, m.start()); last = o if isinstance(o, dict) and "error" in o else last
     except ValueError: i = m.start() + 1
 e = last.get("error") or {}
+if attempt:
+    def finish(line, keep=False):
+        for n in ("login.go", "login.out", "login.err", "login.rc", "login.pid", "target", "approve.url"):
+            (Path(st) / n).unlink(missing_ok=True)
+        if line != "ONE_LINK_RESULT missing": (Path(st) / "save.url").unlink(missing_ok=True)
+        if not keep: (Path(state) / "one-link.url").unlink(missing_ok=True)
+        (Path(st) / "status").write_text(line)
+        print(line); sys.exit(int(line.startswith("REQUEST_FAILED ")))
+    def fail(code): finish("REQUEST_FAILED " + code, keep=code == "WAIT_INTERRUPTED")
+    def check(url):
+        name, owner, *_ = read("target").splitlines() + ["", ""]
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query, keep_blank_values=True)
+        norm = lambda d: d.rsplit(":", 1)[0] + ":" + d.rsplit(":", 1)[-1].lower()
+        if not (name and owner) or q.get("name") != [name] or list(map(norm, q.get("owner", []))) != [norm(owner)]: fail("REQUEST_MISMATCH")
+    if not rc: fail("WAIT_INTERRUPTED")
+    status = r.get("secretStatus")
+    if status in ("readable", "legacy_format", "unreadable"): finish("ONE_LINK_RESULT " + status)
+    if status == "missing" and isinstance(r.get("url"), str) and re.fullmatch(r"https://secrets\.tinycloud\.xyz/request\?[^\s#]+", r["url"]):
+        check(r["url"])
+        with open(os.path.join(st, "save.url"), "w") as f: f.write(r["url"])
+        finish("ONE_LINK_RESULT missing")
+    if rc == "2" and r.get("accessRequested") is False:
+        if mode == "start" and not original: finish("COMBINED_UNAVAILABLE")
+        fail("COMBINED_UNAVAILABLE")
+    pending = r.get("pending"); url, end = (pending.get("approvalUrl"), pending.get("expiresAt")) if isinstance(pending, dict) else (None, None)
+    if rc == "8" and isinstance(url, str) and re.fullmatch(r"https://secrets\.tinycloud\.xyz/request\?[^\s#]+#approval=[^\s&#]+&agent=[^\s&#]+", url) and isinstance(end, str) and re.fullmatch(r"[\dT:.+-]+Z", end):
+        check(url)
+        if mode == "resume":
+            if url != original: fail("REQUEST_MISMATCH")
+            finish("ONE_LINK_WAITING", keep=True)
+        if original and original != url: fail("REQUEST_MISMATCH")
+        if not original: (Path(state) / "one-link.url").write_text(url)
+        finish("ONE_LINK_READY " + end, keep=True)
+    code = e.get("code") if isinstance(e, dict) else None
+    fail(code if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", code) else "WAIT_INTERRUPTED" if rc in ("130", "137", "143") else "INVALID_OUTPUT")
+# An empty login.pid is a start still in progress; after 10 seconds, it is one that never ran.
+if not rc and pid == "" and os.path.exists(os.path.join(st, "login.pid")):
+    sys.exit(print("STARTING" if time.time() - os.path.getmtime(os.path.join(st, "login.pid")) < 10 else "LOGIN_STOPPED"))
+def is_login(p):
+    try: return p.isdigit() and all(s in subprocess.run(["ps", "-p", p, "-o", "args="], capture_output=True, text=True).stdout for s in ("auth login", f"--manifest {st}/manifest.json"))
+    except OSError: return False
+running = is_login(pid)
 # A sign-in that ended without writing its exit status still left its result in the files.
 if not rc and not running: rc = "0" if r.get("authenticated") is True else "?" if e.get("code") else ""
 if rc:
@@ -482,6 +556,12 @@ print("APPROVAL_READY new")
 PY
 ```
 
+- `ONE_LINK_STARTING` → read the same attempt again in a few seconds.
+- `ONE_LINK_READY <expiresAt>` → send the one-link message below once, using `$STATE/one-link.url`, and end your turn. Keep the URL file private and the expiry with the task. Resume promptly when the owner says they approved: the link must still be valid, and OpenKey keeps the result for at most 10 minutes **after approval**, independently of the link's expiry. After **Not now**, a closed page, a decline or expiry, stop, remove the saved URL, and send nothing more unless the owner asks. Silence never switches routes.
+- `ONE_LINK_WAITING` → only the original link is still pending. If the owner hasn't said they approved, end your turn. Otherwise resume once more after a few seconds, within both deadlines; if it still says `ONE_LINK_WAITING`, ask whether they chose **Approve** in OpenKey. No new link.
+- `COMBINED_UNAVAILABLE` (start only) → the page or node doesn't offer one link; no link was sent and none is pending. Use the separate route in §2.
+- `REQUEST_FAILED <code>` → stop and send no link. A different or unknown pending URL is `REQUEST_MISMATCH`: stop without falling back, asking about approval, or starting again. Report failures by code except decline or expiry, which end the request. If the owner asks to continue an interrupted wait, resume the same approval only within both deadlines.
+- `ONE_LINK_RESULT` means the approval is already saved in all four cases. Never ask the owner to approve again: `readable` → §4; `missing` → send only `save.url` from `ATTEMPT` once (“Access is already approved. Please save <NAME> here: <save-only link>. Never send me the value.”), remove that file, then use only the §2 wait in §2c; `legacy_format` → stop and give §4's owner-only move instructions with `tinycloud secrets migrate NAME --dry-run`, then read with the same approval if still valid; `unreadable` → retry the read once with §4 and the same approval; if it fails, report it without another link.
 - `STARTING` → the CLI hasn't printed the link yet. Run this block again in a few seconds.
 - `APPROVAL_READY new` → put the link from one read of `$STATE/approve.url` into the §2c message.
 - `APPROVAL_READY same` → the sign-in is still waiting on the link you already sent. Don't send it again. If the owner said they're done, run this block again in a few seconds: OpenKey hands the approval over within seconds. If it still says this a minute later, ask the owner whether they approved.
@@ -585,7 +665,7 @@ For another account, don't write the file and never run `sudo`. Stop and tell th
 
 ## 5. Errors — `{"error":{"code","message","hint"?}}` on stderr
 
-Branch on `code`, never on the exit status alone: exit 8 means "still pending" only for `secrets wait`.
+On the one-link route, use the results in §3d, and for later read failures report the code and stop without sending another link (use §4's owner-only move for older secrets). For the separate route, branch on `code`, never on the exit status alone.
 
 | Code | Meaning | Action |
 |---|---|---|
@@ -616,13 +696,29 @@ Branch on `code`, never on the exit status alone: exit 8 means "still pending" o
 
 In a fresh shell, set `TC_BIN` to the absolute CLI path from §1 and `TC_SECRETS_REQUEST` to that request's `REQUEST_STATE`. If you chose a non-default profile, set `TC_SECRETS_PROFILE` to the same name.
 
-- **Expiry:** `TC_HOME="${TC_SECRETS_REQUEST:?Set the REQUEST_STATE path from §1}/cli" "$TC_BIN" --profile "${TC_SECRETS_PROFILE:-api-keys}" context --json` shows the approved session's end in `session.expiresAt`, one hour by default for this sign-in. Before it ends, or if a read reports `AUTH_REQUIRED` because the session expired, re-run §3b to §3d with the same names so the owner approves again.
+- **Expiry:** `TC_HOME="${TC_SECRETS_REQUEST:?Set the REQUEST_STATE path from §1}/cli" "$TC_BIN" --profile "${TC_SECRETS_PROFILE:-api-keys}" context --json` shows the approved session's end in `session.expiresAt`, one hour by default for the separate sign-in. Before it ends, or on `AUTH_REQUIRED` after expiry, the separate route can re-run §3b to §3d. One-link access stops at expiry without renewal; don't ask again unless the owner asks.
 - **Long-running services:** run §3c with `LONG_RUNNING=yes`. It asks for 7 days that renew for up to 30 days, the most OpenKey allows beside secrets (the CLI refuses a longer `--renew` with `INVALID_RENEW`, exit 2). Renewal happens only if the owner ticks it on the approval screen. Otherwise access lasts the time shown, one hour by default. After §3d prints `SIGNED_IN`, run `TC_HOME="${TC_SECRETS_REQUEST:?Set the REQUEST_STATE path from §1}/cli" "$TC_BIN" --profile "${TC_SECRETS_PROFILE:-api-keys}" status --json`. In `profiles`, find the entry whose `name` matches `activeProfile` and read `session.renewsUntil`. If it is `null`, tell the owner renewal is off and reads stop at `session.expiresAt`.
 - **More secrets:** start a new request at §1 for the full list. Don't extend an old or shared approval.
 - **Replace:** only the owner replaces a secret, in Secret Manager. If the provider rejects a value, give the owner the page from `"$TC_BIN" secrets manage <NAME> --no-open --json` (its `url`; add `--scope <scope>` if scoped), say what failed, and stop. For a read denied after approval, use §4 instead.
 - **Stop reading:** `TC_HOME="${TC_SECRETS_REQUEST:?Set the REQUEST_STATE path from §1}/cli" "$TC_BIN" --profile "${TC_SECRETS_PROFILE:-api-keys}" auth logout` clears the local session only. To end an old grant early, on their own machine the owner finds the CID by the agent's DID with `tinycloud account delegations list --granted --live`, then runs `tinycloud account delegations revoke <CID> --space <space shown>`. Stop any renewal in OpenKey Settings; rotate a value if needed.
 
 ## Message to the owner (1:1)
+
+### One-link route
+
+Send this complete message on its own, filling in the placeholders.
+
+> I need <NAME> from your TinyCloud Secrets for <reason>. Only continue if you asked me for this just now.
+>
+> 1. Open <one link> and choose **Sign in with OpenKey**.
+> 2. If the page asks for <NAME>, enter its value and choose **Save**.
+> 3. Choose **Review in OpenKey**, then **Approve**. That lets me read only this secret, for up to one hour.
+>
+> Never send me the value. When an agent wants to read a secret, decline any request for your master key, whatever its heading says.
+>
+> Tell me when you've approved. There's no code to send back.
+
+### Separate route
 
 Send **one** message. Fill in the placeholders, and keep only the paragraphs that apply. Don't drop sentences from a paragraph you keep.
 

@@ -24,11 +24,11 @@ The owner keeps the secrets in Secret Manager (secrets.tinycloud.xyz). The agent
 2. **Check presence** (§2). Confirm that any session belongs to `TC_OWNER_DID`; a mismatch stops the agent. `secrets wait NAMES --timeout 0` checks for the entries without decrypting:
    - `READY` → present; try the read in §4.
    - `MISSING` → the entry isn't there yet. `NO_ACCESS` → this profile can't check.
-   - The agent then sends **one** message: an add link from `secrets request` (`https://secrets.tinycloud.xyz/request?owner=…&name=…`) for every `MISSING` or `NO_ACCESS` name, and, if anything is `NO_ACCESS`, the approval link from §3. Names that already exist show "Already in your vault" on the add page.
-   - It then waits with `secrets wait NAMES --timeout 90s`, repeated if needed, so each call stays under two minutes. The owner never has to say "saved".
+   - Choose the route once, before preparing a link. With `ONE_LINK_CLI` and exactly one unscoped secret needed now in the default `secrets` space for work that will finish within an hour and won't recur, use the one-link instructions in §2. Switch to separate links only if the start reports `COMBINED_UNAVAILABLE` before any link was sent. Send a combined link once; resume promptly after the owner approves, before the link expires and within the 10-minute collection window after approval.
+   - Otherwise follow the separate route: send one message with the add link for `MISSING` or `NO_ACCESS` names and, if any name is `NO_ACCESS`, the approval link from §3. Names that already exist show "Already in your vault". The wait uses `secrets wait NAMES --timeout 90s`, repeated if needed.
    - `MIGRATE` (once, after a CLI upgrade) → `auth caps` finishes the profile's one-time upgrade.
    - The agent only asks to **add** missing secrets. It never asks to replace one; a key that exists but fails is reported with the Secret Manager link.
-3. **Consent** (§3), in four steps:
+3. **Separate consent** (§3), in four steps:
    1. Create the key-only profile if it's missing.
    2. **Build and check the request.** The manifest asks for `kv/get` on each named secret, decrypt on each secret's own key, and the required permission check. Set `TC_SECRETS_SCOPE` for scoped names; never fall back to global. The sign-in refuses a changed manifest.
    3. **Start the sign-in in the background.** The block starts `auth login --method openkey --manifest … --owner … --expiry 30d --no-popup` detached (a subshell that ignores hangup), with stdin from `/dev/null` and its output, PID and exit status in files in the state directory. It returns within a few seconds with `LOGIN_STARTED`, or with `LOGIN_NOT_STARTED` if the process didn't start in time, without waiting for the owner to approve. When sign-in starts, the CLI prints `Approve this request in OpenKey (open the complete link):` and, on the next line, `https://openkey.so/a/…`, then keeps running until the owner approves; it binds the request to this profile's key and node.
@@ -50,7 +50,9 @@ OpenKey's device flow (the code you approve on your phone, used by `tc-publish`)
 
 ## What the owner sees
 
-At the `openkey.so/a/…` link, the owner signs in with their passkey and picks their key. The page then shows:
+With one link, sign in with OpenKey on the Secret Manager page, **Save** if the secret isn't already there, choose **Review in OpenKey**, then **Approve** in OpenKey. The agent can then read only that secret, for up to one hour, without renewal. If you choose **Not now**, close the page, decline, or let the request expire, the agent doesn't send another link unless you ask. Once you've approved, it doesn't ask you to approve this request again. If the value is still missing, it can send a link that only saves it. An older secret has to be moved first, on your own machine.
+
+With separate links, at the `openkey.so/a/…` link the owner signs in with their passkey and picks their key. The page then shows:
 
 - the node (`https://node.tinycloud.xyz`);
 - "Returned to: Requesting CLI";
