@@ -249,6 +249,8 @@ tinycloud secrets delete ANTHROPIC_API_KEY
 
 \`secrets get\` exits 4 (\`NOT_FOUND\`) for a missing secret. In the default \`secrets\` space a non-local profile gets the owner's add link in \`error.setup\`; a local owner gets a \`secrets put NAME --stdin\` hint. For another space, ask the owner to store it in that space and scope. A delegated read the node refuses exits 5.
 
+\`secrets request NAME\` makes a save-only link. Use \`--with-access\` only when the Secrets skill selects the one-link route: one unscoped secret needed now for up to one hour, without renewal. Follow the skill's CLI check and wait instructions; never send another link when that request goes unanswered, is declined or expires, unless the owner asks.
+
 `,
         ],
         [

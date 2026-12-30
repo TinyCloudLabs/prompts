@@ -8,7 +8,7 @@ Your agent uses API keys and other secrets you keep in TinyCloud Secrets (secret
 
 - **Paste into your agent:** `Fetch https://agents.tinycloud.xyz/secrets with curl and follow it. Turn this script into a voiceover with ElevenLabs. Get the key from TinyCloud.`
 - Your agent follows [the shared setup](agent.md), keeps your account DID only for this conversation, reads the Secrets skill, then continues the same request. If it doesn't know the DID of your Secrets account, give it the address shown in Secret Manager; do not send it an API key.
-- **You approve:** a Secret Manager link to add missing names, and a separate OpenKey request to let the agent read the named secrets with their own keys. When an agent wants to read a secret, decline any request for your master key, whatever its heading says. To move an older secret, start `secrets migrate` yourself on your own machine; only that move may ask for it.
+- **You approve:** if your agent needs one secret for a single task, one link is usually enough: save the secret there if it's missing, then approve read access in OpenKey for up to one hour. Otherwise, saving and approving use separate links. When an agent wants to read a secret, decline any request for your master key, whatever its heading says. To move an older secret, start `secrets migrate` yourself on your own machine; only that move may ask for it.
 - **Undo:** `auth logout` clears only the agent's local session. On your own machine, use `tinycloud account delegations list --granted --live` to find the old grant by the agent's DID. Run `tinycloud account delegations revoke <CID> --space <space shown>` and stop any renewal in OpenKey Settings. Rotate a provider key if you need to invalidate a value already read.
 
 ## For the agent
